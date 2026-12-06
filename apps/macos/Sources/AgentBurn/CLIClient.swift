@@ -58,6 +58,20 @@ enum CLIClient {
     }.value
   }
 
+  /// Settings → Data → "Renew the Claude Code sign-in", off by default as in the Windows app.
+  /// The app and its background quota agent share these defaults, so both follow it.
+  static var renewsClaudeSignIn: Bool { UserDefaults.standard.bool(forKey: "claudeRenew") }
+
+  /// The CLI's environment. A renewal can sign out a running `claude` command, so the CLI only
+  /// renews the Claude Code sign-in when the user turned it on; a caller's value still wins.
+  static func childEnvironment(_ environment: [String: String], renew: Bool = renewsClaudeSignIn)
+    -> [String: String]
+  {
+    ProcessInfo.processInfo.environment
+      .merging(["AI_USAGE_RADAR_NO_RENEW": renew ? "0" : "1"]) { _, override in override }
+      .merging(environment) { _, override in override }
+  }
+
   private static func run(
     executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval
   )
@@ -75,11 +89,7 @@ enum CLIClient {
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    // Never renew the Claude Code sign-in by default: a renewal can sign out a running `claude`
-    // command. As in the Windows app, only a caller passing "0" lets the CLI renew it.
-    process.environment = ProcessInfo.processInfo.environment
-      .merging(["AI_USAGE_RADAR_NO_RENEW": "1"]) { _, override in override }
-      .merging(environment) { _, override in override }
+    process.environment = childEnvironment(environment)
     process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
     process.standardOutput = handle
     process.standardError = FileHandle.nullDevice

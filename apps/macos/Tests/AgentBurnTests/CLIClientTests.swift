@@ -72,6 +72,15 @@ import Testing
   #expect(collected.totals.totalCost == 1)
 }
 
+@Test func renewsTheClaudeSignInOnlyWhenTurnedOn() {
+  #expect(CLIClient.childEnvironment([:], renew: false)["AI_USAGE_RADAR_NO_RENEW"] == "1")
+  #expect(CLIClient.childEnvironment([:], renew: true)["AI_USAGE_RADAR_NO_RENEW"] == "0")
+  // The quota collector's own variables keep the setting.
+  let collector = CLIClient.childEnvironment(["AI_USAGE_RADAR_QUOTA_ONLY": "1"], renew: true)
+  #expect(collector["AI_USAGE_RADAR_NO_RENEW"] == "0")
+  #expect(collector["AI_USAGE_RADAR_QUOTA_ONLY"] == "1")
+}
+
 @Test func invalidJSONReportsAnErrorInsteadOfEmptyUsage() async {
   await #expect(throws: CLIError.self) {
     try await CLIClient.read(

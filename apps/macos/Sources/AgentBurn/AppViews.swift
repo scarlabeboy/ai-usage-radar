@@ -400,6 +400,8 @@ private struct AboutSettings: View {
 
 private struct DataSettings: View {
   @Environment(UsageStore.self) private var store
+  /// Read by `CLIClient.renewsClaudeSignIn` on every CLI run.
+  @AppStorage("claudeRenew") private var claudeRenew = false
   var body: some View {
     @Bindable var store = store
     Form {
@@ -416,6 +418,11 @@ private struct DataSettings: View {
         Toggle("Use cached pricing and limits", isOn: $store.offline)
         Text(
           "Cached mode skips live subscription requests. Otherwise, the CLI may contact pricing and harness providers."
+        )
+        .font(.caption).foregroundStyle(.secondary)
+        Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
+        Text(
+          "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
         )
         .font(.caption).foregroundStyle(.secondary)
       }

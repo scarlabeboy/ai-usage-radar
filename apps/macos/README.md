@@ -65,10 +65,12 @@ files without dashboard controls. If a refresh fails, saved data stays visible.
 **Refresh** (⌘R, footer and toolbar) reloads reports and live quotas. **Check
 live usage now** (⇧⌘R, the gauge button, or **Check now** on the Claude card)
 is a hard refresh: it waits for any running collection, bypasses shared
-readings, and retries every fallback. The app never renews Claude Code's
-sign-in: it runs the CLI with `AI_USAGE_RADAR_NO_RENEW=1`, as the Windows app
-does by default, because a renewal can sign out a running `claude` command.
-When the sign-in has expired, run `claude` and `/login`.
+readings, and retries every fallback. By default the app does not renew Claude
+Code's sign-in: it runs the CLI with `AI_USAGE_RADAR_NO_RENEW=1`, as the Windows
+app does, because a renewal can sign out a running `claude` command. When the
+sign-in has expired, run `claude` and `/login`. **Settings → Data → Renew the
+Claude Code sign-in** lets the app and its background agent renew it, which keeps
+the Claude quota readable if you only use the Claude apps.
 
 Codex, Claude, and Cursor promotional-credit quotas are collected every minute by a macOS background agent,
 even after the app quits. Enable or disable this in **Settings → Background quota
