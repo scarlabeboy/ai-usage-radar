@@ -264,7 +264,7 @@ export function SettingsPage({
               </SettingRow>
             </SettingsCard>
 
-            <SettingsCard id="harnesses" title={text.app.harness} icon={<Glyph kind="flame" size={16} />}>
+            <SettingsCard id="harnesses" title={text.app.harness} icon={<Glyph kind="bot" size={16} />}>
               <HarnessSettings groups={harnessGroups} onToggle={toggleHarness} />
               <p className="muted small set-note">{text.settings.harnessNote}</p>
             </SettingsCard>

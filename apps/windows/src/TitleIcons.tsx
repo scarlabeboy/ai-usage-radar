@@ -18,8 +18,13 @@ const GLYPHS = {
     </>
   ),
   chart: <path d="M3 3v16a2 2 0 0 0 2 2h16M8 17v-3M13 17V5M18 17V9" />,
-  flame: (
-    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+  // A robot's head: the harnesses, the agents at work.
+  bot: (
+    <>
+      <path d="M12 8V4H8" />
+      <rect x="4" y="8" width="16" height="12" rx="2" />
+      <path d="M2 14h2M20 14h2M15 13v2M9 13v2" />
+    </>
   ),
   breakdown: <path d="M21.2 15.9A10 10 0 1 1 8 2.8M22 12A10 10 0 0 0 12 2v10z" />,
   monitor: (
@@ -95,7 +100,7 @@ export type GlyphKind = keyof typeof GLYPHS;
 const TONES: Partial<Record<GlyphKind, string>> = {
   spend: "var(--title-accent)",
   chart: "var(--title-accent)",
-  flame: "var(--title-accent)",
+  bot: "var(--title-accent)",
   tokens: "#4f7cff",
   breakdown: "#4f7cff",
   rate: "#2ed573",

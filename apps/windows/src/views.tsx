@@ -49,6 +49,7 @@ import codex from "./assets/brands/codex.png";
 import cursor from "./assets/brands/cursor.png";
 import droid from "./assets/brands/droid.png";
 import gemini from "./assets/brands/gemini.png";
+import hermes from "./assets/brands/hermes.png";
 import kimi from "./assets/brands/kimi.png";
 import openclaw from "./assets/brands/openclaw.png";
 import opencode from "./assets/brands/opencode.png";
@@ -56,7 +57,7 @@ import pi from "./assets/brands/pi.png";
 import qwen from "./assets/brands/qwen.png";
 
 const BRANDS: Record<string, string> = {
-  amp, claude, codex, cursor, droid, gemini, kimi, openclaw, opencode, pi, qwen,
+  amp, claude, codex, cursor, droid, gemini, hermes, kimi, openclaw, opencode, pi, qwen,
 };
 
 const AGENT_COLORS: Record<string, string> = {
@@ -340,7 +341,7 @@ export function HarnessList({
     <section className="card harness-card">
       <header className="card-head">
         <h2>
-          <TitleIcon kind="flame" />
+          <TitleIcon kind="bot" />
           {t().views.byHarness}
         </h2>
         <span className="muted">{t().views.activeCount(report.agents.length)}</span>
