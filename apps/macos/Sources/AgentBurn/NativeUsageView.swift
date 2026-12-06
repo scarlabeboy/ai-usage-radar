@@ -222,7 +222,7 @@ struct NativeUsageView: View {
     let agents = (store.summary?.agents ?? []).sorted { $0.totalCost > $1.totalCost }
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 10) {
-      CardHeader(title: "By harness", symbol: "flame.fill") {
+      CardHeader(title: "By harness", symbol: "bot") {
         Text("\(agents.count) active")
       }
       ScrollView {

@@ -44,10 +44,29 @@ struct OverviewIcon: View {
   }
 }
 
+/// Line glyphs of the Windows app (`GLYPHS` in apps/windows/src/TitleIcons.tsx), as template
+/// images, so both apps draw the same pictograms. A badge falls back to an SF Symbol for the others.
+@MainActor enum TitleGlyphs {
+  static let images: [String: NSImage] = {
+    let bundle =
+      Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
+      .flatMap { Bundle(url: $0) } ?? Bundle.module
+    return Dictionary(
+      uniqueKeysWithValues: ["bot"].compactMap { name in
+        guard let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: "Glyphs"),
+          let image = NSImage(contentsOf: url)
+        else { return nil }
+        image.isTemplate = true
+        return (name, image)
+      })
+  }()
+}
+
 @MainActor enum BrandImages {
   // Cursor, Claude and ChatGPT: icons exported from their installed macOS apps.
   // Other icons: first-party favicons from opencode.ai, openclaw.ai, factory.ai,
-  // pi.dev, gemini.google.com (gstatic), kimi.com, ampcode.com and qwen.ai (alicdn).
+  // pi.dev, gemini.google.com (gstatic), kimi.com, ampcode.com, qwen.ai (alicdn) and
+  // hermes-agent.nousresearch.com (web-assets.nousresearch.com).
   static let images: [String: NSImage] = {
     let bundle =
       Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
@@ -55,7 +74,7 @@ struct OverviewIcon: View {
     return Dictionary(
       uniqueKeysWithValues: [
         "cursor", "claude", "codex", "opencode", "openclaw", "droid", "pi", "gemini", "kimi", "amp",
-        "qwen",
+        "qwen", "hermes",
       ].compactMap { name in
         guard let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "Brands"),
           let image = NSImage(contentsOf: url)

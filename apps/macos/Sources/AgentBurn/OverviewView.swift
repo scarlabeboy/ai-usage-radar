@@ -123,7 +123,7 @@ struct OverviewView: View {
     let agents = Array(report.agents.sorted { $0.totalCost > $1.totalCost }.prefix(6))
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 6) {
-      CardHeader(title: "Busiest agents", symbol: "flame.fill") {
+      CardHeader(title: "Busiest agents", symbol: "bot") {
         Text(store.period.label)
       }
       .padding(.bottom, 4)

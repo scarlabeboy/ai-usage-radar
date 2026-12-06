@@ -28,3 +28,10 @@ import Testing
   let image = try #require(OverviewIcon.image)
   #expect(image.size == NSSize(width: 24, height: 24))
 }
+
+@Test @MainActor func harnessBadgesUseTheWindowsRobotAndHermesItsOwnLogo() {
+  // The robot of the Windows app replaces Agent Burn's flame, tinted like an SF Symbol.
+  let bot = TitleGlyphs.images["bot"]
+  #expect(bot?.isTemplate == true)
+  #expect(BrandImages.images["hermes"] != nil)
+}

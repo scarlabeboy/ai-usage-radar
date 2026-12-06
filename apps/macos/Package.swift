@@ -11,6 +11,7 @@ let package = Package(
       name: "AgentBurn", dependencies: [.product(name: "Sparkle", package: "Sparkle")],
       resources: [
         .copy("Resources/AppIcon.icns"), .copy("Resources/Overview.svg"), .copy("Resources/Brands"),
+        .copy("Resources/Glyphs"),
       ]),
     .testTarget(name: "AgentBurnTests", dependencies: ["AgentBurn"]),
   ]

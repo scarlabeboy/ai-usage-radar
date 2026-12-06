@@ -214,14 +214,22 @@ struct IconBadge: View {
   var tint: Color = BurnTheme.radar
   var size: CGFloat = 22
   var body: some View {
-    Image(systemName: symbol)
-      .font(.system(size: size * 0.5, weight: .semibold))
+    glyph
       .foregroundStyle(tint)
       .frame(width: size, height: size)
       .background(
         tint.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
       )
       .accessibilityHidden(true)
+  }
+
+  @ViewBuilder private var glyph: some View {
+    if let image = TitleGlyphs.images[symbol] {
+      Image(nsImage: image).renderingMode(.template).resizable()
+        .frame(width: size * 0.6, height: size * 0.6)
+    } else {
+      Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold))
+    }
   }
 }
 
