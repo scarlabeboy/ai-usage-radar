@@ -49,6 +49,29 @@ import Testing
   #expect(report.totals.totalCost == 99)
 }
 
+@Test func neverRenewsTheClaudeSignInByDefault() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let executable = directory.appendingPathComponent("fixture")
+  try Data(
+    """
+    #!/bin/sh
+    [ "$AI_USAGE_RADAR_NO_RENEW" = 1 ] || exit 7
+    printf '%s' '{"totals":{"totalCost":1,"totalTokens":1},"agents":[],"models":[]}'
+    """.utf8
+  ).write(to: executable)
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+  let report = try await CLIClient.read(
+    SummaryReport.self, executable: executable, arguments: [], offline: true)
+  #expect(report.totals.totalCost == 1)
+  // The quota collector passes its own environment: the default must survive it.
+  let collected = try await CLIClient.read(
+    SummaryReport.self, executable: executable, arguments: [], offline: false,
+    environment: ["AI_USAGE_RADAR_QUOTA_ONLY": "1"])
+  #expect(collected.totals.totalCost == 1)
+}
+
 @Test func invalidJSONReportsAnErrorInsteadOfEmptyUsage() async {
   await #expect(throws: CLIError.self) {
     try await CLIClient.read(

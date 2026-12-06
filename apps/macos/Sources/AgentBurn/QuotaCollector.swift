@@ -5,9 +5,12 @@ struct QuotaCollectorConfig: Codable, Sendable {
   let customPath: String
   let codexHomes: String
   var source: String { customPath + "|" + codexHomes }
+  /// The app's data folder, apart from Agent Burn's; the test build gets its own.
   static var directory: URL {
-    FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Application Support/Agent Burn")
+    let test = Bundle.main.bundleIdentifier?.hasSuffix(".test") == true
+    return FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent("Library/Application Support")
+      .appendingPathComponent(test ? "AI Usage Radar Test" : "AI Usage Radar")
   }
 
   func save(directory: URL) throws {

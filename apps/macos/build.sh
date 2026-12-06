@@ -3,6 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 release=0
 [[ "${1:-}" != "--release" ]] || release=1
+# --test builds a separate app (own identifier, settings, data folder and quota agent)
+# so trying a change never touches the installed app.
+identifier="dev.scarlabeboy.aiusageradar"
+[[ "${1:-}" != "--test" ]] || identifier+=".test"
 version="$(tr -d '\n' < Config/version)"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid version" >&2; exit 1; fi
 build_number="${AGENT_BURN_BUILD_NUMBER:-$(git -C ../.. rev-list --count HEAD)}"
@@ -39,7 +43,9 @@ trap 'trash "$staging"' EXIT
 app="$staging/Agent Burn.app"
 mkdir -p "$app/Contents/"{MacOS,Resources,Frameworks} dist
 mkdir -p "$app/Contents/Library/LaunchAgents"
-cp Config/dev.melvynx.agent-burn.quota.plist "$app/Contents/Library/LaunchAgents/"
+sed "s/dev\.scarlabeboy\.aiusageradar\.quota/$identifier.quota/" \
+  Config/dev.scarlabeboy.aiusageradar.quota.plist \
+  > "$app/Contents/Library/LaunchAgents/$identifier.quota.plist"
 if [[ "$release" == 1 ]]; then
   lipo -create "$bin/AgentBurn" "$intel/AgentBurn" -output "$app/Contents/MacOS/AgentBurn"
   lipo -create ../../rust/target/{aarch64-apple-darwin,x86_64-apple-darwin}/release/ai-usage-radar-cli -output "$app/Contents/Resources/ai-usage-radar-cli"
@@ -61,11 +67,12 @@ icon="$resources/Contents/Resources/AppIcon.icns"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp ../../LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
+# No SUFeedURL: Sparkle stays off until AI Usage Radar has its own signed update feed.
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>dev.melvynx.agent-burn</string>
+<key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleName</key><string>Agent Burn</string>
 <key>CFBundleDisplayName</key><string>Agent Burn</string>
 <key>CFBundleExecutable</key><string>AgentBurn</string>
@@ -77,11 +84,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>LSUIElement</key><false/>
 <key>NSHighResolutionCapable</key><true/>
-<key>SUFeedURL</key><string>https://agent-burn.melvynx.dev/appcast.xml</string>
-<key>SUPublicEDKey</key><string>$(tr -d '\n' < Config/sparkle-public-key)</string>
-<key>SUEnableAutomaticChecks</key><true/>
-<key>SUScheduledCheckInterval</key><integer>86400</integer>
-<key>SUSendProfileInfo</key><false/>
 </dict></plist>
 PLIST
 identity="${AGENT_BURN_SIGN_IDENTITY:--}"

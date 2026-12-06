@@ -75,9 +75,11 @@ enum CLIClient {
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, override in
-      override
-    }
+    // Never renew the Claude Code sign-in by default: a renewal can sign out a running `claude`
+    // command. As in the Windows app, only a caller passing "0" lets the CLI renew it.
+    process.environment = ProcessInfo.processInfo.environment
+      .merging(["AI_USAGE_RADAR_NO_RENEW": "1"]) { _, override in override }
+      .merging(environment) { _, override in override }
     process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
     process.standardOutput = handle
     process.standardError = FileHandle.nullDevice

@@ -2,7 +2,10 @@ import ServiceManagement
 import SwiftUI
 
 enum QuotaService {
-  static let plistName = "dev.melvynx.agent-burn.quota.plist"
+  /// build.sh names the agent after the bundle, so the test build has its own.
+  static var plistName: String {
+    (Bundle.main.bundleIdentifier ?? "dev.scarlabeboy.aiusageradar") + ".quota.plist"
+  }
   static var service: SMAppService { .agent(plistName: plistName) }
 
   /// Refresh the ServiceManagement registration so an app replacement never

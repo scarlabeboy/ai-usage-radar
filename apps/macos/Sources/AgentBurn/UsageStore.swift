@@ -114,9 +114,7 @@ final class UsageStore {
       QuotaChartRange(rawValue: defaults.string(forKey: "quotaChartRange") ?? "") ?? .rte
     cursorQuotaChartRange = .rtd
     historyURL =
-      (storageDirectory
-      ?? FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Application Support/Agent Burn"))
+      (storageDirectory ?? QuotaCollectorConfig.directory)
       .appendingPathComponent("quota-history.json")
     cacheURL = historyURL.deletingLastPathComponent().appendingPathComponent("report-cache.json")
     defaults.set(codexHomes, forKey: "codexHomes")
