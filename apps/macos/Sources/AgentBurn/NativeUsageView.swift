@@ -61,7 +61,8 @@ struct NativeUsageView: View {
                 "Snapshot: \(recovered.daily?.first?.date ?? "") – \(recovered.daily?.last?.date ?? ""). Current-cycle model data is shown above."
               )
               .font(.caption).foregroundStyle(.secondary)
-              ModelUsageTable(models: models, total: recovered.totalCost).frame(height: 280)
+              ModelUsageTable(models: models, total: recovered.totalCost, pricing: store.summary?.pricing)
+                .frame(height: 280)
             }.padding(.top, 12)
           }
           .font(.system(size: 13, weight: .semibold))
@@ -308,7 +309,8 @@ struct NativeUsageView: View {
             modelSearch.isEmpty || $0.model.localizedCaseInsensitiveContains(modelSearch)
           },
           total: agent == "cursor" && !hasCursorCredits && cursorScope == .cursorModels
-            ? models.reduce(0) { $0 + $1.totalCost } : cost
+            ? models.reduce(0) { $0 + $1.totalCost } : cost,
+          pricing: store.summary?.pricing
         )
         .frame(height: CGFloat(min(9, max(3, models.count))) * 24 + 36)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -389,10 +391,22 @@ struct NativeUsageView: View {
 private struct ModelUsageTable: View {
   let models: [ModelUsage]
   let total: Double
+  /// Reference rates by model; `nil` hides the rate badges.
+  var pricing: [String: ModelPricing]? = nil
   @State private var order = [KeyPathComparator(\ModelUsage.totalCost, order: .reverse)]
   var body: some View {
     Table(models.sorted(using: order), sortOrder: $order) {
-      TableColumn("Model", value: \.model) { model in Text(model.model).help(model.model) }
+      TableColumn("Model", value: \.model) { model in
+        HStack(spacing: 7) {
+          if let pricing {
+            let tip = modelPricingTip(pricing[model.model], model: model.model)
+            // The rate badge of the Windows app: the spend glyph, greyed when no rate is known.
+            IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.radar, size: 18)
+              .help(tip.text)
+          }
+          Text(modelDisplayName(model.model)).help(model.model)
+        }
+      }
       TableColumn("Tokens", value: \.totalTokens) { model in
         Text(tokens(model.totalTokens)).monospacedDigit().foregroundStyle(.secondary)
       }.width(100)

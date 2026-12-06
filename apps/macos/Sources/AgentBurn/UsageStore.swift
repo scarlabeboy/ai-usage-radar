@@ -377,6 +377,12 @@ final class UsageStore {
     summary?.claudeAccount = latestClaudeAccount(
       claudeReports.compactMap(\.claudeAccount) + [storedClaudeAccount].compactMap { $0 })
     summary?.claudeAccountStatus = claudeReports.first?.claudeAccountStatus
+    // Rates do not depend on the period, and a report rebuilt from the archive has none:
+    // every saved report's rates, the newest first.
+    let rates =
+      cache?.summaries.values.sorted { $0.date > $1.date }.compactMap(\.report.pricing) ?? []
+    summary?.pricing =
+      rates.isEmpty ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
     updated["summary"] = saved?.date
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
   }

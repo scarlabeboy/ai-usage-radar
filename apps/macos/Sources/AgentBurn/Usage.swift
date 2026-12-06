@@ -10,6 +10,8 @@ struct SummaryReport: Codable, Sendable {
   var claudeAccount: ClaudeAccount? = nil
   /// `signInExpired` when Claude Code's token lapsed and the meters cannot update.
   var claudeAccountStatus: String? = nil
+  /// Reference rates by model name, in US$ per million tokens.
+  var pricing: [String: ModelPricing]? = nil
 }
 
 struct Totals: Codable, Sendable {
