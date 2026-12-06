@@ -56,7 +56,7 @@ struct OverviewView: View {
         .padding(.horizontal, 4)
       } else {
         VStack(alignment: .leading, spacing: 10) {
-          IconBadge(symbol: "flame.fill", size: 34)
+          IconBadge(symbol: "scope", size: 34)
           Text(store.isLoading ? "Gathering your local usage…" : "Connect your usage")
             .font(.system(size: 17, weight: .semibold))
           Text(
@@ -123,7 +123,7 @@ struct OverviewView: View {
     let agents = Array(report.agents.sorted { $0.totalCost > $1.totalCost }.prefix(6))
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 6) {
-      CardHeader(title: "Busiest agents", symbol: "flame.fill") {
+      CardHeader(title: "Busiest agents", symbol: "scope") {
         Text(store.period.label)
       }
       .padding(.bottom, 4)

@@ -365,7 +365,7 @@ func claudePaceText(_ delta: Double) -> String {
 struct ClaudeMeterRow: View {
   let title: String
   let used: Double?
-  var tint: Color = BurnTheme.flame
+  var tint: Color = BurnTheme.radar
   var value: String? = nil
   var detail: String? = nil
 

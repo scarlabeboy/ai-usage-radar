@@ -10,9 +10,12 @@ enum BurnTheme {
   static let green = Color.green
   static let line = Color(nsColor: .separatorColor).opacity(0.5)
   static let grid = Color(nsColor: .separatorColor)
-  static let flame = adaptiveQuotaColor(
-    light: NSColor(red: 0.86, green: 0.36, blue: 0.05, alpha: 1),
-    dark: NSColor(red: 1, green: 0.52, blue: 0.2, alpha: 1))
+  /// Aquamarine, the radar icon's teal: the Windows app's default theme (#0a7f8d light, #1fb0c0 dark).
+  static let radar = adaptiveQuotaColor(
+    light: NSColor(red: 0.039, green: 0.498, blue: 0.553, alpha: 1),
+    dark: NSColor(red: 0.122, green: 0.690, blue: 0.753, alpha: 1))
+  /// Warnings and the second series of a chart, as `--chart-4` in the Windows app.
+  static let warm = Color.orange
   static let card = adaptiveQuotaColor(
     light: NSColor(white: 1, alpha: 0.9), dark: NSColor(white: 1, alpha: 0.055))
   static let cardStroke = adaptiveQuotaColor(
@@ -176,11 +179,11 @@ struct ReportNotice: View {
   let message: String
   var body: some View {
     Label(message, systemImage: "exclamationmark.circle")
-      .font(.system(size: 12)).foregroundStyle(BurnTheme.flame)
+      .font(.system(size: 12)).foregroundStyle(BurnTheme.warm)
       .fixedSize(horizontal: false, vertical: true)
       .padding(12).frame(maxWidth: .infinity, alignment: .leading)
       .background(
-        BurnTheme.flame.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        BurnTheme.warm.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
   }
 }
 
@@ -208,7 +211,7 @@ extension View {
 
 struct IconBadge: View {
   let symbol: String
-  var tint: Color = BurnTheme.flame
+  var tint: Color = BurnTheme.radar
   var size: CGFloat = 22
   var body: some View {
     Image(systemName: symbol)
@@ -225,7 +228,7 @@ struct IconBadge: View {
 struct CardHeader<Trailing: View>: View {
   let title: String
   var symbol: String? = nil
-  var tint: Color = BurnTheme.flame
+  var tint: Color = BurnTheme.radar
   @ViewBuilder var trailing: Trailing
   var body: some View {
     HStack(spacing: 8) {
@@ -238,7 +241,7 @@ struct CardHeader<Trailing: View>: View {
 }
 
 extension CardHeader where Trailing == EmptyView {
-  init(title: String, symbol: String? = nil, tint: Color = BurnTheme.flame) {
+  init(title: String, symbol: String? = nil, tint: Color = BurnTheme.radar) {
     self.init(title: title, symbol: symbol, tint: tint) { EmptyView() }
   }
 }
@@ -248,7 +251,7 @@ struct MetricTile: View {
   let value: String
   var detail = ""
   var symbol: String? = nil
-  var tint: Color = BurnTheme.flame
+  var tint: Color = BurnTheme.radar
   var compact = false
   var body: some View {
     VStack(alignment: .leading, spacing: compact ? 6 : 8) {
@@ -274,7 +277,7 @@ struct MetricTile: View {
 
 struct ShareBar: View {
   let value: Double
-  var tint: Color = BurnTheme.flame
+  var tint: Color = BurnTheme.radar
   var height: CGFloat = 5
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {

@@ -69,7 +69,7 @@ struct MenuPopover: View {
       }.padding(.horizontal, 14).padding(.vertical, 12)
     }
     .frame(width: 440).background(.regularMaterial).foregroundStyle(BurnTheme.ink)
-    .tint(BurnTheme.flame)
+    .tint(BurnTheme.radar)
   }
 
 }
@@ -173,7 +173,7 @@ struct DashboardView: View {
       .navigationSubtitle(store.period.label)
     }
     .frame(minWidth: 980, minHeight: 650)
-    .tint(BurnTheme.flame)
+    .tint(BurnTheme.radar)
     .toolbar {
       ToolbarItem(placement: .navigation) {
         QuotaSourceMenu()
@@ -216,7 +216,7 @@ private struct DashboardSidebar: View {
   var body: some View {
     List(selection: selection) {
       row(id: "summary", title: "Overview") {
-        IconBadge(symbol: "flame.fill", size: 20)
+        IconBadge(symbol: "scope", size: 20)
       } trailing: {
         spend(store.summary?.totals.totalCost)
       }
@@ -359,10 +359,10 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
       AboutSettings()
-        .tabItem { Label("About", systemImage: "flame") }
+        .tabItem { Label("About", systemImage: "scope") }
     }
     .frame(width: 560, height: 520)
-    .tint(BurnTheme.flame)
+    .tint(BurnTheme.radar)
   }
 }
 

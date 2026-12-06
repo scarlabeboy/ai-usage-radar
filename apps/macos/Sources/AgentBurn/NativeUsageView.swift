@@ -40,7 +40,7 @@ struct NativeUsageView: View {
         statStrip
         HStack(alignment: .top, spacing: 14) {
           ActivityChart(
-            days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.flame,
+            days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.radar,
             domain: store.chartDomain,
             scope: agent == "cursor" && !hasCursorCredits ? $cursorScope : nil,
             series: agent == nil ? store.summary?.agents ?? [] : []
@@ -175,7 +175,7 @@ struct NativeUsageView: View {
 
   private func tokenBreakdown(_ breakdown: [String: UInt64]) -> some View {
     let parts: [(key: String, label: String, color: Color)] = [
-      ("input", "Input", .blue), ("output", "Output", BurnTheme.flame),
+      ("input", "Input", .blue), ("output", "Output", BurnTheme.warm),
       ("cacheWrite", "Cache write", .purple), ("cacheRead", "Cache read", .teal),
     ]
     let total = max(1, parts.reduce(UInt64(0)) { $0 + (breakdown[$1.key] ?? 0) })
@@ -222,7 +222,7 @@ struct NativeUsageView: View {
     let agents = (store.summary?.agents ?? []).sorted { $0.totalCost > $1.totalCost }
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 10) {
-      CardHeader(title: "By harness", symbol: "flame.fill") {
+      CardHeader(title: "By harness", symbol: "scope") {
         Text("\(agents.count) active")
       }
       ScrollView {
@@ -401,7 +401,7 @@ private struct ModelUsageTable: View {
         HStack(spacing: 8) {
           Capsule().fill(BurnTheme.track).frame(width: 44, height: 4)
             .overlay(alignment: .leading) {
-              Capsule().fill(BurnTheme.flame).frame(width: max(2, 44 * share), height: 4)
+              Capsule().fill(BurnTheme.radar).frame(width: max(2, 44 * share), height: 4)
             }
             .accessibilityHidden(true)
           Text(total > 0 ? share.formatted(.percent.precision(.fractionLength(1))) : "—")
