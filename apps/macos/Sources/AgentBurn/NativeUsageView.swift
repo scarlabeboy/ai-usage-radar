@@ -339,6 +339,9 @@ struct NativeUsageView: View {
               range: agent == "cursor" ? $store.cursorQuotaChartRange : $store.quotaChartRange)
           }
         }
+        if let alert = store.signInAlert(for: agent) {
+          ClaudeVerdictBanner(verdict: signInVerdict(alert, now: store.quotaCheckDate))
+        }
         HStack(alignment: .top, spacing: 24) {
           QuotaSummary(
             forecast: forecast,

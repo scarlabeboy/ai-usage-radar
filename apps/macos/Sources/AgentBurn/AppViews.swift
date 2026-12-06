@@ -195,7 +195,7 @@ struct DashboardView: View {
         }
         .disabled(store.isCheckingQuotas)
         .help(
-          "Check live usage now (⇧⌘R). Bypasses saved readings and renews an expired Claude sign-in."
+          "Check live usage now (⇧⌘R). Bypasses saved readings and checks every quota live; renews an expired Claude sign-in only if Settings allow it."
         )
         SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
       }
@@ -224,6 +224,8 @@ private struct DashboardSidebar: View {
         ForEach(subscriptions, id: \.self) { agent in
           row(id: agent, title: harnessName(agent)) {
             HarnessIcon(agent: agent, size: 20)
+          } flag: {
+            signInFlag(agent)
           } trailing: {
             quotaBadge(agent)
           }
@@ -244,13 +246,17 @@ private struct DashboardSidebar: View {
     .listStyle(.sidebar)
   }
 
-  private func row<Icon: View, Trailing: View>(
+  private func row<Icon: View, Flag: View, Trailing: View>(
     id: String, title: String, @ViewBuilder icon: () -> Icon,
+    @ViewBuilder flag: () -> Flag = { EmptyView() },
     @ViewBuilder trailing: () -> Trailing
   ) -> some View {
     HStack(spacing: 9) {
       icon()
-      Text(title).lineLimit(1)
+      HStack(spacing: 6) {
+        Text(title).lineLimit(1)
+        flag()
+      }
       Spacer(minLength: 6)
       trailing()
     }
@@ -261,6 +267,20 @@ private struct DashboardSidebar: View {
   @ViewBuilder private func spend(_ value: Double?) -> some View {
     if let value {
       Text(currency(value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+    }
+  }
+
+  /// As in the Windows side bar: an alert when the sign-in has ended, a clock when it ends soon.
+  @ViewBuilder private func signInFlag(_ agent: String) -> some View {
+    if let alert = store.signInAlert(for: agent),
+      let glyph = TitleGlyphs.images[alert.state == .ended ? "alert" : "clock"]
+    {
+      let verdict = signInVerdict(alert, now: store.quotaCheckDate)
+      Image(nsImage: glyph).renderingMode(.template).resizable()
+        .frame(width: 13, height: 13)
+        .foregroundStyle(alert.state == .ended ? BurnTheme.behind : .orange)
+        .help(verdict.headline + " " + verdict.detail)
+        .accessibilityLabel(verdict.headline)
     }
   }
 

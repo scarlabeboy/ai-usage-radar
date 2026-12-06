@@ -31,8 +31,17 @@ private struct CollectedQuota: Codable, Sendable {
 private struct CollectedHarnessQuota: Codable, Sendable {
   let agent: String
   let observedAt: Double
-  let window: QuotaWindow
+  /// Missing when the sign-in has ended: `signInEndedAt` then says since when.
+  let window: QuotaWindow?
   var sessionWindow: QuotaWindow? = nil
+  var signInEndsAt: Double? = nil
+  var signInEndedAt: Double? = nil
+}
+
+/// What brings the quota back, as the Windows app words it (`signInEnded` in its i18n).
+func signInEndedFailure(_ agent: String) -> String {
+  agent == "codex"
+    ? "Codex sign-in expired, run codex" : "Claude Code sign-in expired, run /login again"
 }
 
 /// Claude's 5-hour session meter is stored as its own series beside the weekly one.
@@ -66,7 +75,9 @@ enum QuotaCollector {
     ) { $1 }
     var collected: [QuotaReading] = []
     var failures: [String: String?] = [:]
-    await withTaskGroup(of: (String, [QuotaReading], String?).self) { group in
+    var signIns: [String: SignInEnd?] = [:]
+    await withTaskGroup(of: (String, [QuotaReading], String?, [String: SignInEnd?]).self) {
+      group in
       for agent in ["codex", "claude"] {
         group.addTask {
           do {
@@ -75,9 +86,14 @@ enum QuotaCollector {
               CollectedHarnessQuota.self,
               executable: executable, arguments: ["harness", agent], offline: false,
               environment: environment, timeout: 45)
+            guard collected.agent == agent else { throw CLIError.invalidOutput }
+            if collected.window == nil, let ended = collected.signInEndedAt, ended.isFinite {
+              return (agent, [], signInEndedFailure(agent), [agent: SignInEnd(endsAt: ended, ended: true)])
+            }
+            guard let window = collected.window else { throw CLIError.invalidOutput }
             let reading = QuotaReading(
-              agent: agent, observedAt: collected.observedAt, window: collected.window)
-            guard collected.agent == agent, reading.observedAt.isFinite, reading.window.isValid,
+              agent: agent, observedAt: collected.observedAt, window: window)
+            guard reading.observedAt.isFinite, reading.window.isValid,
               abs(reading.date.timeIntervalSinceNow) <= 90
             else { throw CLIError.invalidOutput }
             var readings = [reading]
@@ -87,9 +103,12 @@ enum QuotaCollector {
                   agent: claudeSessionQuotaAgent, observedAt: collected.observedAt,
                   window: session))
             }
-            return (agent, readings, nil)
+            let end = collected.signInEndsAt.flatMap { $0.isFinite ? SignInEnd(endsAt: $0) : nil }
+            return (agent, readings, nil, [agent: end])
           } catch {
-            return (agent, [], "Live quota could not be collected. The last reading is preserved.")
+            return (
+              agent, [], "Live quota could not be collected. The last reading is preserved.", [:]
+            )
           }
         }
       }
@@ -105,27 +124,29 @@ enum QuotaCollector {
               <= 90
           else { throw CLIError.invalidOutput }
           guard let window = collected.window, window.isValid else {
-            return ("cursor", [], nil)
+            return ("cursor", [], nil, [:])
           }
           return (
             "cursor",
             [QuotaReading(agent: "cursor", observedAt: collected.observedAt, window: window)],
-            nil
+            nil, [:]
           )
         } catch {
           return (
             "cursor", [],
-            "Live Cursor credits could not be collected. The last reading is preserved."
+            "Live Cursor credits could not be collected. The last reading is preserved.", [:]
           )
         }
       }
-      for await (agent, readings, error) in group {
+      for await (agent, readings, error, signIn) in group {
         collected.append(contentsOf: readings)
         if error != nil || readings.isEmpty { failures.updateValue(error, forKey: agent) }
+        for (agent, end) in signIn { signIns.updateValue(end, forKey: agent) }
       }
     }
     // One merge per run: each commit decodes and re-encodes the whole archive.
     // Every provider is bounded by its CLI timeout, so waiting for all of them is safe.
-    try file.commit(collected, source: config.source, failures: failures, strict: true)
+    try file.commit(
+      collected, source: config.source, failures: failures, signIns: signIns, strict: true)
   }
 }

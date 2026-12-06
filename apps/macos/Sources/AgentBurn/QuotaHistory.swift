@@ -14,6 +14,13 @@ struct QuotaReading: Codable, Sendable {
   }
 }
 
+/// When a sign-in stops: the CLI's `signInEndsAt` beside a reading, or its `signInEndedAt` when
+/// the sign-in has ended and no quota can be read (`ended`). A date in ms, never a secret.
+struct SignInEnd: Codable, Equatable, Sendable {
+  let endsAt: Double
+  var ended = false
+}
+
 struct QuotaReset: Equatable {
   let date: Date
   let scheduled: Bool
@@ -23,6 +30,8 @@ struct QuotaHistory: Codable {
   var version = 1
   var readings: [String: [String: [QuotaReading]]] = [:]
   var failures: [String: [String: String]] = [:]
+  /// Optional: archives written before it have none.
+  var signIns: [String: [String: SignInEnd]]? = nil
 
   @discardableResult
   mutating func record(_ reading: QuotaReading, source: String) -> Bool {
@@ -36,6 +45,17 @@ struct QuotaHistory: Codable {
 
   mutating func fail(agent: String, source: String, message: String) {
     failures[source, default: [:]][agent] = message
+  }
+
+  func signIn(agent: String, source: String) -> SignInEnd? {
+    signIns?[source]?[agent]
+  }
+
+  /// `nil` forgets the date: the last reading carried none.
+  mutating func setSignIn(_ end: SignInEnd?, agent: String, source: String) {
+    var all = signIns ?? [:]
+    all[source, default: [:]][agent] = end
+    signIns = all
   }
 
   func latest(agent: String, source: String) -> QuotaReading? {
@@ -165,7 +185,7 @@ struct QuotaHistoryFile {
   @discardableResult
   func commit(
     _ readings: [QuotaReading], source: String,
-    failures: [String: String?] = [:], strict: Bool = false
+    failures: [String: String?] = [:], signIns: [String: SignInEnd?] = [:], strict: Bool = false
   ) throws -> QuotaHistory {
     let loaded: (history: QuotaHistory, fromArchive: Bool)?
     if strict { loaded = try loadWithOrigin() } else { loaded = try? loadWithOrigin() }
@@ -179,6 +199,7 @@ struct QuotaHistoryFile {
         history.failures[source]?[agent] = nil
       }
     }
+    for (agent, end) in signIns { history.setSignIn(end, agent: agent, source: source) }
     try? journal.append(accepted.map { (source, $0) })
     try save(history, archiveIsValid: loaded?.fromArchive ?? false)
     return history

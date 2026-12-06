@@ -71,6 +71,8 @@ struct ClaudeAccountView: View {
     store.summary?.claudeAccountStatus == "signInExpired"
       && !(weekly?.isFresh(at: now) ?? false)
   }
+  private var alert: SignInAlert? { store.signInAlert(for: "claude") }
+  private var stale: Bool { signInExpired || alert?.state == .ended }
   private var sessionReset: Date? {
     [claudeDate(account?.sessionResetsAtMs), lastSession?.reset].compactMap { $0 }.max()
   }
@@ -89,7 +91,9 @@ struct ClaudeAccountView: View {
           QuotaCheckButton(label: true)
         }
       }
-      if signInExpired {
+      if let alert {
+        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
+      } else if signInExpired {
         ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
       } else if let verdict = claudeVerdict(session: session, weekly: weekly, now: now) {
         ClaudeVerdictBanner(verdict: verdict)
@@ -100,19 +104,19 @@ struct ClaudeAccountView: View {
             title: "5-hour session", forecast: session,
             samples: store.samples(for: claudeSessionQuotaAgent, range: .rte, now: now),
             now: now, tint: tint, used: account?.sessionUsedPercent,
-            resetsAt: sessionReset, stale: signInExpired)
+            resetsAt: sessionReset, stale: stale)
           ClaudeLimitPanel(
             title: "Weekly", forecast: weekly,
             samples: store.samples(for: "claude", range: .rte, now: now),
             now: now, tint: tint, used: account?.weeklyUsedPercent,
-            resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: signInExpired)
+            resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: stale)
         }
       }
       if let account, !account.scoped.isEmpty || showsExtra(account) {
         Divider()
         secondaryMeters(account)
       }
-      if account == nil && !signInExpired {
+      if account == nil && !stale {
         Text(
           "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters."
         )
@@ -162,8 +166,8 @@ struct ClaudeVerdict: Equatable {
   let detail: String
 }
 
-/// The CLI renews an expired Claude Code token itself; this verdict means
-/// Anthropic refused the refresh token, so only `/login` in `claude` recovers.
+/// When renewal is allowed, the CLI renews an expired Claude Code token itself; this verdict
+/// means Anthropic refused the refresh token, so only `/login` in `claude` recovers.
 let claudeSignInExpiredVerdict = ClaudeVerdict(
   atRisk: true, headline: "Claude Code sign-in expired.",
   detail:

@@ -34,7 +34,9 @@ import Testing
   let bot = TitleGlyphs.images["bot"]
   #expect(bot?.isTemplate == true)
   // Every card pictogram of the Windows app that the Mac uses.
-  for name in ["spend", "tokens", "rate", "models", "chart", "breakdown", "subscription"] {
+  for name in [
+    "spend", "tokens", "rate", "models", "chart", "breakdown", "subscription", "alert", "clock",
+  ] {
     #expect(TitleGlyphs.images[name]?.isTemplate == true, "\(name)")
   }
   #expect(BrandImages.images["hermes"] != nil)

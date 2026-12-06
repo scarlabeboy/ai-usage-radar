@@ -303,6 +303,13 @@ final class UsageStore {
     }
   }
 
+  /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.
+  func signInAlert(for agent: String) -> SignInAlert? {
+    AgentBurn.signInAlert(
+      agent: agent, end: quotaHistory.signIn(agent: agent, source: quotaSourceKey),
+      now: quotaCheckDate)
+  }
+
   func quotaError(for agent: String) -> String? {
     errors["quotaHistory"] ?? errors["quotaConfig"] ?? errors["quotaCollector"]
       ?? quotaHistory.failures[quotaSourceKey]?[agent]
