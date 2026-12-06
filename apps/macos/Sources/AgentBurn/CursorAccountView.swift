@@ -38,7 +38,7 @@ struct CursorAccountView: View {
     Group {
       VStack(alignment: .leading, spacing: 18) {
         CardHeader(
-          title: "Cursor " + (plan?.plan ?? "account"), symbol: "creditcard.fill", tint: .purple
+          title: "Cursor " + (plan?.plan ?? "account"), symbol: "subscription", tint: BurnTheme.subscription
         ) {
           HStack(spacing: 12) {
             if let price = plan?.pricePerMonth {

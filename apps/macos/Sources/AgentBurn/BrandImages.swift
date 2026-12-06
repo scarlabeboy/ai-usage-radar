@@ -45,19 +45,19 @@ struct OverviewIcon: View {
 }
 
 /// Line glyphs of the Windows app (`GLYPHS` in apps/windows/src/TitleIcons.tsx), as template
-/// images, so both apps draw the same pictograms. A badge falls back to an SF Symbol for the others.
+/// images, so both apps draw the same pictograms: every SVG of Resources/Glyphs, by file name. A
+/// badge falls back to an SF Symbol for any other name.
 @MainActor enum TitleGlyphs {
   static let images: [String: NSImage] = {
     let bundle =
       Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
       .flatMap { Bundle(url: $0) } ?? Bundle.module
+    let urls = bundle.urls(forResourcesWithExtension: "svg", subdirectory: "Glyphs") ?? []
     return Dictionary(
-      uniqueKeysWithValues: ["bot"].compactMap { name in
-        guard let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: "Glyphs"),
-          let image = NSImage(contentsOf: url)
-        else { return nil }
+      uniqueKeysWithValues: urls.compactMap { url in
+        guard let image = NSImage(contentsOf: url) else { return nil }
         image.isTemplate = true
-        return (name, image)
+        return (url.deletingPathExtension().lastPathComponent, image)
       })
   }()
 }

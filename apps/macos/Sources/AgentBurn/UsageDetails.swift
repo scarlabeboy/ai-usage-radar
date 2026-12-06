@@ -454,19 +454,19 @@ struct SourceUsageView: View {
         HStack(spacing: 10) {
           MetricTile(
             title: "Spend", value: currency(usage.totalCost),
-            detail: store.period.label + " · API-equivalent", symbol: "dollarsign",
+            detail: store.period.label + " · API-equivalent", symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
           MetricTile(
             title: "Tokens", value: tokens(usage.totalTokens), detail: "Input, output and cache",
-            symbol: "square.stack.3d.up.fill", tint: .blue, compact: true
+            symbol: "tokens", tint: BurnTheme.tokens, compact: true
           )
           .burnCard(padding: 12, radius: 12)
           if !compact, let price = subscription?.pricePerMonth {
             MetricTile(
               title: "Monthly plan", value: currency(price), detail: subscription?.plan ?? "",
-              symbol: "creditcard.fill", tint: .purple, compact: true
+              symbol: "subscription", tint: BurnTheme.subscription, compact: true
             )
             .burnCard(padding: 12, radius: 12)
           }

@@ -14,6 +14,11 @@ enum BurnTheme {
   static let radar = adaptiveQuotaColor(
     light: NSColor(red: 0.039, green: 0.498, blue: 0.553, alpha: 1),
     dark: NSColor(red: 0.122, green: 0.690, blue: 0.753, alpha: 1))
+  /// The tints of the Windows app's card pictograms (`TONES` in apps/windows/src/TitleIcons.tsx).
+  static let tokens = Color(red: 0x4f / 255, green: 0x7c / 255, blue: 0xff / 255)
+  static let rate = Color(red: 0x2e / 255, green: 0xd5 / 255, blue: 0x73 / 255)
+  static let models = Color(red: 0xc4 / 255, green: 0x4d / 255, blue: 0xff / 255)
+  static let subscription = Color(red: 0xf4 / 255, green: 0xd3 / 255, blue: 0x5e / 255)
   /// Warnings and the second series of a chart, as `--chart-4` in the Windows app.
   static let warm = Color.orange
   static let card = adaptiveQuotaColor(

@@ -16,14 +16,14 @@ struct OverviewView: View {
         HStack(spacing: 10) {
           MetricTile(
             title: "Spend", value: currency(report.totals.totalCost),
-            detail: "API-equivalent · \(store.period.label)", symbol: "dollarsign",
+            detail: "API-equivalent · \(store.period.label)", symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
           MetricTile(
             title: "Tokens", value: tokens(report.totals.totalTokens),
-            detail: "\(report.agents.count) agents", symbol: "square.stack.3d.up.fill",
-            tint: .blue, compact: true
+            detail: "\(report.agents.count) agents", symbol: "tokens",
+            tint: BurnTheme.tokens, compact: true
           )
           .burnCard(padding: 12, radius: 12)
         }
@@ -31,7 +31,7 @@ struct OverviewView: View {
         busiest(report)
         if !report.models.isEmpty {
           VStack(alignment: .leading, spacing: 10) {
-            CardHeader(title: "Top models", symbol: "cpu", tint: .purple) {
+            CardHeader(title: "Top models", symbol: "models", tint: BurnTheme.models) {
               Text("\(report.models.count) models")
             }
             ForEach(Array(report.models.prefix(3))) { model in
@@ -81,7 +81,7 @@ struct OverviewView: View {
     }
     if !quotas.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
-        CardHeader(title: "Quota remaining", symbol: "gauge.with.dots.needle.67percent", tint: .green)
+        CardHeader(title: "Quota remaining", symbol: "rate", tint: BurnTheme.rate)
         HStack(spacing: 8) {
           ForEach(quotas, id: \.0) { source, remaining in
             quotaTile(source, remaining: remaining)

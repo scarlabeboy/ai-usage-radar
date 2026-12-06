@@ -29,9 +29,13 @@ import Testing
   #expect(image.size == NSSize(width: 24, height: 24))
 }
 
-@Test @MainActor func harnessBadgesUseTheWindowsRobotAndHermesItsOwnLogo() {
+@Test @MainActor func cardBadgesUseTheWindowsGlyphsAndHermesItsOwnLogo() {
   // The robot of the Windows app replaces Agent Burn's flame, tinted like an SF Symbol.
   let bot = TitleGlyphs.images["bot"]
   #expect(bot?.isTemplate == true)
+  // Every card pictogram of the Windows app that the Mac uses.
+  for name in ["spend", "tokens", "rate", "models", "chart", "breakdown", "subscription"] {
+    #expect(TitleGlyphs.images[name]?.isTemplate == true, "\(name)")
+  }
   #expect(BrandImages.images["hermes"] != nil)
 }

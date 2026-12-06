@@ -78,7 +78,7 @@ struct ClaudeAccountView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       CardHeader(
-        title: "Claude " + (plan?.plan ?? "account"), symbol: "gauge.with.dots.needle.33percent",
+        title: "Claude " + (plan?.plan ?? "account"), symbol: "rate",
         tint: tint
       ) {
         HStack(spacing: 12) {

@@ -95,7 +95,7 @@ struct NativeUsageView: View {
           }), !subscriptions.isEmpty
         {
           VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Subscriptions", symbol: "creditcard.fill", tint: .purple) {
+            CardHeader(title: "Subscriptions", symbol: "subscription", tint: BurnTheme.subscription) {
               Text("Monthly plan prices")
             }
             HStack(spacing: 10) {
@@ -149,24 +149,24 @@ struct NativeUsageView: View {
     HStack(alignment: .top, spacing: 16) {
       MetricTile(
         title: "Total spend", value: currency(cost), detail: "API-equivalent value",
-        symbol: "dollarsign"
+        symbol: "spend"
       )
       Divider()
       MetricTile(
         title: "Tokens", value: tokens(tokenCount), detail: "Input, output and cache",
-        symbol: "square.stack.3d.up.fill", tint: .blue
+        symbol: "tokens", tint: BurnTheme.tokens
       )
       Divider()
       MetricTile(
         title: "Avg tokens / $",
         value: quotaTokensPerUnitLabel(
           quotaTokensPerDollar(tokens: tokenCount, cost: cost), unit: "$") ?? "—",
-        detail: store.period.label, symbol: "gauge.with.dots.needle.50percent", tint: .green
+        detail: store.period.label, symbol: "rate", tint: BurnTheme.rate
       )
       Divider()
       MetricTile(
         title: "Models", value: store.hasPeriodDetails ? models.count.formatted() : "—",
-        detail: agent.map(harnessName) ?? "Across all harnesses", symbol: "cpu", tint: .purple
+        detail: agent.map(harnessName) ?? "Across all harnesses", symbol: "models", tint: BurnTheme.models
       )
     }
     .fixedSize(horizontal: false, vertical: true)
@@ -180,7 +180,7 @@ struct NativeUsageView: View {
     ]
     let total = max(1, parts.reduce(UInt64(0)) { $0 + (breakdown[$1.key] ?? 0) })
     return VStack(alignment: .leading, spacing: 14) {
-      CardHeader(title: "Token breakdown", symbol: "square.stack.3d.up.fill", tint: .blue) {
+      CardHeader(title: "Token breakdown", symbol: "breakdown", tint: BurnTheme.tokens) {
         Text("Available source data")
       }
       GeometryReader { geometry in
@@ -285,7 +285,7 @@ struct NativeUsageView: View {
 
   private var modelSection: some View {
     VStack(alignment: .leading, spacing: 12) {
-      CardHeader(title: "Models", symbol: "cpu", tint: .purple) {
+      CardHeader(title: "Models", symbol: "models", tint: BurnTheme.models) {
         HStack(spacing: 10) {
           Text("\(models.count) · available source data")
           HStack(spacing: 5) {
@@ -329,7 +329,7 @@ struct NativeUsageView: View {
       VStack(alignment: .leading, spacing: 16) {
         CardHeader(
           title: harnessName(agent) + " " + (plan?.plan ?? "account"),
-          symbol: "gauge.with.dots.needle.33percent", tint: BurnTheme.color(for: agent)
+          symbol: "rate", tint: BurnTheme.color(for: agent)
         ) {
           HStack(spacing: 12) {
             if let price = plan?.pricePerMonth {
@@ -468,7 +468,7 @@ private struct ActivityChart: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
-        IconBadge(symbol: "chart.bar.fill", tint: color)
+        IconBadge(symbol: "chart", tint: color)
         Text(effective.spendTitle).font(.system(size: 13, weight: .semibold))
         Picker("Granularity", selection: granularityBinding) {
           ForEach(SpendGranularity.allCases) { option in
