@@ -11,7 +11,11 @@ if [[ "${1:-}" == "--test" ]]; then identifier+=".test"; name+=" Test"; fi
 version="$(tr -d '\n' < Config/version)"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid version" >&2; exit 1; fi
 build_number="${AGENT_BURN_BUILD_NUMBER:-$(git -C ../.. rev-list --count HEAD)}"
-swift_args=(--disable-keychain -c release)
+# SwiftPM stamps the binary with the minimum macOS as its SDK, so macOS would run the app in
+# compatibility mode (old toolbar and sidebar, no Liquid Glass). Stamp the real SDK instead.
+sdk="$(xcrun --sdk macosx --show-sdk-version)"
+swift_args=(--disable-keychain -c release
+  -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk")
 if [[ "$release" == 1 ]]; then
   swift build "${swift_args[@]}" --triple arm64-apple-macosx14.0
   swift build "${swift_args[@]}" --triple x86_64-apple-macosx14.0
