@@ -35,7 +35,8 @@ if [[ "$release" == 1 ]]; then
     Sources/AgentBurn/{CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
   lipo -create "$collector-arm64" "$collector-x86_64" -output "$collector"
 else
-  swiftc -O -o "$collector" \
+  # The app's own minimum, macOS 14, not the version of the Mac that builds it.
+  swiftc -O -target "$(uname -m)-apple-macosx14.0" -o "$collector" \
     Sources/AgentBurn/{CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
 fi
 # Assemble in a new directory so obsolete frameworks cannot survive a rebuild.

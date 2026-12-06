@@ -224,10 +224,14 @@ import Testing
   let suite = "AgentBurn.quota.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
-  let store = UsageStore(defaults: defaults, period: .all)
+  // A folder of its own: never the app's real data folder.
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let store = UsageStore(defaults: defaults, period: .all, storageDirectory: directory)
   #expect(store.quotaSource == .codex)
   store.quotaSource = .claude
-  #expect(UsageStore(defaults: defaults, period: .all).quotaSource == .claude)
+  #expect(
+    UsageStore(defaults: defaults, period: .all, storageDirectory: directory).quotaSource == .claude)
 }
 
 @Test @MainActor func menuBarLogoIsAvailableImmediately() {
