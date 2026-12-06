@@ -11,8 +11,9 @@ import Testing
   let bitmap = try #require(NSBitmapImageRep(data: data))
   let center = try #require(
     bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
-  #expect(center.redComponent > center.greenComponent * 1.3)
-  #expect(center.redComponent > center.blueComponent * 2)
+  // The radar's centre is cyan: colour kept, not a grey template.
+  #expect(center.blueComponent > center.redComponent * 1.5)
+  #expect(center.greenComponent > center.redComponent * 1.5)
 }
 
 @Test @MainActor func menuBarKeepsOfficialLogoColorWithoutResizingApplicationLogo() {

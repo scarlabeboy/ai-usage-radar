@@ -56,11 +56,11 @@ struct LoginItemSettings: View {
       )
       .disabled(loginItem.isUpdating)
       Text(
-        "Start Agent Burn automatically when you sign in to your Mac. Your menu-bar-only preference is respected."
+        "Start AI Usage Radar automatically when you sign in to your Mac. Your menu-bar-only preference is respected."
       )
       .font(.caption).foregroundStyle(.secondary)
       if loginItem.requiresApproval {
-        Text("Allow Agent Burn in System Settings to finish enabling launch at login.")
+        Text("Allow AI Usage Radar in System Settings to finish enabling launch at login.")
           .font(.caption).foregroundStyle(.secondary)
         Button("Open Login Items Settings…") { SMAppService.openSystemSettingsLoginItems() }
       }

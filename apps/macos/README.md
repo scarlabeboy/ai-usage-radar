@@ -1,7 +1,8 @@
-# Agent Burn for macOS
+# AI Usage Radar for macOS
 
-Native SwiftUI dashboard and menu-bar app, backed by the Rust Agent Burn CLI.
-macOS 14 or newer. Public releases contain Apple Silicon and Intel binaries.
+Native SwiftUI dashboard and menu-bar app, backed by the Rust `ai-usage-radar-cli`.
+macOS 14 or newer. It started as the macOS app of Melvynx's Agent Burn (MIT) and is
+being adapted to AI Usage Radar; it is not released yet.
 
 The Codex and Claude menu-bar tabs focus on remaining quota, its reset time, and
 a compact usage forecast. Expand **Usage details** for spend, plan pricing, and
@@ -9,21 +10,23 @@ top models. Saved readings and update failures remain visible beside the quota.
 
 ## Install
 
-[Download Agent Burn](https://agent-burn.melvynx.dev/download), unzip it, move
-Agent Burn.app to Applications, and open it. No Node.js installation is needed.
-Enable **Settings → Startup → Launch at login** to start automatically when you
-sign in. Registration uses macOS Login Items; any required approval is shown in
-Settings. Disable the option to remove the login item. Menu-bar-only mode is
-respected at startup.
+There is no download yet: build the app from source (below), move
+`dist/AI Usage Radar.app` to Applications, and open it. No Node.js installation
+is needed. Enable **Settings → Startup → Launch at login** to start automatically
+when you sign in. Registration uses macOS Login Items; any required approval is
+shown in Settings. Disable the option to remove the login item. Menu-bar-only mode
+is respected at startup.
 
-Use Settings to configure sources and manage update checks. The menu-bar percentage can show Codex, Claude, or Cursor remaining
+Use Settings to configure sources. The menu-bar percentage can show Codex, Claude, or Cursor remaining
 quota; change it from the percentage menu or **Settings → Menu bar quota**. Enable **Settings → Appearance → Menu bar only** to hide the app from
 the Dock and Command-Tab. The preference survives restarts; the dashboard and
 Settings remain accessible from the menu-bar icon. Disable it to restore Dock
-visibility. The app menu also provides **Check for Updates…**.
+visibility.
 
-The official full-color logo is shared by Finder, the Dock, Command-Tab, window
-icons, and the menu bar, including when running through Swift Package Manager.
+The radar logo is shared by Finder, the Dock, Command-Tab, window icons, and the
+menu bar, including when running through Swift Package Manager. It is the Windows
+app's icon placed on Apple's icon grid (824 px inside 1024 px); the 1024 px source
+is `Assets/Logo/AI Usage Radar.png`.
 
 ## Build and test
 
@@ -31,14 +34,25 @@ From this directory:
 
 ```sh
 ./build.sh
-open 'dist/Agent Burn.app'
+open 'dist/AI Usage Radar.app'
 swift test --disable-keychain --disable-xctest
 ```
 
-Xcode 16 or newer and Rust are required. The repository Nix dev shell provides
-CLI tooling; Xcode provides Apple SDKs. `just macos::build` and
-`just macos::test` are equivalent root tasks. Swift dependencies are pinned in
-Package.resolved. The default build is ad-hoc signed for local development.
+Xcode 16 or newer and Rust are required; the Rust version is pinned by
+`rust-toolchain.toml` at the repository root. `just build` and `just test` run the
+same commands. Swift dependencies are pinned in Package.resolved. The default build
+is ad-hoc signed for local development.
+
+To try a change without touching an installed copy, build the test app. It has its
+own bundle identifier (`dev.scarlabeboy.aiusageradar.test`), settings, data folder
+(`~/Library/Application Support/AI Usage Radar Test`) and background agent. It
+registers that agent on launch unless told not to:
+
+```sh
+./build.sh --test
+defaults write dev.scarlabeboy.aiusageradar.test backgroundQuotas -bool false
+open 'dist/AI Usage Radar Test.app'
+```
 
 ## Data
 
@@ -51,9 +65,10 @@ files without dashboard controls. If a refresh fails, saved data stays visible.
 **Refresh** (⌘R, footer and toolbar) reloads reports and live quotas. **Check
 live usage now** (⇧⌘R, the gauge button, or **Check now** on the Claude card)
 is a hard refresh: it waits for any running collection, bypasses shared
-readings, and retries every fallback. When Claude Code's sign-in has expired,
-the CLI renews it with Claude Code's own refresh protocol, so idle `claude`
-sessions pick up the new token instead of logging out.
+readings, and retries every fallback. The app never renews Claude Code's
+sign-in: it runs the CLI with `AI_USAGE_RADAR_NO_RENEW=1`, as the Windows app
+does by default, because a renewal can sign out a running `claude` command.
+When the sign-in has expired, run `claude` and `/login`.
 
 Codex, Claude, and Cursor promotional-credit quotas are collected every minute by a macOS background agent,
 even after the app quits. Enable or disable this in **Settings → Background quota
@@ -84,7 +99,8 @@ chart starts the recorded line at that limit and can show the current cycle
 until reset, reset to today, today, the last 7 days, or the last 30 days. That
 picker does not change the spend period.
 
-Metrics are stored under `~/Library/Application Support/Agent Burn/`.
+Metrics are stored under `~/Library/Application Support/AI Usage Radar/`, apart
+from Agent Burn's folder; nothing is copied from it.
 `metrics-history.json` keeps days providers stop returning. Days still present
 in an all-time snapshot follow that latest report, so a stale `today` or
 `month` cache cannot double the same day's spend. Filtered period snapshots
@@ -93,36 +109,16 @@ conversations are archived. Back up this directory to protect against disk loss.
 Old data absent from every source cannot be reconstructed. Model breakdowns
 reflect available source data, rather than invented historical precision.
 
-The app does not send usage to an Agent Burn service. Live CLI mode can contact
-provider endpoints and pricing sources. Sparkle contacts the public update feed
-and GitHub release assets. System profile submission is disabled.
+The app sends usage to no server of ours. Live CLI mode can contact provider
+endpoints and pricing sources. Automatic updates are off: Sparkle is still
+bundled, but the app has no update feed yet.
 
-## Open release process
+## Release
 
-1. Increase `Config/version` using `major.minor.patch`. Never reuse a version.
-2. Test, commit and push the exact source to a branch on your release repository.
-3. Install both Rust targets with `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
-4. Set `AGENT_BURN_SIGN_IDENTITY` to your Developer ID Application certificate.
-5. Set `AGENT_BURN_SPARKLE_KEY_FILE` to a private base64 Ed25519 seed file, or
-   keep the key in the Keychain under the `dev.melvynx.agent-burn` account
-   (override with `AGENT_BURN_SPARKLE_ACCOUNT`).
-6. Set `AGENT_BURN_NOTARY_PROFILE` to a `notarytool` credential profile, or
-   authenticate the open-source `asc` CLI for notarization.
-7. Run `./release.sh` on the signing Mac.
+`release.sh` is still Agent Burn's release script (Melvynx's repository, Sparkle
+key and site). It will be adapted when AI Usage Radar for macOS is distributed;
+do not run it as is.
 
-The script builds from `git archive HEAD`, makes universal binaries, signs the
-nested Sparkle helpers and app, notarizes, staples, verifies Gatekeeper, signs
-the update archive, and publishes checksums plus a versioned GitHub release.
-`macos` is a stable discovery channel independent of the npm CLI releases.
-Its appcast always points at immutable `macos-v*` versioned archives.
-The website's `/download` and `/appcast.xml` redirects follow that channel.
-
-Private keys and certificates never belong in the repository. Back up the
-Sparkle seed securely: losing it prevents signing updates trusted by existing
-installations. `Config/sparkle-public-key` is intentionally public. Forks must
-create their own key and change the bundle identifier, feed URL, repository,
-and site URLs before distributing. Do not reuse this project's update identity.
-
-Sparkle is BSD licensed; its license ships in the application. Agent Burn is
-MIT licensed. Provider logos belong to their respective owners and identify
-supported integrations; no endorsement is implied.
+Sparkle is BSD licensed; its license ships in the application. AI Usage Radar is
+MIT licensed, like Agent Burn it is based on. Provider logos belong to their
+respective owners and identify supported integrations; no endorsement is implied.

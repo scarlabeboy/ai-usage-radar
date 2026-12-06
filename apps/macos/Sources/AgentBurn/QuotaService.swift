@@ -38,11 +38,11 @@ struct QuotaCollectionSettings: View {
       )
       .disabled(item.isUpdating)
       Text(
-        "Records live Codex, Claude, and Cursor promotional-credit quotas even after you quit Agent Burn. Collection resumes when your Mac wakes or you sign in. Saved readings remain available during outages."
+        "Records live Codex, Claude, and Cursor promotional-credit quotas even after you quit AI Usage Radar. Collection resumes when your Mac wakes or you sign in. Saved readings remain available during outages."
       )
       .font(.caption).foregroundStyle(.secondary)
       if item.requiresApproval {
-        Text("Allow Agent Burn to run in the background in System Settings to enable collection.")
+        Text("Allow AI Usage Radar to run in the background in System Settings to enable collection.")
           .font(.caption).foregroundStyle(.secondary)
         Button("Open Login Items Settings…") { SMAppService.openSystemSettingsLoginItems() }
       }

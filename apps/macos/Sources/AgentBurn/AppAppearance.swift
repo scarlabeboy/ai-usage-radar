@@ -35,7 +35,7 @@ import SwiftUI
     AppAppearance.shared.apply()
     if AppAppearance.shared.menuBarOnly {
       // SwiftUI has finished creating its initial dashboard at this point.
-      for window in NSApplication.shared.windows where window.title == "Agent Burn" {
+      for window in NSApplication.shared.windows where window.title == "AI Usage Radar" {
         window.orderOut(nil)
       }
     }
@@ -44,7 +44,7 @@ import SwiftUI
   func applicationDidBecomeActive(_ notification: Notification) { applyWindowLogo() }
 
   private func applyWindowLogo() {
-    for window in NSApplication.shared.windows where window.title == "Agent Burn" {
+    for window in NSApplication.shared.windows where window.title == "AI Usage Radar" {
       window.representedURL = Bundle.main.bundleURL
       window.standardWindowButton(.documentIconButton)?.image = AppLogo.window
     }
@@ -59,7 +59,7 @@ struct AppearanceSettings: View {
     Section("Appearance") {
       Toggle("Menu bar only", isOn: $appearance.menuBarOnly)
       Text(
-        "Hide Agent Burn from the Dock and Command-Tab. Open the dashboard and Settings from the menu bar. This choice is remembered when the app restarts."
+        "Hide AI Usage Radar from the Dock and Command-Tab. Open the dashboard and Settings from the menu bar. This choice is remembered when the app restarts."
       )
       .font(.caption).foregroundStyle(.secondary)
     }

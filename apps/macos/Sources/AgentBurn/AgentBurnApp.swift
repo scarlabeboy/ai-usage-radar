@@ -25,7 +25,7 @@ struct AgentBurnApp: App {
     Task { await store.start() }
   }
   var body: some Scene {
-    Window("Agent Burn", id: "overview") {
+    Window("AI Usage Radar", id: "overview") {
       DashboardView().environment(store)
     }
     .defaultSize(width: 1240, height: 820)
@@ -71,6 +71,6 @@ struct MenuBarLabel: View {
         .frame(width: 18, height: 18)
       Text(menuBarQuotaText(remaining, stale: stale)).monospacedDigit()
     }
-    .accessibilityLabel("Agent Burn \(menuBarQuotaText(remaining, stale: stale))")
+    .accessibilityLabel("AI Usage Radar \(menuBarQuotaText(remaining, stale: stale))")
   }
 }

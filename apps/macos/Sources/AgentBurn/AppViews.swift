@@ -12,7 +12,7 @@ struct MenuPopover: View {
         Image(nsImage: AppLogo.window).resizable().interpolation(.high)
           .frame(width: 26, height: 26).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
-          Text("Agent Burn").font(.system(size: 13, weight: .semibold))
+          Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
           Text(store.quotaSource.label + " " + menuBarQuotaText(store.remainingPercent))
             .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
         }
@@ -64,7 +64,7 @@ struct MenuPopover: View {
             Label("Quit", systemImage: "power")
           }
           .buttonStyle(PopoverPillButtonStyle())
-          .help("Quit Agent Burn").accessibilityLabel("Quit Agent Burn")
+          .help("Quit AI Usage Radar").accessibilityLabel("Quit AI Usage Radar")
         }
       }.padding(.horizontal, 14).padding(.vertical, 12)
     }
@@ -375,30 +375,22 @@ private struct AboutSettings: View {
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .accessibilityHidden(true)
       VStack(spacing: 4) {
-        Text("Agent Burn").font(.system(size: 22, weight: .bold, design: .rounded))
+        Text("AI Usage Radar").font(.system(size: 22, weight: .bold, design: .rounded))
         Text("Version \(bundleVersionText())").font(.system(size: 12))
           .foregroundStyle(.secondary).monospacedDigit()
       }
       Text(
-        "Spend, tokens and subscription limits for your coding agents. Usage is read from local logs and never sent to an Agent Burn service."
+        "The usage and quotas of your AI coding agents, on your Mac. Usage is read from local logs and never sent to a server of ours."
       )
       .font(.system(size: 12)).foregroundStyle(.secondary)
       .multilineTextAlignment(.center).frame(maxWidth: 380)
-      HStack(spacing: 10) {
-        Link(destination: URL(string: "https://agent-burn.melvynx.dev")!) {
-          Label("Website", systemImage: "safari")
-        }
-        Link(destination: URL(string: "https://github.com/Melvynx/agent-burn")!) {
-          Label("Source code", systemImage: "chevron.left.forwardslash.chevron.right")
-        }
-        Link(destination: URL(string: "https://agent-burn.melvynx.dev/docs")!) {
-          Label("Docs", systemImage: "book")
-        }
+      Link(destination: URL(string: "https://github.com/scarlabeboy/ai-usage-radar")!) {
+        Label("GitHub repository", systemImage: "chevron.left.forwardslash.chevron.right")
       }
       .buttonStyle(.bordered)
       .controlSize(.regular)
       Spacer()
-      Text("MIT licensed · Based on ccusage").font(.system(size: 11))
+      Text("MIT licensed · Based on Agent Burn by Melvynx").font(.system(size: 11))
         .foregroundStyle(.tertiary)
     }
     .padding(24)

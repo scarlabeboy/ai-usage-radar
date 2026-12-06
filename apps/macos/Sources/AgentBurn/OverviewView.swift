@@ -60,7 +60,7 @@ struct OverviewView: View {
           Text(store.isLoading ? "Gathering your local usage…" : "Connect your usage")
             .font(.system(size: 17, weight: .semibold))
           Text(
-            "Agent Burn reads the same local harness logs as the CLI. Choose the executable in Settings if it isn't detected automatically."
+            "AI Usage Radar reads the same local harness logs as the CLI. Choose the executable in Settings if it isn't detected automatically."
           )
           .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
           .fixedSize(horizontal: false, vertical: true)

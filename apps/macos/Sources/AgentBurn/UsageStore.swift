@@ -235,7 +235,7 @@ final class UsageStore {
       } else if backgroundEnabled {
         errors["quotaService"] =
           status == .requiresApproval
-          ? "Allow Agent Burn background activity in System Settings. Quotas are collected while this app is open."
+          ? "Allow AI Usage Radar background activity in System Settings. Quotas are collected while this app is open."
           : "Background collection is unavailable. Enable it in Settings to continue collecting after quitting."
       } else {
         errors["quotaService"] = nil

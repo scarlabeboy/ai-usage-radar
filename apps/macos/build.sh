@@ -6,7 +6,8 @@ release=0
 # --test builds a separate app (own identifier, settings, data folder and quota agent)
 # so trying a change never touches the installed app.
 identifier="dev.scarlabeboy.aiusageradar"
-[[ "${1:-}" != "--test" ]] || identifier+=".test"
+name="AI Usage Radar"
+if [[ "${1:-}" == "--test" ]]; then identifier+=".test"; name+=" Test"; fi
 version="$(tr -d '\n' < Config/version)"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid version" >&2; exit 1; fi
 build_number="${AGENT_BURN_BUILD_NUMBER:-$(git -C ../.. rev-list --count HEAD)}"
@@ -40,7 +41,7 @@ fi
 # Assemble in a new directory so obsolete frameworks cannot survive a rebuild.
 staging="$(mktemp -d "$PWD/dist-staging.XXXXXX")"
 trap 'trash "$staging"' EXIT
-app="$staging/Agent Burn.app"
+app="$staging/$name.app"
 mkdir -p "$app/Contents/"{MacOS,Resources,Frameworks} dist
 mkdir -p "$app/Contents/Library/LaunchAgents"
 sed "s/dev\.scarlabeboy\.aiusageradar\.quota/$identifier.quota/" \
@@ -73,8 +74,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$identifier</string>
-<key>CFBundleName</key><string>Agent Burn</string>
-<key>CFBundleDisplayName</key><string>Agent Burn</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundleDisplayName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>AgentBurn</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -103,6 +104,6 @@ find "$app/Contents/Frameworks" -depth \( -name '*.xpc' -o -name '*.app' -o -nam
 done
 codesign "${flags[@]}" "$app"
 codesign --verify --deep --strict "$app"
-if [[ -e 'dist/Agent Burn.app' ]]; then trash 'dist/Agent Burn.app'; fi
-mv "$app" 'dist/Agent Burn.app'
-echo "Built $PWD/dist/Agent Burn.app ($version)"
+if [[ -e "dist/$name.app" ]]; then trash "dist/$name.app"; fi
+mv "$app" "dist/$name.app"
+echo "Built $PWD/dist/$name.app ($version)"
