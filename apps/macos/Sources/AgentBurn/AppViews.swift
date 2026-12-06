@@ -216,7 +216,7 @@ private struct DashboardSidebar: View {
   var body: some View {
     List(selection: selection) {
       row(id: "summary", title: "Overview") {
-        IconBadge(symbol: "scope", size: 20)
+        OverviewIcon(size: 20)
       } trailing: {
         spend(store.summary?.totals.totalCost)
       }
@@ -359,7 +359,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
       AboutSettings()
-        .tabItem { Label("About", systemImage: "scope") }
+        .tabItem { Label("About", systemImage: "info.circle") }
     }
     .frame(width: 560, height: 520)
     .tint(BurnTheme.radar)

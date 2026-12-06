@@ -22,3 +22,9 @@ import Testing
   #expect(AppLogo.menuBar !== AppLogo.window)
   #expect(AppLogo.window.size.width >= 512)
 }
+
+@Test @MainActor func overviewBadgeIsTheWindowsOne() throws {
+  // The SVG of the Windows app's OverviewIcon, read by AppKit.
+  let image = try #require(OverviewIcon.image)
+  #expect(image.size == NSSize(width: 24, height: 24))
+}

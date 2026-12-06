@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor enum AppLogo {
   static let menuBar: NSImage = {
@@ -16,6 +17,31 @@ import AppKit
     image.isTemplate = false
     return image
   }()
+}
+
+/// The Overview badge of the Windows app (`OverviewIcon` in apps/windows/src/views.tsx), in its
+/// Aquamarine colours, so both apps mark the overview the same way.
+struct OverviewIcon: View {
+  var size: CGFloat = 20
+  @MainActor static let image: NSImage? = {
+    let resources =
+      Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
+      .flatMap { Bundle(url: $0) } ?? Bundle.module
+    return resources.url(forResource: "Overview", withExtension: "svg")
+      .flatMap { NSImage(contentsOf: $0) }
+  }()
+
+  var body: some View {
+    Group {
+      if let image = Self.image {
+        Image(nsImage: image).resizable().interpolation(.high)
+      } else {
+        RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).fill(BurnTheme.radar)
+      }
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
+  }
 }
 
 @MainActor enum BrandImages {
