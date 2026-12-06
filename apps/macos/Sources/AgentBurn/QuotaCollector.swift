@@ -58,8 +58,8 @@ enum QuotaCollector {
     }
     defer { flock(descriptor, LOCK_UN) }
     let file = QuotaHistoryFile(directory: directory)
-    let environment = ["CODEX_HOME": config.codexHomes, "AGENT_BURN_QUOTA_ONLY": "1"].merging(
-      force ? ["AGENT_BURN_FORCE_REFRESH": "1"] : [:]
+    let environment = ["CODEX_HOME": config.codexHomes, "AI_USAGE_RADAR_QUOTA_ONLY": "1"].merging(
+      force ? ["AI_USAGE_RADAR_FORCE_REFRESH": "1"] : [:]
     ) { $1 }
     var collected: [QuotaReading] = []
     var failures: [String: String?] = [:]

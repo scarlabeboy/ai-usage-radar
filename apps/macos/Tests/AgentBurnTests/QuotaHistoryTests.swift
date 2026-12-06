@@ -182,7 +182,7 @@ private func reading(
   try Data(
     """
     #!/bin/sh
-    [ "$AGENT_BURN_QUOTA_ONLY" = 1 ] || exit 3
+    [ "$AI_USAGE_RADAR_QUOTA_ONLY" = 1 ] || exit 3
     [ "$2" = codex ] || exit 4
     printf '%s' '\(json)'
     """.utf8
@@ -211,7 +211,7 @@ private func reading(
   try Data(
     """
     #!/bin/sh
-    [ "$AGENT_BURN_QUOTA_ONLY" = 1 ] || exit 3
+    [ "$AI_USAGE_RADAR_QUOTA_ONLY" = 1 ] || exit 3
     [ "$2" = codex ] || exit 4
     cat '\(payload.path)'
     """.utf8

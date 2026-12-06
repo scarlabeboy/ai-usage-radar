@@ -6,7 +6,7 @@ enum CLIError: LocalizedError {
   case timedOut, invalidOutput
   var errorDescription: String? {
     switch self {
-    case .missing: "Agent Burn CLI not found. Choose the native agent-burn executable in Settings."
+    case .missing: "Agent Burn CLI not found. Choose the native ai-usage-radar-cli executable in Settings."
     case .failed(let code):
       "Agent Burn exited with status \(code). Check your CLI configuration and harness sign-in, then retry."
     case .timedOut:
@@ -23,18 +23,18 @@ enum CLIClient {
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     let bundledCLI: String
     if executable.deletingLastPathComponent().lastPathComponent == "Resources" {
-      bundledCLI = executable.deletingLastPathComponent().appendingPathComponent("agent-burn").path
+      bundledCLI = executable.deletingLastPathComponent().appendingPathComponent("ai-usage-radar-cli").path
     } else {
       bundledCLI =
         executable.deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Resources/agent-burn").path
+        .appendingPathComponent("Resources/ai-usage-radar-cli").path
     }
     let candidates =
       customPath.isEmpty
       ? [
-        bundledCLI, Bundle.main.resourceURL?.appendingPathComponent("agent-burn").path ?? "",
-        "/opt/homebrew/bin/agent-burn", "/usr/local/bin/agent-burn",
-        "\(home)/.local/bin/agent-burn", "\(home)/.cargo/bin/agent-burn",
+        bundledCLI, Bundle.main.resourceURL?.appendingPathComponent("ai-usage-radar-cli").path ?? "",
+        "/opt/homebrew/bin/ai-usage-radar-cli", "/usr/local/bin/ai-usage-radar-cli",
+        "\(home)/.local/bin/ai-usage-radar-cli", "\(home)/.cargo/bin/ai-usage-radar-cli",
       ] : [NSString(string: customPath).expandingTildeInPath]
     guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
     else {

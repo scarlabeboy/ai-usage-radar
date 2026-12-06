@@ -412,13 +412,13 @@ private struct DataSettings: View {
     @Bindable var store = store
     Form {
       Section("Data source") {
-        TextField("CLI executable", text: $store.customPath, prompt: Text("Bundled agent-burn"))
-          .help("Absolute path to the native agent-burn executable")
+        TextField("CLI executable", text: $store.customPath, prompt: Text("Bundled ai-usage-radar-cli"))
+          .help("Absolute path to the native ai-usage-radar-cli executable")
         Button("Choose executable…") {
           let panel = NSOpenPanel()
           panel.canChooseDirectories = false
           panel.allowsMultipleSelection = false
-          panel.message = "Choose the native agent-burn executable."
+          panel.message = "Choose the native ai-usage-radar-cli executable."
           if panel.runModal() == .OK, let url = panel.url { store.customPath = url.path }
         }
         Toggle("Use cached pricing and limits", isOn: $store.offline)

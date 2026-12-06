@@ -10,15 +10,15 @@ swift_args=(--disable-keychain -c release)
 if [[ "$release" == 1 ]]; then
   swift build "${swift_args[@]}" --triple arm64-apple-macosx14.0
   swift build "${swift_args[@]}" --triple x86_64-apple-macosx14.0
-  cargo build --manifest-path ../../rust/Cargo.toml --release --bin agent-burn --target aarch64-apple-darwin
-  cargo build --manifest-path ../../rust/Cargo.toml --release --bin agent-burn --target x86_64-apple-darwin
+  cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli --target aarch64-apple-darwin
+  cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli --target x86_64-apple-darwin
   bin="$(swift build "${swift_args[@]}" --triple arm64-apple-macosx14.0 --show-bin-path)"
   intel="$(swift build "${swift_args[@]}" --triple x86_64-apple-macosx14.0 --show-bin-path)"
 else
   if [[ -z "${AGENT_BURN_CLI:-}" ]]; then
-    cargo build --manifest-path ../../rust/Cargo.toml --release --bin agent-burn
+    cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli
   fi
-  cli="${AGENT_BURN_CLI:-../../rust/target/release/agent-burn}"
+  cli="${AGENT_BURN_CLI:-../../rust/target/release/ai-usage-radar-cli}"
   swift build "${swift_args[@]}"
   bin="$(swift build "${swift_args[@]}" --show-bin-path)"
 fi
@@ -42,18 +42,23 @@ mkdir -p "$app/Contents/Library/LaunchAgents"
 cp Config/dev.melvynx.agent-burn.quota.plist "$app/Contents/Library/LaunchAgents/"
 if [[ "$release" == 1 ]]; then
   lipo -create "$bin/AgentBurn" "$intel/AgentBurn" -output "$app/Contents/MacOS/AgentBurn"
-  lipo -create ../../rust/target/{aarch64-apple-darwin,x86_64-apple-darwin}/release/agent-burn -output "$app/Contents/Resources/agent-burn"
+  lipo -create ../../rust/target/{aarch64-apple-darwin,x86_64-apple-darwin}/release/ai-usage-radar-cli -output "$app/Contents/Resources/ai-usage-radar-cli"
   cp "$collector" "$app/Contents/MacOS/AgentBurnQuotaCollector"
 else
   cp "$bin/AgentBurn" "$app/Contents/MacOS/AgentBurn"
-  cp "$cli" "$app/Contents/Resources/agent-burn"
+  cp "$cli" "$app/Contents/Resources/ai-usage-radar-cli"
   cp "$collector" "$app/Contents/MacOS/AgentBurnQuotaCollector"
 fi
 ditto "$bin/AgentBurn_AgentBurn.bundle" "$app/Contents/Resources/AgentBurn_AgentBurn.bundle"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$app/Contents/MacOS/AgentBurn"
 # Finder and the running app use the exact same packaged artwork.
-cp "$app/Contents/Resources/AgentBurn_AgentBurn.bundle/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+# Swift Build (the default since Xcode 27) nests resources in Contents/Resources;
+# the deprecated native build system put them at the bundle root.
+resources="$app/Contents/Resources/AgentBurn_AgentBurn.bundle"
+icon="$resources/Contents/Resources/AppIcon.icns"
+[[ -f "$icon" ]] || icon="$resources/AppIcon.icns"
+cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp ../../LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -85,7 +90,7 @@ if [[ "$release" == 1 ]]; then
   if [[ "$identity" == - ]]; then echo "Set AGENT_BURN_SIGN_IDENTITY to a Developer ID identity" >&2; exit 1; fi
   flags+=(--options runtime --timestamp)
 fi
-codesign "${flags[@]}" "$app/Contents/Resources/agent-burn"
+codesign "${flags[@]}" "$app/Contents/Resources/ai-usage-radar-cli"
 codesign "${flags[@]}" "$app/Contents/MacOS/AgentBurnQuotaCollector"
 # Sign Sparkle's nested helpers before the enclosing framework and application.
 find "$app/Contents/Frameworks" -type f -perm +111 -print0 | while IFS= read -r -d '' executable; do
