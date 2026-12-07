@@ -78,6 +78,14 @@ final class UsageStore {
   }
   var customPath: String { didSet { defaults.set(customPath, forKey: "cliPath") } }
   var codexHomes: String { didSet { defaults.set(codexHomes, forKey: "codexHomes") } }
+  /// More Claude Code and Codex folders, read besides the usual ones (Settings › Data folders).
+  var extraFolders: [String: [String]] {
+    didSet {
+      guard oldValue != extraFolders else { return }
+      defaults.set(extraFolders, forKey: "extraFolders")
+      if started { queueSummary(force: true, includeHistory: true) }
+    }
+  }
   /// Offline mode, as on Windows: no network call; costs use the built-in prices, and quotas and
   /// updates pause.
   var offline: Bool {
@@ -194,7 +202,18 @@ final class UsageStore {
   private var scannedHarnesses: [String]? {
     scanAgents(disabled: disabledHarnesses, seen: seenHarnesses)
   }
-  private var sourceKey: String { customPath + "|" + codexHomes + "|" + String(offline) }
+  /// What the saved reports were read from; the folders added, once there are some.
+  private var sourceKey: String {
+    let folders = extraFolders.keys.sorted().flatMap { extraFolders[$0] ?? [] }
+    return customPath + "|" + codexHomes + "|" + String(offline)
+      + (folders.isEmpty ? "" : "|" + folders.joined(separator: ","))
+  }
+  /// The environment of a CLI run reading `agents` (nil: every harness).
+  private func cliEnvironment(agents: [String]?) -> [String: String] {
+    ["CODEX_HOME": codexHomes].merging(extraFolderEnvironment(extraFolders, agents: agents)) {
+      $1
+    }
+  }
   private var started = false
 
   init(defaults: UserDefaults = .standard, period: UsagePeriod = .all, storageDirectory: URL? = nil)
@@ -209,6 +228,7 @@ final class UsageStore {
         inherited: ProcessInfo.processInfo.environment["CODEX_HOME"])
     offline = defaults.bool(forKey: "offline")
     quotas = defaults.object(forKey: "quotas") as? Bool ?? true
+    extraFolders = defaults.dictionary(forKey: "extraFolders") as? [String: [String]] ?? [:]
     disabledHarnesses = defaults.stringArray(forKey: "disabledHarnesses") ?? []
     // The choices of the Windows app, 0 for never; any other saved value takes the default.
     let savedRefresh = defaults.object(forKey: "refreshMinutes") as? Int
@@ -596,7 +616,8 @@ final class UsageStore {
       let executable = try CLIClient.executable(customPath: customPath)
       let report = try await CLIClient.read(
         SummaryReport.self, executable: executable,
-        arguments: query.arguments, offline: offline, environment: ["CODEX_HOME": codexHomes])
+        arguments: query.arguments, offline: offline,
+        environment: cliEnvironment(agents: query.agent.map { [$0] } ?? query.agents))
       guard source == sourceKey else { return }
       // A new reset day replaces the report of the previous one.
       if query.since != nil {
@@ -644,7 +665,8 @@ final class UsageStore {
       let source = sourceKey
       let report = try await CLIClient.read(
         HarnessReport.self, executable: executable,
-        arguments: ["harness", agent], offline: offline, environment: ["CODEX_HOME": codexHomes])
+        arguments: ["harness", agent], offline: offline,
+        environment: cliEnvironment(agents: [agent]))
       guard source == sourceKey else { return }
       let date = Date.now
       cache?.harnesses[agent] = CachedReport(report: report, date: date)

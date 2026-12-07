@@ -638,15 +638,65 @@ private struct DataSettings: View {
         .font(.caption).foregroundStyle(.secondary)
       }
       HarnessSettings()
-      Section("Log folders") {
-        TextField("Codex homes", text: $store.codexHomes, axis: .vertical)
-          .lineLimit(2...4).font(.system(.caption, design: .monospaced))
-        Text(
-          "Comma-separated Codex folders. The normal ~/.codex folder is included alongside the launching profile. Sessions and archived sessions are read by the CLI."
-        )
-        .font(.caption).foregroundStyle(.secondary)
-      }
+      DataFolderSettings()
     }
     .formStyle(.grouped)
+  }
+}
+
+/// The Data folders card of the Windows app (`DataFolderSettings.tsx`): more Claude Code and
+/// Codex folders, each checked to hold that harness's data before it is added.
+private struct DataFolderSettings: View {
+  @Environment(UsageStore.self) private var store
+  @State private var refused: String?
+
+  var body: some View {
+    Section("Data folders") {
+      ForEach(extraFolderKinds, id: \.harness) { kind in
+        let name = harnessName(kind.harness)
+        LabeledContent {
+          Button("Add a folder…") { add(kind.harness, marks: kind.marks) }
+        } label: {
+          Text("More \(name) folders")
+          Text("Read besides the usual one; each must hold a \(kind.marks[0]) folder")
+        }
+        ForEach(store.extraFolders[kind.harness] ?? [], id: \.self) { path in
+          HStack {
+            Text(path).font(.system(.caption, design: .monospaced)).lineLimit(1)
+              .truncationMode(.middle).help(path)
+            Spacer()
+            Button {
+              store.extraFolders[kind.harness]?.removeAll { $0 == path }
+            } label: {
+              Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless).accessibilityLabel("Remove \(path)")
+          }
+        }
+      }
+      if let refused {
+        Text(refused).font(.caption).foregroundStyle(.red)
+      }
+      Text(
+        "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. Removing a folder does not remove the days already kept in the history."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+    }
+  }
+
+  private func add(_ harness: String, marks: [String]) {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
+    guard folderHoldsData(harness: harness, path: path) else {
+      refused =
+        "That folder holds no \(harnessName(harness)) data (no \(marks[0]) folder inside): it was not added."
+      return
+    }
+    refused = nil
+    let current = store.extraFolders[harness] ?? []
+    if !current.contains(path) { store.extraFolders[harness] = current + [path] }
   }
 }
