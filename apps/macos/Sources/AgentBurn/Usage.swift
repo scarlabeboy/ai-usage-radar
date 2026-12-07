@@ -61,8 +61,6 @@ struct HarnessReport: Codable, Sendable {
   let imageGenerations: ImageUsage?
   var resetCreditsAvailable: Int? = nil
   var limitUsageDaily: [LimitUsageDay]? = nil
-  /// Codex's 5-hour window, beside the weekly one.
-  var sessionWindow: QuotaWindow? = nil
 }
 
 struct SubscriptionReport: Codable, Sendable {
@@ -469,8 +467,10 @@ struct Forecast {
   var elapsed: Double { max(0, min(1, window.elapsedPercent / 100)) }
   var start: Date { observedAt.addingTimeInterval(-duration * elapsed) }
   var reset: Date { start.addingTimeInterval(duration) }
+  /// `nil` until a tenth of the window passed or a tenth of the quota was used, as the Windows
+  /// app: right after a reset, 1% used would announce the limit for the next day.
   var projectedUse: Double? {
-    guard elapsed > 0, window.usedPercent > 0 else { return nil }
+    guard elapsed > 0, quotaProjectable(window) else { return nil }
     return window.usedPercent / elapsed
   }
   var daysEarly: Double {

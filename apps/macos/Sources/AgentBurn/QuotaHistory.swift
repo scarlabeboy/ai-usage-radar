@@ -78,8 +78,10 @@ struct QuotaHistory: Codable {
       && abs(reading.windowStart.timeIntervalSince(newest.windowStart)) <= 300
   }
 
+  /// 10 points over half as much again, as the Windows app (`quotaFilter.ts`): 3 points held back
+  /// real use near 0 (1 to 7% in half an hour), and 49 to 99% is still held back.
   private static func isOverCount(_ reading: QuotaReading, floor: Double) -> Bool {
-    reading.window.windowMinutes >= 2 * 24 * 60 && reading.window.usedPercent > floor * 1.5 + 3
+    reading.window.windowMinutes >= 2 * 24 * 60 && reading.window.usedPercent > floor * 1.5 + 10
   }
 
   /// Readings with stale replays and over-counts removed. A new window start
@@ -88,8 +90,9 @@ struct QuotaHistory: Codable {
   /// cycle and is skipped so it cannot carve a dip into the chart. Usage never
   /// falls within one window, so a later, lower reading of the same segment
   /// proves the higher ones before it were provider over-counts (Codex served
-  /// 99% while enforcing 49%); those are skipped too, and a trailing jump is
-  /// held back the same way `current` holds it.
+  /// 99% while enforcing 49%); those are skipped too, and a trailing jump of each
+  /// segment is held back the same way `current` holds it, as the Windows app
+  /// filters every cycle: a closed cycle must not end on an over-count.
   func cycleConsistentReadings(agent: String, source: String) -> [QuotaReading] {
     var kept: [(reading: QuotaReading, segment: Int)] = []
     var segmentStarts: [Date] = []
@@ -105,23 +108,24 @@ struct QuotaHistory: Codable {
       }
     }
     var lowestLater: [Int: Double] = [:]
-    var consistent: [QuotaReading] = []
+    var consistent: [[QuotaReading]] = Array(repeating: [], count: segmentStarts.count)
     for (reading, segment) in kept.reversed() {
       let used = reading.window.usedPercent
       if let floor = lowestLater[segment], used > floor + 1 { continue }
       lowestLater[segment] = min(used, lowestLater[segment] ?? used)
-      consistent.append(reading)
+      consistent[segment].append(reading)
     }
-    var chronological = Array(consistent.reversed())
-    if let newest = chronological.last,
-      let floor = consistent.prefix(while: { Self.isRecent($0, to: newest) })
-        .map(\.window.usedPercent).min()
-    {
-      while let last = chronological.last, Self.isOverCount(last, floor: floor) {
-        chronological.removeLast()
+    return consistent.flatMap { newestFirst in
+      var segment = Array(newestFirst.reversed())
+      guard let newest = segment.last,
+        let floor = segment.reversed().prefix(while: { Self.isRecent($0, to: newest) })
+          .map(\.window.usedPercent).min()
+      else { return segment }
+      while let last = segment.last, Self.isOverCount(last, floor: floor) {
+        segment.removeLast()
       }
+      return segment
     }
-    return chronological
   }
 
   func samples(agent: String, source: String) -> [QuotaSample] {

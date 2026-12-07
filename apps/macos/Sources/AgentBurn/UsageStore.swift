@@ -534,11 +534,9 @@ final class UsageStore {
     if let reading = quotaHistory.current(agent: agent, source: quotaSourceKey) {
       return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
     }
-    // Before the collector's first reading, Codex's 5-hour window comes with its harness report.
-    let report = agent == codexSessionQuotaAgent ? "codex" : agent
-    let window =
-      agent == codexSessionQuotaAgent ? reports[report]?.sessionWindow : reports[report]?.window
-    guard let window, window.isValid, let date = updated[report] else { return nil }
+    guard let window = reports[agent]?.window, window.isValid, let date = updated[agent] else {
+      return nil
+    }
     return Forecast(window: window, observedAt: date)
   }
 

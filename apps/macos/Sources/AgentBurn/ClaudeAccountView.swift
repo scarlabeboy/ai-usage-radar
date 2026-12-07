@@ -101,7 +101,11 @@ struct ClaudeAccountView: View {
         ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
       } else if signInExpired {
         ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
-      } else if let verdict = claudeVerdict(session: session, weekly: weekly, now: now) {
+      } else if let verdict = claudeVerdict(
+        // As on Windows, only a live reading of a window still running says where it is going.
+        session: session.flatMap { $0.isFresh(at: now) ? $0 : nil },
+        weekly: weekly.flatMap { $0.isFresh(at: now) ? $0 : nil }, now: now)
+      {
         ClaudeVerdictBanner(verdict: verdict)
       }
       if account != nil || weekly != nil || lastSession != nil {

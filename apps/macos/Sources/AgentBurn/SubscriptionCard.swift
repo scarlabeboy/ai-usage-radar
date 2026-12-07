@@ -14,9 +14,9 @@ func quotaProjectedUse(_ window: QuotaWindow) -> Double {
 
 /// What can still be spent to last until the reset: a daily rate while a day or more is left, the
 /// whole remaining share after (52% for the last 1 h 30 would read as 830%/day), as `budget` in
-/// the Windows app.
-func advisedPace(_ forecast: Forecast, now: Date) -> (percent: Double, perDay: Bool) {
-  let days = forecast.reset.timeIntervalSince(now) / 86_400
+/// the Windows app. Worked out at the reading, so a last reading keeps the pace it had.
+func advisedPace(_ forecast: Forecast) -> (percent: Double, perDay: Bool) {
+  let days = forecast.reset.timeIntervalSince(forecast.observedAt) / 86_400
   return days >= 1 ? (forecast.remaining / days, true) : (forecast.remaining, false)
 }
 
@@ -36,6 +36,11 @@ struct SubscriptionCard: View {
   private var stale: Bool { forecast.map { !$0.isFresh(at: now) } ?? false }
 
   var body: some View {
+    // With a quota read but no subscription entry, Windows shows no card at all.
+    if forecast == nil || plan != nil { card }
+  }
+
+  private var card: some View {
     VStack(alignment: .leading, spacing: 14) {
       CardHeader(title: "Subscription", symbol: "subscription", tint: BurnTheme.subscription) {
         Text(chip)
@@ -46,7 +51,7 @@ struct SubscriptionCard: View {
       if forecast == nil {
         note("Figures are hidden while the quota is not read.")
       } else {
-        if agent == "claude", profile == nil {
+        if agent == "claude", !known {
           note(
             "The plan could not be detected: it is read from the Claude Code sign-in (claude command) of this Mac."
           )
@@ -57,24 +62,22 @@ struct SubscriptionCard: View {
               ? "Value is unavailable for now: it comes back with the next scan."
               : "Value is worked out once the quota starts being used.")
         }
-        if plan != nil || forecast != nil { stats }
+        stats
       }
       note("The spend shown is an API equivalent, not your subscription bill.")
     }
     .burnCard(padding: 16)
   }
 
-  private var profile: PlanProfile? {
-    planProfile(agent: agent, plan: plan?.plan, price: plan?.pricePerMonth)
-  }
+  /// The CLI names the plans as the Windows app does, and its price is the one the value uses.
+  private var known: Bool { !(plan?.plan ?? "").isEmpty }
 
   /// "Codex · Plus · $20.00/month"; a free plan says so by its name, without a price of 0.
   private var chip: String {
     guard forecast != nil else { return harnessName(agent) + " · plan not read" }
-    let price = profile?.price ?? plan?.pricePerMonth
     return [
-      harnessName(agent), profile?.label ?? "unknown plan",
-      price.flatMap { $0 > 0 ? currency($0) + "/month" : nil },
+      harnessName(agent), known ? plan?.plan : "unknown plan",
+      plan?.pricePerMonth.flatMap { $0 > 0 ? currency($0) + "/month" : nil },
     ].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -112,7 +115,7 @@ struct SubscriptionCard: View {
   }
 
   private var paceTile: some View {
-    let pace = forecast.map { advisedPace($0, now: now) }
+    let pace = forecast.map { advisedPace($0) }
     let value =
       pace.map {
         $0.perDay
@@ -133,7 +136,7 @@ struct SubscriptionCard: View {
     if let multiple = estimate.valueMultiple {
       return multiple.formatted(.number.precision(.fractionLength(1))) + "×"
     }
-    return (profile?.price ?? plan?.pricePerMonth) == 0 ? "Free" : "unknown price"
+    return plan?.pricePerMonth == 0 ? "Free" : "unknown price"
   }
 
   private func note(_ text: String) -> some View {

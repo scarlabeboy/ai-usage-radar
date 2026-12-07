@@ -46,7 +46,6 @@ func signInEndedFailure(_ agent: String) -> String {
 
 /// The 5-hour session meter of Claude and Codex is stored as its own series beside the weekly one.
 let claudeSessionQuotaAgent = "claude-session"
-let codexSessionQuotaAgent = "codex-session"
 func sessionQuotaAgent(_ agent: String) -> String { agent + "-session" }
 
 enum QuotaCollector {
