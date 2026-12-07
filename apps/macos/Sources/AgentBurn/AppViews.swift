@@ -430,23 +430,26 @@ struct QuotaPill: View {
   }
 }
 
+/// The settings, in the tabs of the Windows app; General comes back with the themes and the
+/// language, and Accounts holds what the Windows tab does on a Mac.
 struct SettingsView: View {
   var body: some View {
     TabView {
       Form {
-        LoginItemSettings()
-        AppearanceSettings()
+        Section("Background") {
+          LoginItemSettings()
+          AppearanceSettings()
+        }
+        MenuBarSettings()
+        QuotaCollectionSettings()
       }
       .formStyle(.grouped)
-      .tabItem { Label("General", systemImage: "gearshape") }
+      .tabItem { Label("Background", systemImage: "display") }
       DataSettings()
         .tabItem { Label("Data", systemImage: "externaldrive") }
-      Form {
-        QuotaCollectionSettings()
-        MenuBarSettings()
-      }
+      Form { AccountSettings() }
         .formStyle(.grouped)
-        .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+        .tabItem { Label("Accounts", systemImage: "creditcard") }
       Form { UpdateSettings() }
         .formStyle(.grouped)
         .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
@@ -455,6 +458,21 @@ struct SettingsView: View {
     }
     .frame(width: 560, height: 520)
     .tint(BurnTheme.radar)
+  }
+}
+
+/// The Quotas card of the Windows Accounts tab.
+private struct AccountSettings: View {
+  /// Read by `CLIClient.renewsClaudeSignIn` on every CLI run.
+  @AppStorage("claudeRenew") private var claudeRenew = false
+  var body: some View {
+    Section("Quotas") {
+      Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
+      Text(
+        "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+    }
   }
 }
 
@@ -522,68 +540,82 @@ private struct HarnessSettings: View {
   }
 }
 
+/// The About tab of the Windows app.
 private struct AboutSettings: View {
+  private let repository = URL(string: "https://github.com/scarlabeboy/ai-usage-radar")!
   var body: some View {
-    VStack(spacing: 14) {
-      Spacer()
-      Image(nsImage: AppLogo.window).resizable().interpolation(.high)
-        .frame(width: 96, height: 96)
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-        .accessibilityHidden(true)
-      VStack(spacing: 4) {
-        Text("AI Usage Radar").font(.system(size: 22, weight: .bold, design: .rounded))
-        Text("Version \(bundleVersionText())").font(.system(size: 12))
-          .foregroundStyle(.secondary).monospacedDigit()
+    ScrollView {
+      VStack(spacing: 14) {
+        Image(nsImage: AppLogo.window).resizable().interpolation(.high)
+          .frame(width: 96, height: 96)
+          .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+          .accessibilityHidden(true)
+        VStack(spacing: 4) {
+          Text("AI Usage Radar").font(.system(size: 22, weight: .bold, design: .rounded))
+          Text("Version \(bundleVersionText())").font(.system(size: 12))
+            .foregroundStyle(.secondary).monospacedDigit()
+        }
+        Text("The usage and quotas of your AI coding agents, on your Mac.")
+          .font(.system(size: 12)).foregroundStyle(.secondary)
+          .multilineTextAlignment(.center).frame(maxWidth: 380)
+        Link("GitHub repository ↗", destination: repository)
+          .buttonStyle(.bordered).controlSize(.regular)
+        // Where the app comes from, and whose logos it shows: below, smaller, apart from it.
+        VStack(spacing: 8) {
+          Text("Origins").font(.system(size: 12, weight: .semibold))
+          Text(
+            "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas."
+          )
+          .foregroundStyle(.secondary)
+          HStack(spacing: 4) {
+            Link("Agent Burn ↗", destination: URL(string: "https://github.com/Melvynx/agent-burn")!)
+            Text("·").foregroundStyle(.secondary)
+            Link("DavidSZD ↗", destination: URL(string: "https://github.com/DavidSZD/agent-burn")!)
+          }
+          Text("Logos").font(.system(size: 12, weight: .semibold)).padding(.top, 6)
+          Text(
+            "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers."
+          )
+          .foregroundStyle(.secondary)
+          Link(
+            "Credits and licenses ↗",
+            destination: URL(string: repository.absoluteString + "#readme")!)
+        }
+        .font(.system(size: 11)).multilineTextAlignment(.center).frame(maxWidth: 420)
+        .padding(.top, 12)
       }
-      Text(
-        "The usage and quotas of your AI coding agents, on your Mac. Usage is read from local logs and never sent to a server of ours."
-      )
-      .font(.system(size: 12)).foregroundStyle(.secondary)
-      .multilineTextAlignment(.center).frame(maxWidth: 380)
-      Link(destination: URL(string: "https://github.com/scarlabeboy/ai-usage-radar")!) {
-        Label("GitHub repository", systemImage: "chevron.left.forwardslash.chevron.right")
-      }
-      .buttonStyle(.bordered)
-      .controlSize(.regular)
-      Spacer()
-      Text("MIT licensed · Based on Agent Burn by Melvynx").font(.system(size: 11))
-        .foregroundStyle(.tertiary)
+      .padding(24)
+      .frame(maxWidth: .infinity)
     }
-    .padding(24)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 
+/// The Data tab of the Windows app.
 private struct DataSettings: View {
   @Environment(UsageStore.self) private var store
-  /// Read by `CLIClient.renewsClaudeSignIn` on every CLI run.
-  @AppStorage("claudeRenew") private var claudeRenew = false
   var body: some View {
     @Bindable var store = store
     Form {
-      Section("Data source") {
-        TextField(
-          "CLI executable", text: $store.customPath, prompt: Text("Bundled ai-usage-radar-cli")
-        )
-        .burnTip("Absolute path to the native ai-usage-radar-cli executable")
-        Button("Choose executable…") {
-          let panel = NSOpenPanel()
-          panel.canChooseDirectories = false
-          panel.allowsMultipleSelection = false
-          panel.message = "Choose the native ai-usage-radar-cli executable."
-          if panel.runModal() == .OK, let url = panel.url { store.customPath = url.path }
+      // The refresh comes first: under the offline switch it would look governed by it.
+      Section("Data") {
+        Picker("Refresh usage automatically", selection: $store.refreshMinutes) {
+          ForEach(refreshChoices, id: \.self) { minutes in
+            Text(minutes == 0 ? "Never" : "Every \(minutes) minutes").tag(minutes)
+          }
         }
+        Text(
+          store.refreshMinutes > 0
+            ? "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server."
+            : "No regular reading: only at startup or with ⟳."
+        )
+        .font(.caption).foregroundStyle(.secondary)
         Toggle("Use cached pricing and limits", isOn: $store.offline)
         Text(
           "Cached mode skips live subscription requests. Otherwise, the CLI may contact pricing and harness providers."
         )
         .font(.caption).foregroundStyle(.secondary)
-        Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
-        Text(
-          "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
-        )
-        .font(.caption).foregroundStyle(.secondary)
       }
+      HarnessSettings()
       Section("Log folders") {
         TextField("Codex homes", text: $store.codexHomes, axis: .vertical)
           .lineLimit(2...4).font(.system(.caption, design: .monospaced))
@@ -591,18 +623,6 @@ private struct DataSettings: View {
           "Comma-separated Codex folders. The normal ~/.codex folder is included alongside the launching profile. Sessions and archived sessions are read by the CLI."
         )
         .font(.caption).foregroundStyle(.secondary)
-      }
-      HarnessSettings()
-      Section("Refresh") {
-        Picker("Automatically refresh", selection: $store.refreshMinutes) {
-          Text("Every minute").tag(1)
-          Text("Every 5 minutes").tag(5)
-          Text("Every 15 minutes").tag(15)
-          Text("Every 30 minutes").tag(30)
-        }
-        Button(store.isLoading ? "Refreshing…" : "Apply and refresh") {
-          Task { await store.refreshAll() }
-        }
       }
     }
     .formStyle(.grouped)

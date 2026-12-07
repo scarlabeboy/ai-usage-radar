@@ -24,19 +24,31 @@ import SwiftUI
   }
 
   func check() { controller.checkForUpdates(nil) }
+
+  /// When Sparkle last looked for a version, if it ever did.
+  var lastCheck: Date? { controller.updater.lastUpdateCheckDate }
 }
 
 struct UpdateSettings: View {
   @ObservedObject private var updater = AppUpdater.shared
   var body: some View {
-    Section("App updates") {
+    // The Updates card of the Windows app: the switch, then the installed version and the check.
+    Section("Updates") {
       Toggle(
-        "Automatically check for updates",
+        "Check for updates automatically",
         isOn: Binding(
           get: { updater.automaticallyChecks }, set: { updater.automaticallyChecks = $0 }))
-      Button("Check for Updates…") { updater.check() }.disabled(!updater.canCheck)
       Text("Signed updates are delivered from the open-source GitHub releases.")
         .font(.caption).foregroundStyle(.secondary)
+      LabeledContent("Installed version: \(bundleVersionText())") {
+        Button("Check now") { updater.check() }.disabled(!updater.canCheck)
+      }
+      Text(
+        updater.lastCheck.map {
+          "Last checked \($0.formatted(date: .abbreviated, time: .shortened))."
+        } ?? "Not checked yet."
+      )
+      .font(.caption).foregroundStyle(.secondary)
     }
   }
 }

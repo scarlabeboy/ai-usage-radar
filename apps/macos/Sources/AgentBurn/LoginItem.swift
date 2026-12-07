@@ -47,7 +47,7 @@ struct LoginItemSettings: View {
   @State private var loginItem = LoginItem()
 
   var body: some View {
-    Section("Startup") {
+    Group {
       Toggle(
         "Launch at login",
         isOn: Binding(

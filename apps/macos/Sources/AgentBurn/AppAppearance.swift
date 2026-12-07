@@ -56,7 +56,7 @@ import SwiftUI
 struct AppearanceSettings: View {
   @Bindable private var appearance = AppAppearance.shared
   var body: some View {
-    Section("Appearance") {
+    Group {
       Toggle("Menu bar only", isOn: $appearance.menuBarOnly)
       Text(
         "Hide AI Usage Radar from the Dock and Command-Tab. Open the dashboard and Settings from the menu bar. This choice is remembered when the app restarts."

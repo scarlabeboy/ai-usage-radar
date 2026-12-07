@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The automatic refresh choices of the Windows app, in minutes; 0 is never.
+let refreshChoices = [0, 5, 10, 30]
+
 enum UsagePeriod: String, CaseIterable, Identifiable {
   case today, yesterday, rtd, wtd, mtd, week, month, ytd, all
   var id: String { rawValue }
@@ -180,10 +183,9 @@ final class UsageStore {
         inherited: ProcessInfo.processInfo.environment["CODEX_HOME"])
     offline = defaults.bool(forKey: "offline")
     disabledHarnesses = defaults.stringArray(forKey: "disabledHarnesses") ?? []
-    // Each refresh rescans every agent log, so short intervals are opt-in, not the default.
-    refreshMinutes =
-      defaults.object(forKey: "refreshMinutes") == nil
-      ? 15 : max(1, defaults.integer(forKey: "refreshMinutes"))
+    // The choices of the Windows app, 0 for never; any other saved value takes the default.
+    let savedRefresh = defaults.object(forKey: "refreshMinutes") as? Int
+    refreshMinutes = savedRefresh.flatMap { refreshChoices.contains($0) ? $0 : nil } ?? 10
     // The harness chosen before these settings existed is kept; a new install shows the lowest
     // quota of every harness.
     menuBarIcon =
@@ -385,6 +387,12 @@ final class UsageStore {
   private func refreshReports() async {
     await refresh()
     while !Task.isCancelled {
+      // Never: no regular reading, only at startup and with ⟳; the choice is looked at again
+      // every minute.
+      guard refreshMinutes > 0 else {
+        try? await Task.sleep(for: .seconds(60))
+        continue
+      }
       try? await Task.sleep(for: .seconds(refreshMinutes * 60))
       if !Task.isCancelled { await refresh() }
     }
@@ -462,7 +470,8 @@ final class UsageStore {
   private func isFresh(_ query: SummaryQuery, interval: TimeInterval? = nil) -> Bool {
     guard let saved = savedSummary(for: query) else { return false }
     return Calendar.current.isDateInToday(saved.date)
-      && Date.now.timeIntervalSince(saved.date) < (interval ?? Double(refreshMinutes * 60))
+      && Date.now.timeIntervalSince(saved.date)
+        < (interval ?? (refreshMinutes > 0 ? Double(refreshMinutes * 60) : .infinity))
   }
 
   private func publishSummary() {

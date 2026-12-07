@@ -154,14 +154,21 @@ import Testing
   #expect(store.summary?.totals.totalCost == 10)
 }
 
-@Test @MainActor func reportsDefaultToFifteenMinutesWithoutOverridingSavedIntervals() throws {
+/// The refresh choices of the Windows app: never, 5, 10 or 30 minutes, 10 by default; a value
+/// saved before that is not one of them takes the default.
+@Test @MainActor func reportsRefreshWithTheWindowsChoices() throws {
   let fixture = try PeriodFixture()
   defer { fixture.cleanUp() }
-  #expect(
-    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes == 15)
+  func saved() -> Int {
+    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes
+  }
+  #expect(saved() == 10)
   fixture.defaults.set(30, forKey: "refreshMinutes")
-  #expect(
-    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes == 30)
+  #expect(saved() == 30)
+  fixture.defaults.set(0, forKey: "refreshMinutes")
+  #expect(saved() == 0)
+  fixture.defaults.set(15, forKey: "refreshMinutes")
+  #expect(saved() == 10)
 }
 
 @Test @MainActor func periodChangesKeepTheLatestCursorAccount() async throws {
