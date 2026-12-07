@@ -225,6 +225,8 @@ final class UsageStore {
           "Background collection could not start. Enable it in Settings → Background quota history."
       }
     }
+    // The footnote names where readings come from before the first check of the collector.
+    collectsInBackground = QuotaService.service.status == .enabled
     async let quotas: () = watchQuotas()
     async let reports: () = refreshReports()
     _ = await (quotas, reports)
@@ -320,6 +322,17 @@ final class UsageStore {
       try? await Task.sleep(for: .seconds(refreshMinutes * 60))
       if !Task.isCancelled { await refresh() }
     }
+  }
+
+  /// The plan the CLI last named for a harness. A period without its usage carries none, but the
+  /// plan does not follow the period: the newest saved report that names it stands.
+  func knownPlan(for agent: String) -> SubscriptionAgent? {
+    func named(_ report: SummaryReport?) -> SubscriptionAgent? {
+      report?.subscription?.agents.first { $0.agent == agent && !($0.plan ?? "").isEmpty }
+    }
+    return named(summary)
+      ?? (cache.map { Array($0.summaries.values) } ?? []).sorted { $0.date > $1.date }
+      .lazy.compactMap { named($0.report) }.first
   }
 
   /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.

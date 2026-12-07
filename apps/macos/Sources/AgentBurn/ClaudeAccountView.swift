@@ -78,18 +78,17 @@ struct ClaudeAccountView: View {
   private var sessionReset: Date? {
     [claudeDate(account?.sessionResetsAtMs), lastSession?.reset].compactMap { $0 }.max()
   }
-  /// No session under way: none read before its reset, and no account reset to come. Windows
-  /// shows it as an untouched session (`IdleSessionCard`).
-  private var idleSession: Bool { session == nil && !(sessionReset.map { $0 > now } ?? false) }
   /// A monthly quota (Codex Free) instead of a weekly one.
   private var monthly: Bool { weekly.map { isMonthlyQuota($0.window.windowMinutes) } ?? false }
-  /// As `sessionless` on Windows: with no session under way, a monthly quota or a plan without
-  /// a 5-hour session (Claude Ultra) shows its long window alone, across the row.
-  private var sessionless: Bool {
-    let plan = store.summary?.subscription?.agents.first { $0.agent == agent }
-    let noSession =
-      planProfile(agent: agent, plan: plan?.plan, price: plan?.pricePerMonth)?.noSession ?? false
-    return idleSession && (monthly || noSession)
+  private var layout: QuotaSessionLayout {
+    let plan = store.knownPlan(for: agent)
+    return quotaSessionLayout(
+      session: session, sessionReset: sessionReset,
+      // A meter without a reset still says a session is under way.
+      meterUse: account?.sessionResetsAtMs == nil ? account?.sessionUsedPercent : nil,
+      live: !stale && weekly?.isFresh(at: now) == true, monthly: monthly,
+      noSession: planProfile(agent: agent, plan: plan?.plan, price: plan?.pricePerMonth)?.noSession
+        ?? false, now: now)
   }
 
   var body: some View {
@@ -110,7 +109,12 @@ struct ClaudeAccountView: View {
           if let latest = weekly ?? session { freshness(latest) }
         }
       }
-      if let alert {
+      // As Windows' notices: a sign-in about to end is said above the usual verdict; once ended,
+      // the quota is no longer read and that alone is said.
+      if let alert, alert.state != .ended {
+        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
+      }
+      if let alert, alert.state == .ended {
         ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
       } else if signInExpired {
         ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
@@ -127,12 +131,12 @@ struct ClaudeAccountView: View {
       }
       if account != nil || weekly != nil || lastSession != nil {
         HStack(alignment: .top, spacing: 14) {
-          if !sessionless {
+          if !layout.sessionless {
             ClaudeLimitPanel(
               title: "5-hour session", forecast: session,
               samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
               now: now, tint: tint, used: account?.sessionUsedPercent,
-              resetsAt: sessionReset, stale: stale, idle: idleSession,
+              resetsAt: sessionReset, stale: stale, idle: layout.idle,
               cycles: store.pastCycles(
                 for: sessionQuotaAgent(agent), before: session?.reset ?? now,
                 minutes: lastSession?.window.windowMinutes))
@@ -205,6 +209,27 @@ struct ClaudeAccountView: View {
   }
 }
 
+/// How the 5-hour session is shown, as `idleSession` and `sessionless` on Windows (quota.ts).
+/// `idle`: untouched, shown full until the first message (`IdleSessionCard`). `sessionless`: a
+/// monthly quota (Codex Free) or a plan without a 5-hour session (Claude Ultra) shows its long
+/// window alone, across the row.
+struct QuotaSessionLayout: Equatable {
+  let idle: Bool
+  let sessionless: Bool
+}
+
+/// Windows reads the session from the last response; the Mac keeps only used sessions, so no
+/// session is under way when none was read before its reset, no reset is to come and the account
+/// meter shows no use. Without a live reading a session may have started since: not idle then.
+func quotaSessionLayout(
+  session: Forecast?, sessionReset: Date?, meterUse: Double?, live: Bool, monthly: Bool,
+  noSession: Bool, now: Date
+) -> QuotaSessionLayout {
+  let none =
+    session == nil && !(sessionReset.map { $0 > now } ?? false) && (meterUse ?? 0) <= 0
+  return QuotaSessionLayout(idle: none && live, sessionless: none && (monthly || noSession))
+}
+
 /// The single sentence that says whether both limits last until they reset.
 struct ClaudeVerdict: Equatable {
   let atRisk: Bool
@@ -240,30 +265,45 @@ let claudeSignInExpiredVerdict = ClaudeVerdict(
     "Anthropic refused to renew the sign-in. Run claude in Terminal and use /login. Showing the last saved readings."
 )
 
-/// Session run-outs come first because they lock you out soonest.
+/// Session run-outs come first because they lock you out soonest. The weekly or monthly banners
+/// are the Windows app's (`QuotaSection`): when the limit will be reached and the pace that lasts,
+/// or what will be left at the reset and how much can be used per day.
 func claudeVerdict(
   session: Forecast?, weekly: Forecast?, now: Date, monthly: Bool = false
 ) -> ClaudeVerdict? {
   if let session, let verdict = claudeRunOutVerdict(session, name: "Session", now: now) {
     return verdict
   }
-  if let weekly,
-    let verdict = claudeRunOutVerdict(
-      weekly, name: monthly ? "Monthly limit" : "Weekly limit", now: now)
-  {
-    return verdict
+  guard let weekly else { return nil }
+  let reset = quotaChartEdgeLabel(weekly.reset, isStart: false, forecast: weekly)
+  if weekly.remaining <= 0 {
+    return ClaudeVerdict(
+      atRisk: true, headline: "\(monthly ? "Monthly" : "Weekly") limit reached.",
+      detail: "It resets \(reset).")
+  }
+  let pace = advisedPace(weekly)
+  let perDay = pace.percent.formatted(.number.precision(.fractionLength(1))) + "%/day"
+  if weekly.projectedEnd < weekly.reset {
+    let empty = quotaChartEdgeLabel(weekly.projectedEnd, isStart: false, forecast: weekly)
+    return ClaudeVerdict(
+      atRisk: true,
+      headline: "The \(monthly ? "monthly" : "weekly") limit will be reached ≈ \(empty).",
+      detail: pace.perDay
+        ? "Stay under \(perDay) to last until the reset (\(reset))."
+        : "\(wholePercent(pace.percent)) left to last until the reset (\(reset)).")
   }
   // As on Windows, on track only says what a projection shows: none yet right after a reset, and
   // less than half a point left at the reset is no longer on track.
-  let projected = [session, weekly].compactMap { $0 }.filter { $0.projectedUse != nil }
-  guard !projected.isEmpty, projected.allSatisfy({ $0.projectedRemaining >= 0.5 }) else {
-    return nil
-  }
+  guard weekly.projectedUse != nil, weekly.projectedRemaining >= 0.5 else { return nil }
   return ClaudeVerdict(
     atRisk: false, headline: "On track.",
-    detail: projected.count == 2
-      ? "At this pace both limits last until they reset."
-      : "At this pace the limit lasts until it resets.")
+    detail:
+      "At the current pace, ≈ \(wholePercent(weekly.projectedRemaining)) will be left at the reset (\(reset))."
+      + (pace.perDay ? " You can use up to \(perDay)." : ""))
+}
+
+private func wholePercent(_ value: Double) -> String {
+  value.formatted(.number.precision(.fractionLength(0))) + "%"
 }
 
 private func claudeRunOutVerdict(_ forecast: Forecast, name: String, now: Date) -> ClaudeVerdict? {
@@ -454,6 +494,8 @@ struct ClaudeLimitPanel: View {
           Text(remaining.map(quotaPercentText) ?? "—")
             .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
             .contentTransition(.numericText()).animation(.snappy, value: remaining)
+            // As Windows' idle card: the full share is a default, not a reading.
+            .opacity(idle && forecast == nil ? 0.55 : 1)
           Text("left").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -467,6 +509,8 @@ struct ClaudeLimitPanel: View {
       QuotaChart(
         forecast: forecast, samples: samples, color: tint, range: .rte, now: now,
         height: 150, idleBadge: false, minimal: true)
+    } else if idle {
+      IdleQuotaChart(note: "Starts with your first message.")
     } else {
       placeholder
     }
@@ -497,11 +541,9 @@ struct ClaudeLimitPanel: View {
       Spacer(minLength: 0)
       if let remaining { ShareBar(value: remaining / 100, tint: tint, height: 6) }
       Text(
-        idle
-          ? "Starts with your first message."
-          : hasReset
-            ? "Limit reset. A new window starts with your next request."
-            : "The chart appears after the next live reading."
+        hasReset
+          ? "Limit reset. A new window starts with your next request."
+          : "The chart appears after the next live reading."
       )
       .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
       Spacer(minLength: 0)

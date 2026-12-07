@@ -534,3 +534,40 @@ func quotaLockoutHatch() -> ImagePaint {
   }
   return ImagePaint(image: Image(nsImage: image))
 }
+
+/// The frame of a minimal chart with nothing to draw yet, so an idle session panel keeps the look
+/// of the panel beside it (`IdleChart` in the Windows app).
+struct IdleQuotaChart: View {
+  let note: String
+  var height: CGFloat = 150
+
+  var body: some View {
+    Chart {
+      // Invisible: a chart without marks draws no axes.
+      RuleMark(y: .value("Remaining", 0)).opacity(0)
+    }
+    .chartYScale(domain: 0...100, range: .plotDimension(endPadding: 16))
+    .chartYAxis {
+      AxisMarks(position: .leading, values: [0, 100]) { value in
+        let isBaseline = value.as(Int.self) == 0
+        AxisGridLine(
+          stroke: StrokeStyle(lineWidth: isBaseline ? 1 : 0.5, dash: isBaseline ? [] : [3, 5])
+        )
+        .foregroundStyle(isBaseline ? BurnTheme.grid : BurnTheme.line)
+        AxisValueLabel {
+          if let number = value.as(Int.self) {
+            Text("\(number)%").foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
+          }
+        }
+      }
+    }
+    .chartXAxis(.hidden)
+    .chartOverlay { _ in
+      Text(note).font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
+    }
+    // The room the dates take under the chart beside it, so both baselines line up.
+    .frame(height: height - 20).padding(.bottom, 20)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(note)
+  }
+}

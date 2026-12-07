@@ -39,13 +39,27 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     observedAt: now, isLive: true)
 }
 
-@Test func claudeVerdictIsOnTrackWhenBothLimitsLastUntilReset() {
+/// As Windows: what the weekly window keeps at the reset and the pace that lasts until it.
+@Test func claudeVerdictIsOnTrackWhenTheWeekLastsUntilReset() throws {
   let now = Date(timeIntervalSince1970: 1_790_000_000)
-  let verdict = claudeVerdict(
-    session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now),
-    weekly: claudeForecast(minutes: 10080, elapsed: 25, used: 3, at: now), now: now)
-  #expect(verdict?.atRisk == false)
-  #expect(verdict?.detail == "At this pace both limits last until they reset.")
+  let weekly = claudeForecast(minutes: 10080, elapsed: 25, used: 3, at: now)
+  let verdict = try #require(
+    claudeVerdict(
+      session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: weekly,
+      now: now))
+  let reset = quotaChartEdgeLabel(weekly.reset, isStart: false, forecast: weekly)
+  #expect(!verdict.atRisk)
+  #expect(verdict.headline == "On track.")
+  // 12% by the reset; 97% left over the remaining 5.25 days.
+  #expect(
+    verdict.detail
+      == "At the current pace, ≈ 88% will be left at the reset (\(reset)). You can use up to \(18.5.formatted(.number.precision(.fractionLength(1))))%/day."
+  )
+  // The session alone says nothing, as on Windows.
+  #expect(
+    claudeVerdict(
+      session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: nil, now: now)
+      == nil)
 }
 
 @Test func claudeVerdictNamesSessionRunOutAndHourlyPace() throws {
@@ -68,9 +82,9 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: nil, weekly: claudeForecast(minutes: 10080, elapsed: 50, used: 80, at: now),
       now: now))
-  #expect(verdict.headline.hasPrefix("Weekly limit runs out ≈ "))
+  #expect(verdict.headline.hasPrefix("The weekly limit will be reached ≈ "))
   // 20% left over the remaining 3.5 days.
-  #expect(verdict.detail.hasPrefix("Keep under 5.7%/day"))
+  #expect(verdict.detail.hasPrefix("Stay under 5.7%/day to last until the reset ("))
   #expect(claudeVerdict(session: nil, weekly: nil, now: now) == nil)
 }
 
@@ -220,5 +234,71 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: nil, weekly: claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now),
       now: now, monthly: true))
-  #expect(verdict.headline.hasPrefix("Monthly limit runs out"))
+  #expect(verdict.headline.hasPrefix("The monthly limit will be reached ≈ "))
+}
+
+/// The cases of Windows' quota.test.ts for the session layout, and what the Mac adds: a reading
+/// that is no longer live and an account meter without a reset.
+@Test func theSessionLayoutFollowsWindows() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  func layout(
+    session: Forecast? = nil, reset: Date? = nil, meterUse: Double? = nil, live: Bool = true,
+    monthly: Bool = false, noSession: Bool = false
+  ) -> QuotaSessionLayout {
+    quotaSessionLayout(
+      session: session, sessionReset: reset, meterUse: meterUse, live: live, monthly: monthly,
+      noSession: noSession, now: now)
+  }
+  let running = claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now)
+  // A paid plan at rest: the session panel stays, full until the first message.
+  #expect(layout() == QuotaSessionLayout(idle: true, sessionless: false))
+  // Codex Free and Claude Ultra without a session: the long window alone.
+  #expect(layout(monthly: true) == QuotaSessionLayout(idle: true, sessionless: true))
+  #expect(layout(noSession: true) == QuotaSessionLayout(idle: true, sessionless: true))
+  // A session under way, read or only known by its reset, is shown, even on Ultra.
+  #expect(
+    layout(session: running, noSession: true) == QuotaSessionLayout(idle: false, sessionless: false)
+  )
+  #expect(
+    layout(reset: now.addingTimeInterval(3_600), noSession: true)
+      == QuotaSessionLayout(idle: false, sessionless: false))
+  // A past reset does not keep a session under way.
+  #expect(layout(reset: now.addingTimeInterval(-60)).idle)
+  // An account meter with use but no reset is a session under way.
+  #expect(layout(meterUse: 40) == QuotaSessionLayout(idle: false, sessionless: false))
+  // Without a live reading a session may have started since: not called idle.
+  #expect(layout(live: false) == QuotaSessionLayout(idle: false, sessionless: false))
+  #expect(
+    layout(live: false, noSession: true) == QuotaSessionLayout(idle: false, sessionless: true))
+}
+
+/// A period without Claude usage carries no plan: the last one named still says Ultra.
+@Test @MainActor func thePlanOutlivesAPeriodWithoutUsage() throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let suite = "AgentBurn.plan.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/missing/cli", forKey: "cliPath")
+  defaults.set("/test/codex", forKey: "codexHomes")
+  let ultra = SubscriptionAgent(
+    agent: "claude", plan: "max20", pricePerMonth: 200, periodUsage: 50, liveLimits: true,
+    shortWindow: nil)
+  func report(_ subscription: SubscriptionReport?) -> SummaryReport {
+    SummaryReport(
+      totals: Totals(totalCost: 0, totalTokens: 0), agents: [], models: [], daily: nil,
+      subscription: subscription)
+  }
+  try ReportCacheFile(directory: directory).save(
+    ReportCache(
+      source: "/missing/cli|/test/codex|false",
+      summaries: [
+        "all": CachedReport(
+          report: report(SubscriptionReport(agents: [ultra])), date: .now.addingTimeInterval(-60)),
+        "today": CachedReport(report: report(nil), date: .now),
+      ], harnesses: [:]))
+  let store = UsageStore(defaults: defaults, period: .today, storageDirectory: directory)
+  #expect(store.summary?.subscription == nil)
+  #expect(store.knownPlan(for: "claude")?.plan == "max20")
+  #expect(store.knownPlan(for: "codex") == nil)
 }

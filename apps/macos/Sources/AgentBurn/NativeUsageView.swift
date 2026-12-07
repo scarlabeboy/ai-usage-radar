@@ -423,6 +423,10 @@ struct NativeUsageView: View {
           .font(.caption).foregroundStyle(.secondary)
       }
     } else {
+      // As on Windows, a sign-in notice does not wait for a first reading.
+      if let alert = store.signInAlert(for: agent) {
+        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: store.quotaCheckDate))
+      }
       Label(
         "Quota unavailable. Spend and token history are still shown above.",
         systemImage: "info.circle"
