@@ -21,9 +21,18 @@ func metricsIngestOrder(_ lhs: (String, Date), _ rhs: (String, Date)) -> Bool {
 /// `mac`, beside the `windows` and `wsl:<name>` ones of a PC, so either app can read the other's.
 let macMetricsSource = "mac"
 
+/// A Hermes device's source, `device:<id>`; a PC's are `device:<id>:windows` and are not kept.
+func isHermesDeviceSource(_ key: String) -> Bool {
+  let parts = key.split(separator: ":", omittingEmptySubsequences: false)
+  return parts.count == 2 && parts[0] == "device" && !parts[1].isEmpty
+}
+
 struct MetricsArchive: Codable {
   var version = 1
   var agents: [String: [String: DailyUsage]] = [:]
+  /// The days of each Hermes device (`device:<id>`), kept as Windows keeps them: its copy only
+  /// holds what its server still has.
+  var devices: [String: [String: [String: DailyUsage]]] = [:]
 
   init() {}
 
@@ -43,30 +52,53 @@ struct MetricsArchive: Codable {
     version = try container.decode(Int.self, forKey: .version)
     let sources = try container.decode(
       [String: [String: [String: StoredDay]]].self, forKey: .sources)
-    agents = (sources[macMetricsSource] ?? [:]).mapValues { days in
-      Dictionary(
-        uniqueKeysWithValues: days.map { date, day in
-          (
-            date,
-            DailyUsage(
-              date: date, cost: day.cost, tokens: day.tokens,
-              cursorModelsCost: day.cursorModelsCost, cursorModelsTokens: day.cursorModelsTokens)
-          )
-        })
+    func usage(_ harnesses: [String: [String: StoredDay]]) -> [String: [String: DailyUsage]] {
+      harnesses.mapValues { days in
+        Dictionary(
+          uniqueKeysWithValues: days.map { date, day in
+            (
+              date,
+              DailyUsage(
+                date: date, cost: day.cost, tokens: day.tokens,
+                cursorModelsCost: day.cursorModelsCost, cursorModelsTokens: day.cursorModelsTokens)
+            )
+          })
+      }
+    }
+    agents = usage(sources[macMetricsSource] ?? [:])
+    for (key, harnesses) in sources where isHermesDeviceSource(key) {
+      devices[key] = usage(harnesses)
     }
   }
 
   func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(version, forKey: .version)
-    let days = agents.mapValues { days in
-      days.mapValues {
-        StoredDay(
-          tokens: $0.tokens ?? 0, cost: $0.cost, cursorModelsCost: $0.cursorModelsCost,
-          cursorModelsTokens: $0.cursorModelsTokens)
+    func stored(_ harnesses: [String: [String: DailyUsage]]) -> [String: [String: StoredDay]] {
+      harnesses.mapValues { days in
+        days.mapValues {
+          StoredDay(
+            tokens: $0.tokens ?? 0, cost: $0.cost, cursorModelsCost: $0.cursorModelsCost,
+            cursorModelsTokens: $0.cursorModelsTokens)
+        }
       }
     }
-    try container.encode([macMetricsSource: days], forKey: .sources)
+    var sources = devices.mapValues(stored)
+    sources[macMetricsSource] = stored(agents)
+    try container.encode(sources, forKey: .sources)
+  }
+
+  /// A Hermes device's full scan, as `recordDays` on Windows: its days replace those stored, the
+  /// ones its server purged since stay.
+  mutating func ingest(_ report: SummaryReport, device key: String) {
+    var kept = devices[key] ?? [:]
+    for agent in report.agents {
+      for day in agent.daily ?? [] where day.cost.isFinite && day.cost >= 0 {
+        kept[agent.agent, default: [:]][day.date] = DailyUsage(
+          date: day.date, cost: day.cost, tokens: day.tokens)
+      }
+    }
+    devices[key] = kept
   }
 
   mutating func ingest(_ report: SummaryReport) {

@@ -2,15 +2,29 @@ import Foundation
 
 /// Other devices (Settings › Other devices), as `devices.ts` on Windows: a folder where the user
 /// puts copies made on another computer, by the means of their choice. `windows`: the data files
-/// of another AI Usage Radar, on Windows or on a Mac (the same files and format).
+/// of another AI Usage Radar, on Windows or on a Mac (the same files and format). `hermes`: a
+/// copy of the `state.db` of a Hermes server or VM, which the CLI reads.
 enum DeviceKind: String, Codable, CaseIterable, Identifiable {
-  case windows
+  case windows, hermes
   var id: String { rawValue }
-  var label: String { "AI Usage Radar (Windows or Mac)" }
-  var short: String { "AI Usage Radar" }
-  var placeholder: String { "Office PC" }
+  var label: String {
+    self == .windows ? "AI Usage Radar (Windows or Mac)" : "Hermes (server or VM)"
+  }
+  var short: String { self == .windows ? "AI Usage Radar" : "Hermes" }
+  var placeholder: String { self == .windows ? "Office PC" : "Hermes VM" }
   var help: String {
-    "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar."
+    switch self {
+    case .windows:
+      "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar."
+    case .hermes:
+      "Put in it a copy of state.db made on the server with sqlite3 ~/.hermes/state.db \".backup state.db\", not a copy of the file in use."
+    }
+  }
+  /// Its icon, as `deviceIcon` on Windows.
+  var glyph: String { self == .windows ? "monitor" : "server" }
+  /// The file its folder must hold, then the others it may.
+  fileprivate var files: [String] {
+    self == .windows ? [deviceDailyFile, deviceReportFile] : hermesFiles
   }
 }
 
@@ -126,12 +140,12 @@ func newDeviceId(_ devices: [Device]) -> String {
 enum DeviceError: Error, Equatable, Sendable {
   case notAbsolute, comma, ownData, notFound, tooLarge, unreadable, unknownFormat
 
-  /// Said when a folder is refused in the settings.
-  var refusal: String {
+  /// Said when a folder of `kind` is refused in the settings.
+  func refusal(_ kind: DeviceKind) -> String {
     switch self {
     case .ownData: "This is this app's own data folder: its days would count twice."
     case .notFound:
-      "This folder holds no daily-metrics.json: make a first copy before adding the device."
+      "This folder holds no \(kind.files[0]): make a first copy before adding the device."
     case .comma: "This folder's path has a comma, which the reading cannot pass on."
     case .notAbsolute: "Choose a full folder path."
     default: problem
@@ -152,6 +166,8 @@ enum DeviceError: Error, Equatable, Sendable {
 /// The archive files of another AI Usage Radar, as it names them.
 private let deviceDailyFile = "daily-metrics.json"
 private let deviceReportFile = "report-cache.json"
+/// Hermes' database and the files SQLite keeps beside it; only the first one is required.
+private let hermesFiles = ["state.db", "state.db-wal", "state.db-shm"]
 
 /// A path as the file system sees it, to compare two folders.
 private func comparablePath(_ path: String) -> String {
@@ -175,15 +191,79 @@ func checkDeviceFolder(kind: DeviceKind, folder: String, own: URL) throws(Device
   guard !folder.contains(",") else { throw .comma }
   if isInside(folder, own: own) { throw .ownData }
   var directory: ObjCBool = false
-  let file = (folder as NSString).appendingPathComponent(deviceDailyFile)
+  let file = (folder as NSString).appendingPathComponent(kind.files[0])
   guard FileManager.default.fileExists(atPath: file, isDirectory: &directory),
     !directory.boolValue
   else { throw .notFound }
   // Its files too, as each read checks them.
-  for name in [deviceDailyFile, deviceReportFile]
+  for name in kind.files
   where isInside((folder as NSString).appendingPathComponent(name), own: own) {
     throw .ownData
   }
+}
+
+/// When the Hermes copy in `folder` was last written, as `hermes_copied_at` on Windows, or an
+/// error when it is missing or is not a database: the CLI would read such a file as an empty one,
+/// and its empty report would replace the last one read.
+func hermesCopiedAt(folder: String, own: URL) throws(DeviceError) -> Date? {
+  let url = URL(fileURLWithPath: folder).appendingPathComponent(hermesFiles[0])
+    .resolvingSymlinksInPath()
+  if isInside(url.path, own: own) { throw .ownData }
+  guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
+    values.isRegularFile == true
+  else { throw .notFound }
+  guard let handle = try? FileHandle(forReadingFrom: url) else { throw .unreadable }
+  defer { try? handle.close() }
+  let header = (try? handle.read(upToCount: 16)) ?? nil
+  guard header == Data("SQLite format 3\u{0}".utf8) else { throw .unreadable }
+  return values.contentModificationDate
+}
+
+/// A scan of the Hermes copy in `folder`, as `run_device_summary` on Windows: Hermes only, no
+/// quota, plan or configuration. The CLI reads a copy of the database made in a folder of its own,
+/// so the user's folder is never written to (SQLite may add files beside a database it opens) and
+/// a copy replaced meanwhile by their transfer tool does not matter; the copy goes afterwards.
+func scanHermesCopy(
+  folder: String, own: URL, executable: URL, offline: Bool
+) async throws(DeviceError) -> (report: SummaryReport, copiedAt: Date?) {
+  let copiedAt = try hermesCopiedAt(folder: folder, own: own)
+  let manager = FileManager.default
+  let home = manager.temporaryDirectory.appendingPathComponent("hermes-" + UUID().uuidString)
+  do {
+    try manager.createDirectory(
+      at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+  } catch { throw .unreadable }
+  defer { try? manager.removeItem(at: home) }
+  for name in hermesFiles {
+    let source = URL(fileURLWithPath: folder).appendingPathComponent(name)
+      .resolvingSymlinksInPath()
+    guard manager.fileExists(atPath: source.path) else { continue }
+    if isInside(source.path, own: own) { throw .ownData }
+    do { try manager.copyItem(at: source, to: home.appendingPathComponent(name)) } catch {
+      throw .unreadable
+    }
+  }
+  // The CLI splits `HERMES_HOME` on commas.
+  guard !home.path.contains(",") else { throw .unreadable }
+  let output: Data
+  do {
+    output = try await CLIClient.readWithOutput(
+      SummaryReport.self, executable: executable,
+      arguments: ["summary", "--agents", "hermes", "--config", "/dev/null"], offline: offline,
+      environment: ["HERMES_HOME": home.path]
+    ).output
+  } catch { throw .unreadable }
+  // Its counts are checked as those of a copied report: the devices added up cannot overflow.
+  guard var object = (try? JSONSerialization.jsonObject(with: output)) as? [String: Any]
+  else { throw .unknownFormat }
+  for key in ["subscription", "cursorAccount", "claudeAccount", "claudeAccountStatus", "pricing"] {
+    object[key] = nil
+  }
+  guard reportTokens(object, limit: maxDeviceTokens) != nil,
+    let data = try? JSONSerialization.data(withJSONObject: object),
+    let report = try? JSONDecoder().decode(SummaryReport.self, from: data)
+  else { throw .unknownFormat }
+  return (report, copiedAt)
 }
 
 /// The two files of another AI Usage Radar, as they are, and the date of the latest one.

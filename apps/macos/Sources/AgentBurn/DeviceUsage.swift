@@ -134,7 +134,7 @@ extension UsageStore {
     let name = devices.first { $0.id == device }?.name ?? String(device)
     switch source.own {
     case "windows": return name + " · Windows"
-    case macMetricsSource: return name
+    case macMetricsSource, "hermes": return name
     default: return name + " · WSL · " + source.own.dropFirst(4)
     }
   }
@@ -173,18 +173,37 @@ extension UsageStore {
     deviceSources = deviceSources.filter { kept.contains($0.key) }
     deviceCopies = deviceCopies.filter { kept.contains($0.key) }
     for device in devices {
-      let key = device.kind.rawValue + "|" + device.folder
+      let key = device.kind.rawValue + "|" + device.folder + "|" + String(offline)
+      // A Hermes device always has its one source: before its first read, or when that read
+      // fails, the days kept stand for it.
+      let hermes = "device:" + device.id
+      if device.kind == .hermes, deviceSources[device.id] == nil, !hermesDays(hermes).isEmpty {
+        deviceSources[device.id] = [
+          DeviceSource(id: hermes, own: "hermes", report: nil, loadedAt: nil, days: hermesDays(hermes))
+        ]
+      }
       if pendingDeviceReads[device.id]?.key == key { continue }
       deviceReadCount += 1
       let number = deviceReadCount
       pendingDeviceReads[device.id] = (key, number)
       let id = device.id
+      let kind = device.kind
       let folder = device.folder
       let own = dataDirectory
+      let executable = try? CLIClient.executable(customPath: customPath)
+      let offline = offline
       Task {
         let read = await Task.detached(priority: .utility) {
           () -> Result<([DeviceSource], Date?), DeviceError> in
           do {
+            if kind == .hermes {
+              guard let executable else { return .failure(.unreadable) }
+              let scan = try await scanHermesCopy(
+                folder: folder, own: own, executable: executable, offline: offline)
+              let source = DeviceSource(
+                id: "device:" + id, own: "hermes", report: scan.report, loadedAt: .now, days: [:])
+              return .success(([source], scan.copiedAt))
+            }
             let files = try readDeviceFiles(folder: folder, own: own)
             return .success((try readDeviceSources(deviceId: id, files: files), files.modifiedAt))
           } catch {
@@ -196,7 +215,14 @@ extension UsageStore {
         guard devices.contains(where: { $0.id == id }) else { return }
         switch read {
         case .success(let (sources, copiedAt)):
-          deviceSources[id] = sources
+          deviceSources[id] = sources.map { source in
+            // A Hermes scan joins its days kept, which it then adds to.
+            guard kind == .hermes, let report = source.report else { return source }
+            recordHermesDays(report, key: source.id)
+            return DeviceSource(
+              id: source.id, own: source.own, report: report, loadedAt: source.loadedAt,
+              days: hermesDays(source.id))
+          }
           deviceCopies[id] = DeviceCopy(copiedAt: copiedAt)
         case .failure(let problem):
           deviceCopies[id] = DeviceCopy(copiedAt: deviceCopies[id]?.copiedAt, problem: problem)

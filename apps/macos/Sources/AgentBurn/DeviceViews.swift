@@ -58,7 +58,7 @@ struct DeviceSettings: View {
       }
       ForEach(store.devices) { device in
         HStack(spacing: 8) {
-          GlyphImage(name: "monitor").foregroundStyle(.secondary)
+          GlyphImage(name: device.kind.glyph).foregroundStyle(.secondary)
           Text(device.name)
           Text(device.kind.short + " · " + device.folder)
             .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -207,7 +207,7 @@ struct DeviceSettings: View {
       checking = nil
       guard draft == submitted else { return }
       // The devices may have changed while the folder was checked.
-      if let refused = refused?.refusal ?? refusal(submitted) {
+      if let refused = refused?.refusal(submitted.kind) ?? refusal(submitted) {
         problem = refused
         return
       }
@@ -348,7 +348,7 @@ struct SidebarDevices: View {
     }()
     return VStack(alignment: .leading, spacing: 2) {
       row(
-        title: device.name, glyph: "monitor", flag: issue(device.id),
+        title: device.name, glyph: device.kind.glyph, flag: issue(device.id),
         spend: store.deviceSpend(device.id), chosen: here == .some(nil), indent: 16
       ) { store.storedDeviceChoice = .device(device.id, part: nil) }
       // Its two parts only while it is chosen: the list stays short.

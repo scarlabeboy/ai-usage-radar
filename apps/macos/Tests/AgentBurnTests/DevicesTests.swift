@@ -355,3 +355,71 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   #expect(reloaded.deviceSources.isEmpty)
   #expect(reloaded.summary?.totals.totalCost == 10)
 }
+
+/// A Hermes folder needs its `state.db`, and a copy that is not a database is refused, as
+/// `check_folder` and `hermes_copied_at` on Windows.
+@Test func aHermesCopyIsCheckedAsOnWindows() throws {
+  let own = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: own) }
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  func refusal() -> DeviceError? {
+    do {
+      try checkDeviceFolder(kind: .hermes, folder: folder.path, own: own)
+      return nil
+    } catch { return error }
+  }
+  func copied() -> DeviceError? {
+    do {
+      _ = try hermesCopiedAt(folder: folder.path, own: own)
+      return nil
+    } catch { return error }
+  }
+  #expect(refusal() == .notFound)
+  #expect(copied() == .notFound)
+  // A PC's files are not a Hermes copy.
+  try Data(pcDays.utf8).write(to: folder.appendingPathComponent("daily-metrics.json"))
+  #expect(refusal() == .notFound)
+  let database = folder.appendingPathComponent("state.db")
+  try Data().write(to: database)
+  #expect(refusal() == nil)
+  #expect(copied() == .unreadable)
+  try Data("SQLite form".utf8).write(to: database)
+  #expect(copied() == .unreadable)
+  try Data("SQLite format 3\u{0}rest of the database".utf8).write(to: database)
+  #expect(copied() == nil)
+  #expect(DeviceError.notFound.refusal(.hermes).contains("state.db"))
+  #expect(DeviceError.notFound.refusal(.windows).contains("daily-metrics.json"))
+}
+
+/// A Hermes device's days are kept in this Mac's archive as Windows keeps them, `device:<id>`
+/// beside `mac`; a PC's sources never are.
+@Test func hermesDaysAreKeptInTheArchive() throws {
+  #expect(isHermesDeviceSource("device:abcdefgh"))
+  #expect(!isHermesDeviceSource("device:abcdefgh:windows"))
+  #expect(!isHermesDeviceSource("mac"))
+  let stored = """
+    {"version":1,"sources":{
+      "mac":{"codex":{"2026-09-01":{"tokens":1,"cost":1}}},
+      "device:abcdefgh":{"hermes":{"2026-09-01":{"tokens":5,"cost":0}}},
+      "device:abcdefgh:windows":{"codex":{"2026-09-01":{"tokens":9,"cost":9}}}}}
+    """
+  var archive = try JSONDecoder().decode(MetricsArchive.self, from: Data(stored.utf8))
+  #expect(archive.agents.keys.sorted() == ["codex"])
+  #expect(archive.devices.keys.sorted() == ["device:abcdefgh"])
+  let scan = try JSONDecoder().decode(
+    SummaryReport.self,
+    from: Data(
+      #"{"totals":{"totalCost":0,"totalTokens":7},"agents":[{"agent":"hermes","totalCost":0,"totalTokens":7,"daily":[{"date":"2026-09-02","cost":0,"tokens":7}]}],"models":[]}"#
+        .utf8))
+  archive.ingest(scan, device: "device:abcdefgh")
+  // The day its server purged stays; the new one joins it.
+  #expect(archive.devices["device:abcdefgh"]?["hermes"]?.keys.sorted() == ["2026-09-01", "2026-09-02"])
+  let reread = try JSONDecoder().decode(MetricsArchive.self, from: JSONEncoder().encode(archive))
+  #expect(reread.devices["device:abcdefgh"]?["hermes"]?.count == 2)
+  #expect(reread.agents["codex"]?.count == 1)
+  // A stored Hermes device is read back.
+  let devices = readDevices(
+    Data(#"[{"id":"abcdefgh","kind":"hermes","name":"Hermes VM","folder":"/a"}]"#.utf8))
+  #expect(devices.first?.kind == .hermes)
+}

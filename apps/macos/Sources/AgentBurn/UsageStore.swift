@@ -850,6 +850,22 @@ final class UsageStore {
       .totals.totalCost
   }
 
+  /// The days kept of a Hermes device (`device:<id>`).
+  func hermesDays(_ key: String) -> [String: [String: DailyUsage]] { archive.devices[key] ?? [:] }
+
+  /// Keeps the days of a Hermes device's scan read online, as Windows' `cacheReport`.
+  func recordHermesDays(_ report: SummaryReport, key: String) {
+    guard !offline else { return }
+    archive.ingest(report, device: key)
+    guard archiveWritable else { return }
+    do {
+      try archiveFile.save(archive)
+      errors["archive"] = nil
+    } catch {
+      errors["archive"] = "Daily metrics could not be saved. Check the history file location."
+    }
+  }
+
   /// Whether this Mac kept a day of `agent`.
   func hasArchivedDays(_ agent: String) -> Bool { archive.agents[agent] != nil }
 
