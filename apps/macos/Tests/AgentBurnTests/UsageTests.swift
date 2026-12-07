@@ -417,3 +417,61 @@ private func spendTestCalendar() -> Calendar {
       == "2026-09-01")
   #expect(spendSpanDays(lower: wednesday, upper: wednesday) == 1)
 }
+
+@Test func spendPlotDomainKeepsTheLastBarInside() {
+  let calendar = spendCalendar()
+  func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+    calendar.date(from: DateComponents(year: y, month: m, day: d))!
+  }
+  #expect(
+    spendPlotDomain(day(2026, 11, 27)...day(2026, 12, 7), granularity: .daily, calendar: calendar)
+      == day(2026, 11, 27)...day(2026, 12, 8))
+  #expect(
+    spendPlotDomain(day(2026, 11, 15)...day(2026, 12, 7), granularity: .monthly, calendar: calendar)
+      == day(2026, 11, 1)...day(2027, 1, 1))
+  // Weeks start on Monday: 2026-12-07 is a Monday, 2026-11-25 a Wednesday.
+  #expect(
+    spendPlotDomain(day(2026, 11, 25)...day(2026, 12, 7), granularity: .weekly, calendar: calendar)
+      == day(2026, 11, 23)...day(2026, 12, 14))
+}
+
+@Test func spendAxisMarksSitUnderTheBars() {
+  let calendar = spendCalendar()
+  func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0) -> Date {
+    calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+  }
+  #expect(
+    spendAxisMarks(in: day(2026, 11, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar)
+      == [day(2026, 11, 16), day(2026, 12, 16, 12)])
+  let daily = spendAxisMarks(
+    in: day(2026, 11, 27)...day(2026, 12, 8), granularity: .daily, calendar: calendar)
+  #expect(daily.first == day(2026, 11, 27, 12))
+  #expect(daily.count <= 6)
+  let long = spendAxisMarks(
+    in: day(2025, 1, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar)
+  #expect(long.count <= 6)
+  #expect(Set(long.map { calendar.component(.month, from: $0) * 100 + calendar.component(.year, from: $0) }).count == long.count)
+}
+
+@Test func chartBarsStopAtTheWindowsMaximumWidth() {
+  let calendar = spendCalendar()
+  func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+    calendar.date(from: DateComponents(year: y, month: m, day: d))!
+  }
+  #expect(spendSlotCount(day(2026, 11, 27)...day(2026, 12, 8), granularity: .daily, calendar: calendar) == 11)
+  #expect(spendSlotCount(day(2026, 11, 23)...day(2026, 12, 14), granularity: .weekly, calendar: calendar) == 3)
+  #expect(spendSlotCount(day(2026, 11, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar) == 2)
+  #expect(chartBarWidth(plotWidth: 500, slots: 2) == 48)
+  #expect(chartBarWidth(plotWidth: 500, slots: 25) == 16)
+  #expect(chartBarWidth(plotWidth: 0, slots: 3) == nil)
+}
+
+@Test func chartMetricReadsSpendOrTokensLikeWindows() {
+  let day = DailyUsage(date: "2026-12-07", cost: 14.01, tokens: 2_500_000)
+  #expect(ChartMetric.cost.value(day) == 14.01)
+  #expect(ChartMetric.tokens.value(day) == 2_500_000)
+  #expect(ChartMetric.tokens.format(2_500_000) == "2.5M")
+  #expect(ChartMetric.tokens.value(DailyUsage(date: "2026-12-07", cost: 1)) == 0)
+  #expect(ChartMetric.allCases.map(\.title) == ["Spend", "Tokens"])
+  #expect(SpendGranularity.allCases.map(\.label) == ["Day", "Week", "Month"])
+}

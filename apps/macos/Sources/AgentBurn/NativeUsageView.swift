@@ -511,6 +511,8 @@ private struct ActivityChart: View {
   var series: [AgentUsage] = []
   @State private var selected: Date?
   @State private var granularityOverride: SpendGranularity?
+  @State private var plotWidth: CGFloat = 0
+  @State private var metric = ChartMetric.cost
   private var points: [(date: Date, usage: DailyUsage)] {
     days.compactMap { usage in
       guard let date = usageDayDate(usage.date) else { return nil }
@@ -524,6 +526,13 @@ private struct ActivityChart: View {
     }
     let today = Calendar(identifier: .gregorian).startOfDay(for: .now)
     return today...today
+  }
+  private var plotDomain: ClosedRange<Date> {
+    spendPlotDomain(scale, granularity: effective, calendar: spendCalendar())
+  }
+  private var barWidth: MarkDimension {
+    let slots = spendSlotCount(plotDomain, granularity: effective, calendar: spendCalendar())
+    return chartBarWidth(plotWidth: plotWidth, slots: slots).map { .fixed($0) } ?? .automatic
   }
   private var spanDays: Int { spendSpanDays(lower: scale.lowerBound, upper: scale.upperBound) }
   private var effective: SpendGranularity {
@@ -551,8 +560,9 @@ private struct ActivityChart: View {
     return series.sorted { $0.totalCost > $1.totalCost }.flatMap { agent in
       bucketDailyUsage(agent.daily ?? [], granularity: effective, calendar: calendar)
         .compactMap { usage -> SpendSegment? in
-          guard usage.cost > 0, let date = usageDayDate(usage.date) else { return nil }
-          return SpendSegment(date: date, agent: agent.agent, cost: usage.cost)
+          let value = metric.value(usage)
+          guard value > 0, let date = usageDayDate(usage.date) else { return nil }
+          return SpendSegment(date: date, agent: agent.agent, value: value)
         }
     }
   }
@@ -560,14 +570,15 @@ private struct ActivityChart: View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
         IconBadge(symbol: "chart", tint: color)
-        Text(effective.spendTitle).font(.system(size: 13, weight: .semibold))
+        Text(metric.title).font(.system(size: 13, weight: .semibold)).fixedSize()
         Picker("Granularity", selection: granularityBinding) {
           ForEach(SpendGranularity.allCases) { option in
             Text(option.label).tag(option)
           }
         }
         .pickerStyle(.segmented)
-        .frame(width: 220)
+        .controlSize(.small)
+        .fixedSize()
         .labelsHidden()
         .accessibilityLabel("Spend granularity")
         if let scope {
@@ -582,39 +593,43 @@ private struct ActivityChart: View {
           .accessibilityLabel("Daily spend models")
         }
         Spacer()
-        if let bucket = selectedBucket {
-          Text(
-            spendBucketTooltip(start: bucket.date, granularity: effective, cost: bucket.usage.cost)
-          )
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        } else {
-          Text("USD").font(.caption).foregroundStyle(.secondary)
+        Picker("Metric", selection: $metric) {
+          ForEach(ChartMetric.allCases) { option in
+            Text(option.label).tag(option)
+          }
         }
+        .pickerStyle(.segmented)
+        .controlSize(.small)
+        .fixedSize()
+        .labelsHidden()
+        .accessibilityLabel("Chart metric")
       }
       Chart {
         if stacked.isEmpty {
           ForEach(buckets, id: \.usage.id) { bucket in
             BarMark(
               x: .value("Day", bucket.date, unit: effective.unit),
-              y: .value("Spend", bucket.usage.cost)
+              y: .value("Spend", metric.value(bucket.usage)),
+              width: barWidth
             )
             .foregroundStyle(color.gradient).cornerRadius(3)
             .opacity(
               selectedBucket == nil || selectedBucket?.usage.id == bucket.usage.id ? 1 : 0.35
             )
-            .accessibilityLabel(bucket.usage.date).accessibilityValue(currency(bucket.usage.cost))
+            .accessibilityLabel(bucket.usage.date)
+            .accessibilityValue(metric.format(metric.value(bucket.usage)))
           }
         } else {
           ForEach(stacked) { segment in
             BarMark(
               x: .value("Day", segment.date, unit: effective.unit),
-              y: .value("Spend", segment.cost)
+              y: .value("Spend", segment.value),
+              width: barWidth
             )
             .foregroundStyle(BurnTheme.color(for: segment.agent).gradient)
             .opacity(selectedBucket == nil || selectedBucket?.date == segment.date ? 1 : 0.35)
             .accessibilityLabel("\(harnessName(segment.agent)) \(quotaDayKey(segment.date))")
-            .accessibilityValue(currency(segment.cost))
+            .accessibilityValue(metric.format(segment.value))
           }
         }
         if let bucket = selectedBucket {
@@ -623,24 +638,27 @@ private struct ActivityChart: View {
             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             .annotation(
               position: .top, spacing: 4,
-              overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+              overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
             ) {
-              let parts = stacked.filter { $0.date == bucket.date }.sorted { $0.cost > $1.cost }
+              let parts = stacked.filter { $0.date == bucket.date }.sorted { $0.value > $1.value }
+              let label = spendBucketLabel(start: bucket.date, granularity: effective)
               if parts.isEmpty {
-                Text(currency(bucket.usage.cost))
+                Text(label + " · " + metric.format(metric.value(bucket.usage)))
                   .font(.system(size: 11, weight: .semibold)).monospacedDigit()
                   .padding(.horizontal, 8).padding(.vertical, 4)
                   .background(.regularMaterial, in: Capsule())
                   .overlay(Capsule().strokeBorder(BurnTheme.cardStroke, lineWidth: 1))
               } else {
                 VStack(alignment: .leading, spacing: 4) {
-                  Text(currency(bucket.usage.cost)).font(.system(size: 12, weight: .semibold))
+                  Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+                  Text(metric.format(metric.value(bucket.usage)))
+                    .font(.system(size: 12, weight: .semibold))
                   ForEach(parts.prefix(4)) { part in
                     HStack(spacing: 6) {
                       Circle().fill(BurnTheme.color(for: part.agent)).frame(width: 6, height: 6)
                       Text(harnessName(part.agent)).foregroundStyle(.secondary)
                       Spacer(minLength: 10)
-                      Text(currency(part.cost))
+                      Text(metric.format(part.value))
                     }
                     .font(.system(size: 10))
                   }
@@ -660,15 +678,22 @@ private struct ActivityChart: View {
       }
       .animation(.easeOut(duration: 0.15), value: selectedBucket?.usage.id)
       .chartXSelection(value: $selected)
-      .chartXScale(domain: scale)
+      .chartXScale(domain: plotDomain)
+      .readingPlotWidth($plotWidth)
       .chartYAxis {
-        AxisMarks(position: .leading) { _ in
+        AxisMarks(position: .leading) { value in
           AxisGridLine()
-          AxisValueLabel()
+          if metric == .tokens, let amount = value.as(Double.self) {
+            AxisValueLabel { Text(metric.format(amount)) }
+          } else {
+            AxisValueLabel()
+          }
         }
       }
       .chartXAxis {
-        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+        AxisMarks(
+          values: spendAxisMarks(in: plotDomain, granularity: effective, calendar: spendCalendar())
+        ) { _ in
           if effective == .monthly {
             AxisValueLabel(format: .dateTime.month(.abbreviated).year())
           } else {
@@ -678,11 +703,12 @@ private struct ActivityChart: View {
       }
       .frame(height: 182)
       .overlay {
-        if buckets.allSatisfy({ $0.usage.cost <= 0 }) {
+        if buckets.allSatisfy({ metric.value($0.usage) <= 0 }) {
           VStack(spacing: 6) {
             Image(systemName: "chart.bar.xaxis").font(.system(size: 22))
               .foregroundStyle(.tertiary)
-            Text("No spend in this period").font(.system(size: 13, weight: .medium))
+            Text(metric == .cost ? "No spend in this period" : "No tokens in this period")
+              .font(.system(size: 13, weight: .medium))
             Text("Choose a longer range or run a session with this agent.")
               .font(.system(size: 11)).foregroundStyle(.secondary)
           }
@@ -720,6 +746,6 @@ private struct ActivityChart: View {
 private struct SpendSegment: Identifiable {
   let date: Date
   let agent: String
-  let cost: Double
+  let value: Double
   var id: String { agent + "|" + date.timeIntervalSince1970.description }
 }

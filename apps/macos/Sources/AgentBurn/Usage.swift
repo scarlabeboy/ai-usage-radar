@@ -149,16 +149,9 @@ enum SpendGranularity: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .daily: "Daily"
-    case .weekly: "Weekly"
-    case .monthly: "Monthly"
-    }
-  }
-  var spendTitle: String {
-    switch self {
-    case .daily: "Daily spend"
-    case .weekly: "Weekly spend"
-    case .monthly: "Monthly spend"
+    case .daily: "Day"
+    case .weekly: "Week"
+    case .monthly: "Month"
     }
   }
   var unit: Calendar.Component {
@@ -167,6 +160,20 @@ enum SpendGranularity: String, CaseIterable, Identifiable {
     case .weekly: .weekOfYear
     case .monthly: .month
     }
+  }
+}
+
+/// What the spend chart shows, as on Windows: API-equivalent USD or tokens.
+enum ChartMetric: String, CaseIterable, Identifiable {
+  case cost, tokens
+  var id: String { rawValue }
+  var label: String { self == .cost ? "USD" : "Tokens" }
+  var title: String { self == .cost ? "Spend" : "Tokens" }
+  func value(_ usage: DailyUsage) -> Double {
+    self == .cost ? usage.cost : Double(usage.tokens ?? 0)
+  }
+  func format(_ value: Double) -> String {
+    self == .cost ? currency(value) : AgentBurn.tokens(UInt64(max(0, value.rounded())))
   }
 }
 
@@ -202,6 +209,55 @@ func spendBucketStart(for date: Date, granularity: SpendGranularity, calendar: C
     return calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: 1))
       ?? calendar.startOfDay(for: date)
   }
+}
+
+/// The chart range for a spend period: from the start of its first bar to the end of its last,
+/// so the bars of the first and last day, week or month stay inside the plot.
+func spendPlotDomain(
+  _ scale: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar
+) -> ClosedRange<Date> {
+  let start = spendBucketStart(for: scale.lowerBound, granularity: granularity, calendar: calendar)
+  let last = spendBucketStart(for: scale.upperBound, granularity: granularity, calendar: calendar)
+  let end = spendBucketEnd(start: last, granularity: granularity, calendar: calendar)
+    .addingTimeInterval(1)
+  return start...max(start, end)
+}
+
+/// How many bars fit in a spend chart range: days, weeks or months.
+func spendSlotCount(
+  _ domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar
+) -> Int {
+  let unit: Calendar.Component = granularity == .weekly ? .day : granularity.unit
+  let count = calendar.dateComponents([unit], from: domain.lowerBound, to: domain.upperBound)
+    .value(for: unit) ?? 1
+  return max(1, granularity == .weekly ? (count + 6) / 7 : count)
+}
+
+/// The widest a bar may grow, as on Windows (`MAX_BAR_SIZE`), so a chart with one or two bars
+/// does not draw them full width. Otherwise a bar takes 80 % of its slot, as Windows draws it.
+let chartMaxBarWidth: CGFloat = 48
+
+func chartBarWidth(plotWidth: CGFloat, slots: Int) -> CGFloat? {
+  guard plotWidth > 0, slots > 0 else { return nil }
+  return min(chartMaxBarWidth, plotWidth / CGFloat(slots) * 0.8)
+}
+
+/// Axis labels under the middle of the bars, as on Windows: one per day, week or month, every few
+/// bars when there are many, so no label shows twice.
+func spendAxisMarks(
+  in domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar,
+  maxCount: Int = 6
+) -> [Date] {
+  var middles: [Date] = []
+  var start = spendBucketStart(for: domain.lowerBound, granularity: granularity, calendar: calendar)
+  while start < domain.upperBound {
+    let end = spendBucketEnd(start: start, granularity: granularity, calendar: calendar)
+      .addingTimeInterval(1)
+    if start >= domain.lowerBound { middles.append(start.addingTimeInterval(end.timeIntervalSince(start) / 2)) }
+    start = end
+  }
+  let step = max(1, (middles.count + maxCount - 1) / maxCount)
+  return stride(from: 0, to: middles.count, by: step).map { middles[$0] }
 }
 
 func spendBucketEnd(
@@ -256,21 +312,19 @@ func bucketDailyUsage(
   }
 }
 
-func spendBucketTooltip(
-  start: Date, granularity: SpendGranularity, cost: Double,
-  calendar: Calendar = spendCalendar()
+/// The day, week or month a bar covers, at the top of its chart bubble as on Windows.
+func spendBucketLabel(
+  start: Date, granularity: SpendGranularity, calendar: Calendar = spendCalendar()
 ) -> String {
   switch granularity {
   case .daily:
-    return quotaDayKey(start) + " · " + currency(cost)
+    return quotaDayKey(start)
   case .weekly:
     let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
-    let label =
-      start.formatted(.dateTime.month(.abbreviated).day()) + " – "
+    return start.formatted(.dateTime.month(.abbreviated).day()) + " – "
       + end.formatted(.dateTime.month(.abbreviated).day())
-    return label + " · " + currency(cost)
   case .monthly:
-    return start.formatted(.dateTime.month(.abbreviated).year()) + " · " + currency(cost)
+    return start.formatted(.dateTime.month(.abbreviated).year())
   }
 }
 

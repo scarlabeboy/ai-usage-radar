@@ -99,6 +99,14 @@ struct CodexLimitUsageChart: View {
   let days: [LimitUsageDay]
   @State private var grouping = LimitUsageGrouping.surface
   @State private var selected: Date?
+  @State private var plotWidth: CGFloat = 0
+
+  private var barWidth: MarkDimension {
+    let dates = days.compactMap { usageDayDate($0.date) }
+    guard let first = dates.min(), let last = dates.max() else { return .automatic }
+    let slots = (Calendar(identifier: .gregorian).dateComponents([.day], from: first, to: last).day ?? 0) + 1
+    return chartBarWidth(plotWidth: plotWidth, slots: slots).map { .fixed($0) } ?? .automatic
+  }
 
   private var segments: [LimitUsageSegment] {
     limitUsageSegments(days, grouping: grouping)
@@ -136,7 +144,8 @@ struct CodexLimitUsageChart: View {
         ForEach(segments) { segment in
           BarMark(
             x: .value("Day", segment.date, unit: .day),
-            y: .value("Weekly limit", segment.usedPercent)
+            y: .value("Weekly limit", segment.usedPercent),
+            width: barWidth
           )
           .foregroundStyle(by: .value("Series", segment.series))
           .accessibilityLabel(segment.day + " " + segment.series)
@@ -148,6 +157,7 @@ struct CodexLimitUsageChart: View {
       }
       .chartForegroundStyleScale(domain: seriesOrder)
       .chartXSelection(value: $selected)
+      .readingPlotWidth($plotWidth)
       .chartYAxis {
         AxisMarks(position: .leading) { value in
           AxisGridLine()
@@ -180,5 +190,20 @@ struct CodexLimitUsageChart: View {
 
   private func percentLabel(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(value < 10 ? 1 : 0))) + "%"
+  }
+}
+
+extension View {
+  /// Keeps `width` at the chart's plot width, to size its bars.
+  func readingPlotWidth(_ width: Binding<CGFloat>) -> some View {
+    chartOverlay { proxy in
+      GeometryReader { geometry in
+        let plot = proxy.plotFrame.map { geometry[$0].width } ?? geometry.size.width
+        Color.clear
+          .onAppear { width.wrappedValue = plot }
+          .onChange(of: plot) { _, value in width.wrappedValue = value }
+      }
+      .allowsHitTesting(false)
+    }
   }
 }

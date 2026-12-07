@@ -224,6 +224,7 @@ struct DailySpendChart: View {
   var showsGranularity = true
   @State private var selected: Date?
   @State private var granularityOverride: SpendGranularity?
+  @State private var plotWidth: CGFloat = 0
   private var points: [(date: Date, usage: DailyUsage)] {
     days.compactMap { usage in
       guard let date = usageDayDate(usage.date) else { return nil }
@@ -237,6 +238,13 @@ struct DailySpendChart: View {
     }
     let today = Calendar(identifier: .gregorian).startOfDay(for: .now)
     return today...today
+  }
+  private var plotDomain: ClosedRange<Date> {
+    spendPlotDomain(scale, granularity: effective, calendar: spendCalendar())
+  }
+  private var barWidth: MarkDimension {
+    let slots = spendSlotCount(plotDomain, granularity: effective, calendar: spendCalendar())
+    return chartBarWidth(plotWidth: plotWidth, slots: slots).map { .fixed($0) } ?? .automatic
   }
   private var spanDays: Int { spendSpanDays(lower: scale.lowerBound, upper: scale.upperBound) }
   private var effective: SpendGranularity {
@@ -255,7 +263,7 @@ struct DailySpendChart: View {
       )
     }
   }
-  private var headerTitle: String { showsGranularity ? effective.spendTitle : title }
+  private var headerTitle: String { showsGranularity ? "Spend" : title }
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
@@ -288,7 +296,8 @@ struct DailySpendChart: View {
         ForEach(buckets, id: \.usage.id) { bucket in
           BarMark(
             x: .value("Day", bucket.date, unit: effective.unit),
-            y: .value("Usage", bucket.usage.cost)
+            y: .value("Usage", bucket.usage.cost),
+            width: barWidth
           )
           .foregroundStyle(color).cornerRadius(3)
           .accessibilityLabel(bucket.usage.date).accessibilityValue(currency(bucket.usage.cost))
@@ -298,7 +307,8 @@ struct DailySpendChart: View {
         }
       }
       .chartXSelection(value: $selected)
-      .chartXScale(domain: scale)
+      .chartXScale(domain: plotDomain)
+      .readingPlotWidth($plotWidth)
       .chartYAxis {
         AxisMarks(position: .leading) { _ in
           AxisGridLine().foregroundStyle(BurnTheme.line)
@@ -306,13 +316,13 @@ struct DailySpendChart: View {
         }
       }
       .chartXAxis {
-        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+        AxisMarks(
+          values: spendAxisMarks(in: plotDomain, granularity: effective, calendar: spendCalendar())
+        ) { _ in
           if effective == .monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year()).foregroundStyle(
-              BurnTheme.muted)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).year()).foregroundStyle(BurnTheme.muted)
           } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(
-              BurnTheme.muted)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(BurnTheme.muted)
           }
         }
       }
