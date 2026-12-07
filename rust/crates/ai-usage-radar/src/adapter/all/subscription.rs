@@ -1009,14 +1009,16 @@ fn resolve_claude_plan(spec: &str) -> Option<PlanInfo> {
 }
 
 /// Map a Claude account rate-limit tier (e.g. `default_claude_max_20x`) to a
-/// known plan and price.
+/// known plan and price. Whole words, as `names_a_plan` in `claude/plan.rs` reads them.
 fn resolve_claude_tier(tier: &str) -> Option<PlanInfo> {
     let tier = tier.to_ascii_lowercase();
-    if tier.contains("20x") {
+    let words: Vec<&str> = tier.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    let has = |names: &[&str]| words.iter().any(|word| names.contains(word));
+    if has(&["20x", "ultra"]) {
         known("Ultra", 200.0)
-    } else if tier.contains("5x") || tier.contains("max") {
+    } else if has(&["5x", "max"]) {
         known("Max", 100.0)
-    } else if tier.contains("pro") {
+    } else if has(&["pro"]) {
         known("Pro", 20.0)
     } else {
         None
@@ -1220,6 +1222,14 @@ mod tests {
             20.0
         );
         assert!(resolve_claude_tier("default_claude_team").is_none());
+        assert_eq!(resolve_claude_tier("claude_ultra").unwrap().price, 200.0);
+        // Whole words: a `120x` tier is not read as Ultra.
+        assert_eq!(
+            resolve_claude_tier("default_claude_pro_120x")
+                .unwrap()
+                .price,
+            20.0
+        );
         // The real Pro account read on 07/12/2026: the plan type, after a generic tier.
         assert_eq!(
             resolve_claude(Some("claude_pro"), None),
@@ -1245,6 +1255,65 @@ mod tests {
         assert_eq!(codex("pro"), ("Pro 200".into(), Some(200.0)));
         assert_eq!(codex("promax"), ("Pro 500".into(), Some(500.0)));
         assert_eq!(codex("enterprise"), ("Enterprise".into(), None));
+    }
+
+    #[test]
+    fn gives_a_free_plan_no_value_ratio() {
+        let free = |window| CodexInput {
+            plan_type: "free".to_string(),
+            window,
+            short_window: None,
+            reset_credits_available: None,
+        };
+        let shared = SharedArgs::default();
+        let period = ("2026-12-01".to_string(), "2026-12-07".to_string());
+        for window in [Some(window_cost(10.0, 10080, 2.0 * 1440.0, 8.0)), None] {
+            let subscription = Subscription::build(
+                &[("codex", 8.0)],
+                None,
+                Some(free(window)),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            );
+            let agent = &subscription.agents[0];
+            assert_eq!(agent.price, Some(0.0));
+            let json = agent_json(agent);
+            assert_eq!(json["pricePerMonth"].as_f64(), Some(0.0));
+            if let Some(estimate) = json["estimate"].as_object() {
+                assert_eq!(estimate.get("valueMultiple"), Some(&Value::Null));
+            }
+            let mut out = String::new();
+            print_agent(&mut out, agent, Some(&period), &shared);
+            assert!(!out.contains('×') && !out.contains("inf"), "{out}");
+        }
+
+        let view = WeeklyView {
+            agent: "codex",
+            plan_name: Some("Free".to_string()),
+            price: Some(0.0),
+            window: Some(window_cost(10.0, 10080, 2.0 * 1440.0, 8.0)),
+            daily: Vec::new(),
+            live_limits: true,
+            reset_credits_available: None,
+            limit_usage: Vec::new(),
+            monthly_equiv: 30.0,
+            models: Vec::new(),
+            spend_mix: Vec::new(),
+            weekly_trend: Vec::new(),
+            image_count: 0,
+            image_price: 0.0,
+        };
+        let json = weekly_to_json(&view);
+        assert_eq!(json["pricePerMonth"].as_f64(), Some(0.0));
+        assert_eq!(json.get("economics"), Some(&Value::Null));
+        assert_eq!(json["estimate"].get("valueMultiple"), Some(&Value::Null));
+        let mut out = String::new();
+        print_economics(&mut out, &view, Color::Green, &shared);
+        assert!(!out.contains('×') && !out.contains("inf"), "{out}");
     }
 
     #[test]
