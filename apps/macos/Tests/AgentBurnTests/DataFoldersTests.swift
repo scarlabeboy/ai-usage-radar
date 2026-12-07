@@ -21,6 +21,11 @@ import Testing
   #expect(folderHoldsData(harness: "codex", path: codex))
   #expect(!folderHoldsData(harness: "claude", path: empty))
   #expect(!folderHoldsData(harness: "claude", path: "relative/projects"))
+  // The CLI trims each folder of its list: one whose name ends with a space would be another.
+  let spaced = root.appendingPathComponent("spaced ").path
+  try FileManager.default.createDirectory(
+    atPath: spaced + "/projects", withIntermediateDirectories: true)
+  #expect(!folderHoldsData(harness: "claude", path: spaced))
   let folders = ["claude": [claude, empty], "codex": [codex]]
   #expect(
     extraFolderEnvironment(folders, agents: nil) == [

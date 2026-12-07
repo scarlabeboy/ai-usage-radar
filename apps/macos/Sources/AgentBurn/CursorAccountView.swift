@@ -62,7 +62,8 @@ struct CursorAccountView: View {
           .font(.caption).foregroundStyle(.secondary)
         } else {
           Text(
-            "Account balances unavailable. Refresh with live data enabled to retrieve Cursor’s allowance, credits and billing cycle."
+            store.quotaOffReason
+              ?? "Account balances unavailable. Refresh with live data enabled to retrieve Cursor’s allowance, credits and billing cycle."
           )
           .font(.caption).foregroundStyle(.secondary)
         }

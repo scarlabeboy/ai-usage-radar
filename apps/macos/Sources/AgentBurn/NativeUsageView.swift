@@ -325,7 +325,7 @@ struct NativeUsageView: View {
       }
       SubscriptionCard(agent: "codex")
       // On Codex Free the daily figures are not shares of the monthly quota, so Windows hides them.
-      if let days = store.reports["codex"]?.limitUsageDaily,
+      if store.quotasOn, let days = store.reports["codex"]?.limitUsageDaily,
         days.contains(where: { $0.usedPercent > 0 }),
         !(store.forecast(for: "codex").map { isMonthlyQuota($0.window.windowMinutes) } ?? false)
       {

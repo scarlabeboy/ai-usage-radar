@@ -8,11 +8,13 @@ let extraFolderKinds: [(harness: String, variable: String, marks: [String])] = [
   ("codex", "AI_USAGE_RADAR_EXTRA_CODEX_DIRS", ["sessions", "archived_sessions"]),
 ]
 
-/// Whether `path` holds data of `harness`, as `holds_data` on Windows. A path with a comma is
-/// refused: the CLI splits its list of folders on commas.
+/// Whether `path` holds data of `harness`, as `holds_data` on Windows. A path with a comma, or
+/// that starts or ends with a space, is refused: the CLI splits its list of folders on commas and
+/// trims each one, so it would look for another folder.
 func folderHoldsData(harness: String, path: String) -> Bool {
   guard let kind = extraFolderKinds.first(where: { $0.harness == harness }),
-    path.hasPrefix("/"), !path.contains(",")
+    path.hasPrefix("/"), !path.contains(","),
+    path == path.trimmingCharacters(in: .whitespacesAndNewlines)
   else { return false }
   return kind.marks.contains { mark in
     var directory: ObjCBool = false

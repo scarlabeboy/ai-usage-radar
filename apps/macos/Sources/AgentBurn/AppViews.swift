@@ -692,7 +692,9 @@ private struct DataFolderSettings: View {
     guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
     guard folderHoldsData(harness: harness, path: path) else {
       refused =
-        "That folder holds no \(harnessName(harness)) data (no \(marks[0]) folder inside): it was not added."
+        path.contains(",") || path != path.trimmingCharacters(in: .whitespacesAndNewlines)
+        ? "That folder's path has a comma or ends with a space, which the reading cannot pass on: it was not added."
+        : "That folder holds no \(harnessName(harness)) data (no \(marks[0]) folder inside): it was not added."
       return
     }
     refused = nil

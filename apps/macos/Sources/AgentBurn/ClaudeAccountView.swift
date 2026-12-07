@@ -170,7 +170,8 @@ struct ClaudeAccountView: View {
       }
       if agent == "claude", account == nil, !stale {
         Text(
-          "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters."
+          store.quotaOffReason
+            ?? "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters."
         )
         .font(.caption).foregroundStyle(.secondary)
       }

@@ -204,7 +204,10 @@ final class UsageStore {
   }
   /// What the saved reports were read from; the folders added, once there are some.
   private var sourceKey: String {
-    let folders = extraFolders.keys.sorted().flatMap { extraFolders[$0] ?? [] }
+    // Each folder with its harness: one folder can hold the logs of both.
+    let folders = extraFolders.keys.sorted().flatMap { harness in
+      (extraFolders[harness] ?? []).map { harness + "=" + $0 }
+    }
     return customPath + "|" + codexHomes + "|" + String(offline)
       + (folders.isEmpty ? "" : "|" + folders.joined(separator: ","))
   }
@@ -369,6 +372,12 @@ final class UsageStore {
       errors["quotaConfig"] = nil
     } catch {
       errors["quotaConfig"] = "Background quota settings could not be saved."
+      // The old file must not keep the collector reading quotas that are now off: without it,
+      // nothing is collected.
+      if !quotasOn {
+        try? FileManager.default.removeItem(
+          at: cacheURL.deletingLastPathComponent().appendingPathComponent("quota-collector.json"))
+      }
     }
   }
 
@@ -447,15 +456,17 @@ final class UsageStore {
 
   private func refreshReports() async {
     await refresh()
+    var last = Date.now
     while !Task.isCancelled {
-      // Never: no regular reading, only at startup and with ⟳; the choice is looked at again
-      // every minute.
-      guard refreshMinutes > 0 else {
-        try? await Task.sleep(for: .seconds(60))
+      // The choice is looked at again every minute, so a new one applies at once: Never stops
+      // the regular reading (only at startup and with ⟳), a shorter one brings the next forward.
+      let next = refreshMinutes > 0 ? last.addingTimeInterval(Double(refreshMinutes * 60)) : nil
+      if let next, next <= .now {
+        await refresh()
+        last = .now
         continue
       }
-      try? await Task.sleep(for: .seconds(refreshMinutes * 60))
-      if !Task.isCancelled { await refresh() }
+      try? await Task.sleep(for: .seconds(min(60, next?.timeIntervalSinceNow ?? 60)))
     }
   }
 
@@ -583,8 +594,11 @@ final class UsageStore {
     }
     let query = currentQuery
     pendingSummary = force || !isFresh(query) ? (query, force) : nil
-    // A history read waiting with another harness list (one just turned off) is dropped.
-    if pendingHistory?.agent != query.agent || pendingHistory?.agents != query.agents {
+    // A history read waiting with another harness list (one just turned off), or still asking for
+    // the quotas once their reading is off, is dropped.
+    if pendingHistory?.agent != query.agent || pendingHistory?.agents != query.agents
+      || pendingHistory?.value != query.value
+    {
       pendingHistory = nil
     }
     if includeHistory, query.period != .all {
@@ -808,6 +822,8 @@ final class UsageStore {
   /// The weekly limit used per day, from this Mac's own readings (Claude, whose provider gives no
   /// daily figures); `nil` while no weekly quota was ever read.
   func readingLimitDays(for agent: String) -> [LimitDay]? {
+    // Quotas not read are not shown, their history included.
+    guard quotasOn else { return nil }
     let readings = quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey)
     guard !readings.isEmpty else { return nil }
     return limitDays(limitCycles(readings), now: .now)

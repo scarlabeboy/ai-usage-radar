@@ -207,8 +207,10 @@ private func quotaReading(
     [quotaReading("claude", minutes: 10_080, used: 40)], folder: folder, suite: suite)
   #expect(store.quotasOn && store.quotaOffReason == nil)
   #expect(store.menuBarFigure == MenuBarFigure(value: 60, stale: false))
+  #expect(store.readingLimitDays(for: "claude") != nil)
   store.quotas = false
   #expect(!store.quotasOn && store.forecast(for: "claude") == nil)
+  #expect(store.readingLimitDays(for: "claude") == nil)
   #expect(store.menuBarFigure == nil && store.signInAlert(for: "claude") == nil)
   #expect(store.quotaOffReason == "Quota not read: quota reading is off (Settings › Accounts).")
   #expect(UserDefaults(suiteName: suite)?.object(forKey: "quotas") as? Bool == false)
@@ -230,4 +232,29 @@ private func quotaReading(
   let query = SummaryQuery(period: .today, agent: nil, value: false)
   #expect(!query.arguments.contains("--value"))
   #expect(query.cacheKey == SummaryQuery(period: .today, agent: nil).cacheKey)
+}
+
+/// A collector file from before the pause existed: the app's settings say whether to collect, so
+/// a user already offline reads nothing until the app writes a new file.
+@Test func aCollectorFileWithoutPauseFollowsTheSettings() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.collector.\(UUID().uuidString)"
+  let settings = try #require(UserDefaults(suiteName: suite))
+  defer { settings.removePersistentDomain(forName: suite) }
+  // A CLI that cannot be found: every reading tried is recorded as failed.
+  try QuotaCollectorConfig(
+    customPath: folder.appendingPathComponent("none").path, codexHomes: "/test"
+  )
+  .save(directory: folder)
+  settings.set(true, forKey: "offline")
+  try await QuotaCollector.collect(directory: folder, settings: settings)
+  #expect(try QuotaHistoryFile(directory: folder).load() == nil)
+  settings.set(false, forKey: "offline")
+  settings.set(false, forKey: "quotas")
+  try await QuotaCollector.collect(directory: folder, settings: settings)
+  #expect(try QuotaHistoryFile(directory: folder).load() == nil)
+  settings.set(true, forKey: "quotas")
+  try await QuotaCollector.collect(directory: folder, settings: settings)
+  #expect(try QuotaHistoryFile(directory: folder).load()?.failures.isEmpty == false)
 }

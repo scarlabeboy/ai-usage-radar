@@ -53,17 +53,20 @@ func signInEndedFailure(_ agent: String) -> String {
 let claudeSessionQuotaAgent = "claude-session"
 func sessionQuotaAgent(_ agent: String) -> String { agent + "-session" }
 
+/// Whether the app's settings leave the quotas unread (offline mode, or the quota switch off), for
+/// a collector file that does not say.
+func quotasPausedInSettings(_ settings: UserDefaults) -> Bool {
+  settings.bool(forKey: "offline") || (settings.object(forKey: "quotas") as? Bool) == false
+}
+
 enum QuotaCollector {
   /// launchd owns scheduling; this process performs one bounded collection and exits.
   /// `force` is a hard refresh: it waits for a running collection instead of
   /// skipping, and has the CLI bypass shared readings and retry every fallback.
-  static func collect(directory: URL = QuotaCollectorConfig.directory, force: Bool = false)
-    async throws
-  {
-    let config = try JSONDecoder().decode(
-      QuotaCollectorConfig.self,
-      from: Data(contentsOf: directory.appendingPathComponent("quota-collector.json")))
-    guard config.paused != true else { return }
+  static func collect(
+    directory: URL = QuotaCollectorConfig.directory, force: Bool = false,
+    settings: UserDefaults = .standard
+  ) async throws {
     // Also protect manual invocations and app upgrades from overlapping writes.
     let descriptor = open(
       directory.appendingPathComponent("quota-collector.lock").path,
@@ -76,6 +79,13 @@ enum QuotaCollector {
       try? await Task.sleep(for: .milliseconds(500))
     }
     defer { flock(descriptor, LOCK_UN) }
+    // Read once the lock is held: a forced collection may wait for it, and the quotas may have been
+    // paused meanwhile.
+    let config = try JSONDecoder().decode(
+      QuotaCollectorConfig.self,
+      from: Data(contentsOf: directory.appendingPathComponent("quota-collector.json")))
+    // A file from before the pause existed says nothing about it: the app's settings do.
+    guard !(config.paused ?? quotasPausedInSettings(settings)) else { return }
     let file = QuotaHistoryFile(directory: directory)
     let environment = ["CODEX_HOME": config.codexHomes, "AI_USAGE_RADAR_QUOTA_ONLY": "1"].merging(
       force ? ["AI_USAGE_RADAR_FORCE_REFRESH": "1"] : [:]
