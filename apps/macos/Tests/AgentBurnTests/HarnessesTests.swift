@@ -203,9 +203,13 @@ private func quotaReading(
   defer { try? FileManager.default.removeItem(at: folder) }
   let suite = "AgentBurn.menubar.\(UUID().uuidString)"
   defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  // A reset seen an hour ago, which Reset to date would start from.
   let store = try quotaStore(
-    [quotaReading("claude", minutes: 10_080, used: 40)], folder: folder, suite: suite)
-  #expect(store.quotasOn && store.quotaOffReason == nil)
+    [
+      quotaReading("claude", minutes: 10_080, used: 80, ago: 3600),
+      quotaReading("claude", minutes: 10_080, used: 40),
+    ], folder: folder, suite: suite)
+  #expect(store.quotasOn && store.quotaOffReason == nil && !store.resets(for: "claude").isEmpty)
   #expect(store.menuBarFigure == MenuBarFigure(value: 60, stale: false))
   #expect(store.readingLimitDays(for: "claude") != nil && store.resetStart(for: "claude") != nil)
   store.quotas = false
