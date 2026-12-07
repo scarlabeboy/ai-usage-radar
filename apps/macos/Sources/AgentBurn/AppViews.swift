@@ -57,14 +57,14 @@ struct MenuPopover: View {
             Image(systemName: "gearshape")
           }
           .buttonStyle(PopoverPillButtonStyle(square: true))
-          .help("Settings").accessibilityLabel("Settings")
+          .burnTip("Settings").accessibilityLabel("Settings")
           Button {
             NSApp.terminate(nil)
           } label: {
             Label("Quit", systemImage: "power")
           }
           .buttonStyle(PopoverPillButtonStyle())
-          .help("Quit AI Usage Radar").accessibilityLabel("Quit AI Usage Radar")
+          .burnTip("Quit AI Usage Radar").accessibilityLabel("Quit AI Usage Radar")
         }
       }.padding(.horizontal, 14).padding(.vertical, 12)
     }
@@ -177,7 +177,7 @@ struct DashboardView: View {
     .tint(BurnTheme.radar)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        PeriodPicker(width: 130).help("Spend period")
+        PeriodPicker(width: 130).burnTip("Spend period")
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Button {
@@ -185,8 +185,8 @@ struct DashboardView: View {
         } label: {
           Label("Refresh", systemImage: "arrow.clockwise")
         }
-        .help(refreshHelp)
-        SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
+        .burnTip(refreshHelp)
+        SettingsLink { Label("Settings", systemImage: "gearshape") }.burnTip("Settings")
       }
     }
   }
@@ -268,7 +268,7 @@ private struct DashboardSidebar: View {
       Image(nsImage: glyph).renderingMode(.template).resizable()
         .frame(width: 13, height: 13)
         .foregroundStyle(alert.state == .ended ? BurnTheme.behind : .orange)
-        .help(verdict.headline + " " + verdict.detail)
+        .burnTip(verdict.headline + " " + verdict.detail)
         .accessibilityLabel(verdict.headline)
     }
   }
@@ -286,7 +286,7 @@ private struct DashboardSidebar: View {
         .foregroundStyle(tone)
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(tone.opacity(0.14), in: Capsule())
-        .help("\(source.label) quota remaining")
+        .burnTip("\(source.label) quota remaining")
     }
   }
 }
@@ -376,7 +376,7 @@ private struct DataSettings: View {
     Form {
       Section("Data source") {
         TextField("CLI executable", text: $store.customPath, prompt: Text("Bundled ai-usage-radar-cli"))
-          .help("Absolute path to the native ai-usage-radar-cli executable")
+          .burnTip("Absolute path to the native ai-usage-radar-cli executable")
         Button("Choose executable…") {
           let panel = NSOpenPanel()
           panel.canChooseDirectories = false

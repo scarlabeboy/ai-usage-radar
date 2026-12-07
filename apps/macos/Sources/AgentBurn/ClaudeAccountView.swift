@@ -131,7 +131,7 @@ struct ClaudeAccountView: View {
       Circle().fill(fresh ? BurnTheme.ahead : .orange).frame(width: 7, height: 7)
       Text(forecast.observedAt.formatted(date: .omitted, time: .shortened)).monospacedDigit()
     }
-    .help(
+    .burnTip(
       fresh
         ? "Live reading · updates every minute"
         : store.quotaError(for: "claude") ?? "Showing the last known reading. Update pending."
@@ -272,7 +272,7 @@ struct ClaudeLimitPanel: View {
           if stale || forecast.map({ !$0.isFresh(at: now) }) == true {
             Image(systemName: "clock.badge.exclamationmark")
               .font(.system(size: 11)).foregroundStyle(.orange)
-              .help("Showing the last known reading. Update pending.")
+              .burnTip("Showing the last known reading. Update pending.")
               .accessibilityLabel("Last known reading; update pending")
           }
           Spacer(minLength: 8)
@@ -322,7 +322,7 @@ struct ClaudeLimitPanel: View {
       }
       .font(.system(size: 12)).foregroundStyle(BurnTheme.muted).monospacedDigit()
       .lineLimit(1).fixedSize()
-      .help("Resets " + quotaDateCompact(reset))
+      .burnTip("Resets " + quotaDateCompact(reset))
     }
   }
 
@@ -354,7 +354,7 @@ struct ClaudePaceBadge: View {
       .padding(.horizontal, 8).padding(.vertical, 4)
       .background(tone.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
       .fixedSize()
-      .help("Remaining now minus an even pace until reset.")
+      .burnTip("Remaining now minus an even pace until reset.")
   }
 }
 

@@ -56,7 +56,7 @@ struct QuotaSummary: View {
       remainingLabel
       if let paceText {
         StatusBadge(text: paceText, color: paceColor)
-          .help("Recorded remaining minus even pace at the latest reading.")
+          .burnTip("Recorded remaining minus even pace at the latest reading.")
       }
       remainingBar
     }
@@ -70,7 +70,7 @@ struct QuotaSummary: View {
         VStack(alignment: .trailing, spacing: 6) {
           if let paceText {
             StatusBadge(text: paceText, color: paceColor)
-              .help("Recorded remaining minus even pace at the latest reading.")
+              .burnTip("Recorded remaining minus even pace at the latest reading.")
           }
           Text("\(style.resetTitle) \(quotaTimeLeft(forecast, now: now))")
             .font(.system(size: 12))
@@ -81,13 +81,13 @@ struct QuotaSummary: View {
             .foregroundStyle(muted)
             .monospacedDigit()
             .lineLimit(1)
-            .help(style.resetHelp)
+            .burnTip(style.resetHelp)
           if let availableResets {
             Text(availableResets == 1 ? "1 reset" : "\(availableResets) resets")
               .font(.system(size: 12, weight: .medium))
               .foregroundStyle(BurnTheme.ink)
               .lineLimit(1)
-              .help("Codex rate-limit resets you can redeem now.")
+              .burnTip("Codex rate-limit resets you can redeem now.")
           }
         }
         .accessibilityElement(children: .combine)
@@ -121,7 +121,7 @@ struct QuotaSummary: View {
         }
       }
     }
-    .help(
+    .burnTip(
       "Updated \(forecast.observedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().second()))"
     )
     .accessibilityElement(children: .combine)
@@ -132,7 +132,7 @@ struct QuotaSummary: View {
   @ViewBuilder private var staleMark: some View {
     Image(systemName: "clock.badge.exclamationmark")
       .foregroundStyle(.orange)
-      .help(staleHelp ?? "Showing the last known reading. Update pending.")
+      .burnTip(staleHelp ?? "Showing the last known reading. Update pending.")
       .accessibilityLabel("Last known quota; update pending")
   }
 
@@ -208,7 +208,7 @@ struct QuotaSummary: View {
       }
     }
     .font(.system(size: 12))
-    .help(help)
+    .burnTip(help)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(title)
     .accessibilityValue(detail.map { "\(value). \($0)" } ?? value)
@@ -493,7 +493,7 @@ struct SourceUsageView: View {
             SectionLabel(title: "Model breakdown", detail: store.period.label)
             ForEach(Array(shown.prefix(compact ? 3 : shown.count))) { model in
               HStack {
-                Text(model.model).lineLimit(1).help(model.model)
+                Text(model.model).lineLimit(1).burnTip(model.model)
                 Spacer()
                 Text(tokens(model.totalTokens)).foregroundStyle(BurnTheme.muted)
                 Text(currency(model.totalCost)).frame(width: 90, alignment: .trailing)
@@ -556,7 +556,7 @@ struct QuotaChartRangePicker: View {
     .pickerStyle(.menu)
     .controlSize(.small)
     .frame(width: width)
-    .help("Changes only the weekly quota chart. Spend period stays independent.")
+    .burnTip("Changes only the weekly quota chart. Spend period stays independent.")
     .accessibilityLabel("Quota chart range")
   }
 }

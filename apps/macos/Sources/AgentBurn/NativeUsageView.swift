@@ -253,7 +253,7 @@ struct NativeUsageView: View {
             }
             .buttonStyle(.plain)
             .hoverRow()
-            .help("Open \(harnessName(usage.agent))")
+            .burnTip("Open \(harnessName(usage.agent))")
           }
         }
       }
@@ -402,9 +402,9 @@ private struct ModelUsageTable: View {
             let tip = modelPricingTip(pricing[model.model], model: model.model)
             // The rate badge of the Windows app: the spend glyph, greyed when no rate is known.
             IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.radar, size: 18)
-              .help(tip.text)
+              .burnTip(tip.text)
           }
-          Text(modelDisplayName(model.model)).help(model.model)
+          Text(modelDisplayName(model.model)).burnTip(model.model)
         }
       }
       TableColumn("Tokens", value: \.totalTokens) { model in
@@ -634,7 +634,7 @@ private struct ActivityChart: View {
       }
       if agents.count > 5 {
         Text("+\(agents.count - 5)").fixedSize()
-          .help(agents.dropFirst(5).map { harnessName($0.agent) }.joined(separator: ", "))
+          .burnTip(agents.dropFirst(5).map { harnessName($0.agent) }.joined(separator: ", "))
       }
       Spacer(minLength: 0)
     }

@@ -106,7 +106,7 @@ struct HarnessView: View {
           SectionLabel(title: "Model usage", detail: "API-equivalent · past 30 days")
           ForEach(Array(report.topModels.prefix(compact ? 2 : 6))) { model in
             HStack {
-              Text(model.model).lineLimit(1).help(model.model)
+              Text(model.model).lineLimit(1).burnTip(model.model)
               Spacer()
               Text(tokens(model.tokens)).foregroundStyle(BurnTheme.muted)
               Text(currency(model.cost)).frame(width: 80, alignment: .trailing)
@@ -165,7 +165,7 @@ struct HarnessView: View {
         Spacer()
         Text(resetSummary(store.resets(for: agent)))
       }
-      .help(
+      .burnTip(
         "Scheduled resets happen near the cycle end. A possible reset is a remaining jump mid-cycle, which can be a manual reset or a provider correction."
       )
       HStack {

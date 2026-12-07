@@ -148,7 +148,7 @@ struct RefreshFooter: View {
           .symbolEffect(.pulse, isActive: store.isLoading)
       }
       .buttonStyle(.plain).disabled(store.isLoading)
-      .help(refreshHelp).accessibilityLabel("Refresh usage")
+      .burnTip(refreshHelp).accessibilityLabel("Refresh usage")
     }
     .font(.system(size: 11)).foregroundStyle(compact ? BurnTheme.quotaMuted : BurnTheme.muted)
   }

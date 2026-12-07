@@ -36,7 +36,7 @@ struct OverviewView: View {
             }
             ForEach(Array(report.models.prefix(3))) { model in
               HStack(spacing: 10) {
-                Text(model.model).lineLimit(1).help(model.model)
+                Text(model.model).lineLimit(1).burnTip(model.model)
                 Spacer()
                 Text(tokens(model.totalTokens)).foregroundStyle(BurnTheme.quotaMuted)
                 Text(currency(model.totalCost)).fontWeight(.medium)
@@ -115,7 +115,7 @@ struct OverviewView: View {
       .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
     .buttonStyle(.plain)
-    .help("Open \(source.label)")
+    .burnTip("Open \(source.label)")
     .accessibilityLabel("\(source.label) \(quotaChartPercentLabel(remaining)) remaining")
   }
 

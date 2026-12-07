@@ -52,7 +52,7 @@ struct QuotaChart: View {
       selected = quotaChartStep(
         from: cursor, forward: direction == .increment, marks: gridDates, domain: domain)
     }
-    .help(
+    .burnTip(
       "Drag across the chart to read remaining quota at any time. Recorded holds until the next live reading, then steps with each drop. Missing collector gaps stay connected. Pace spreads the weekly limit evenly until reset. Forecast projects observed usage until the next reset. The recorded line and fill stay green while remaining is ahead of pace, and turn red where remaining falls behind."
     )
   }
