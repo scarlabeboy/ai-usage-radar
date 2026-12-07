@@ -25,10 +25,13 @@ struct LimitCycle {
 }
 
 /// The cycles of a harness's weekly readings: readings whose window starts within five minutes of
-/// each other share a cycle, as `cycleConsistentReadings` groups them.
+/// each other share a cycle, as `cycleConsistentReadings` groups them. A monthly window (Codex
+/// Free) is not a weekly cycle, as `weeklyCycles` in the Windows app.
 func limitCycles(_ readings: [QuotaReading]) -> [LimitCycle] {
   var cycles: [LimitCycle] = []
-  for reading in readings where reading.window.windowMinutes >= 2 * 24 * 60 {
+  for reading in readings
+  where reading.window.windowMinutes >= 2 * 24 * 60 && !isMonthlyQuota(reading.window.windowMinutes)
+  {
     let sample = (date: reading.date, used: reading.window.usedPercent)
     if let last = cycles.last, abs(reading.windowStart.timeIntervalSince(last.start)) <= 300 {
       cycles[cycles.count - 1] = LimitCycle(start: last.start, samples: last.samples + [sample])

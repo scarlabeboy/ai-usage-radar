@@ -86,7 +86,13 @@ struct PlanProfile: Equatable {
   let label: String
   /// US dollars per month; nil when unknown.
   let price: Double?
+  /// The plan has no 5-hour session, only its weekly limit (Claude Ultra), as in `plans.ts`.
+  var noSession = false
 }
+
+/// Windows this long or longer are monthly ones (Codex Free: 30 days); shorter long ones are
+/// weekly, as `isMonthly` in the Windows app.
+func isMonthlyQuota(_ windowMinutes: Double) -> Bool { windowMinutes >= 14 * 24 * 60 }
 
 // Keys are names without case, spaces or signs: the CLI's labels ("Max 20×" gives "max20"), the
 // server's plan types ("prolite") and the names shown here ("Pro 100").
@@ -110,9 +116,9 @@ private let claudePlans: [String: PlanProfile] = [
   "max5": PlanProfile(label: "Max", price: 100),
   "max5x": PlanProfile(label: "Max", price: 100),
   // Max 20× became Ultra on 30/10/2026.
-  "max20": PlanProfile(label: "Ultra", price: 200),
-  "max20x": PlanProfile(label: "Ultra", price: 200),
-  "ultra": PlanProfile(label: "Ultra", price: 200),
+  "max20": PlanProfile(label: "Ultra", price: 200, noSession: true),
+  "max20x": PlanProfile(label: "Ultra", price: 200, noSession: true),
+  "ultra": PlanProfile(label: "Ultra", price: 200, noSession: true),
 ]
 
 /// The profile of a harness's plan, from the CLI's name and price. Unknown plans keep both;

@@ -213,3 +213,12 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   let failed = quotaStaleVerdict(observedAt: read, now: now, failure: "Network unavailable")
   #expect(failed.detail.hasSuffix("Last read failed: Network unavailable."))
 }
+
+@Test func aMonthlyQuotaIsNamedSoInTheVerdict() throws {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let verdict = try #require(
+    claudeVerdict(
+      session: nil, weekly: claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now),
+      now: now, monthly: true))
+  #expect(verdict.headline.hasPrefix("Monthly limit runs out"))
+}

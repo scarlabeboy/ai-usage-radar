@@ -78,6 +78,19 @@ struct ClaudeAccountView: View {
   private var sessionReset: Date? {
     [claudeDate(account?.sessionResetsAtMs), lastSession?.reset].compactMap { $0 }.max()
   }
+  /// No session under way: none read before its reset, and no account reset to come. Windows
+  /// shows it as an untouched session (`IdleSessionCard`).
+  private var idleSession: Bool { session == nil && !(sessionReset.map { $0 > now } ?? false) }
+  /// A monthly quota (Codex Free) instead of a weekly one.
+  private var monthly: Bool { weekly.map { isMonthlyQuota($0.window.windowMinutes) } ?? false }
+  /// As `sessionless` on Windows: with no session under way, a monthly quota or a plan without
+  /// a 5-hour session (Claude Ultra) shows its long window alone, across the row.
+  private var sessionless: Bool {
+    let plan = store.summary?.subscription?.agents.first { $0.agent == agent }
+    let noSession =
+      planProfile(agent: agent, plan: plan?.plan, price: plan?.pricePerMonth)?.noSession ?? false
+    return idleSession && (monthly || noSession)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -104,7 +117,7 @@ struct ClaudeAccountView: View {
       } else if let verdict = claudeVerdict(
         // As on Windows, only a live reading of a window still running says where it is going.
         session: session.flatMap { $0.isFresh(at: now) ? $0 : nil },
-        weekly: weekly.flatMap { $0.isFresh(at: now) ? $0 : nil }, now: now)
+        weekly: weekly.flatMap { $0.isFresh(at: now) ? $0 : nil }, now: now, monthly: monthly)
       {
         ClaudeVerdictBanner(verdict: verdict)
       } else if let shown = weekly ?? lastSession, !shown.isFresh(at: now) {
@@ -114,18 +127,23 @@ struct ClaudeAccountView: View {
       }
       if account != nil || weekly != nil || lastSession != nil {
         HStack(alignment: .top, spacing: 14) {
+          if !sessionless {
+            ClaudeLimitPanel(
+              title: "5-hour session", forecast: session,
+              samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
+              now: now, tint: tint, used: account?.sessionUsedPercent,
+              resetsAt: sessionReset, stale: stale, idle: idleSession,
+              cycles: store.pastCycles(
+                for: sessionQuotaAgent(agent), before: session?.reset ?? now,
+                minutes: lastSession?.window.windowMinutes))
+          }
           ClaudeLimitPanel(
-            title: "5-hour session", forecast: session,
-            samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
-            now: now, tint: tint, used: account?.sessionUsedPercent,
-            resetsAt: sessionReset, stale: stale,
-            cycles: store.pastCycles(for: sessionQuotaAgent(agent), before: session?.reset ?? now))
-          ClaudeLimitPanel(
-            title: "Weekly", forecast: weekly,
+            title: monthly ? "Monthly" : "Weekly", forecast: weekly,
             samples: store.samples(for: agent, range: .rte, now: now),
             now: now, tint: tint, used: account?.weeklyUsedPercent,
             resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: stale,
-            cycles: store.pastCycles(for: agent, before: weekly?.reset ?? now))
+            cycles: store.pastCycles(
+              for: agent, before: weekly?.reset ?? now, minutes: weekly?.window.windowMinutes))
         }
         // Both panels as tall as the taller one: a closed cycle has a line of dates more.
         .fixedSize(horizontal: false, vertical: true)
@@ -133,6 +151,16 @@ struct ClaudeAccountView: View {
       if let account, !account.scoped.isEmpty || showsExtra(account) {
         Divider()
         secondaryMeters(account)
+      }
+      if weekly != nil || lastSession != nil {
+        // As on Windows, where the readings come from and where the curve starts.
+        Text(
+          store.collectsInBackground
+            ? "Readings are recorded every minute, even when the app is closed; the curve starts at the first reading."
+            : "Readings are recorded while the app is open; the curve starts at the first reading."
+        )
+        .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
+        .fixedSize(horizontal: false, vertical: true)
       }
       if agent == "claude", account == nil, !stale {
         Text(
@@ -211,11 +239,16 @@ let claudeSignInExpiredVerdict = ClaudeVerdict(
 )
 
 /// Session run-outs come first because they lock you out soonest.
-func claudeVerdict(session: Forecast?, weekly: Forecast?, now: Date) -> ClaudeVerdict? {
+func claudeVerdict(
+  session: Forecast?, weekly: Forecast?, now: Date, monthly: Bool = false
+) -> ClaudeVerdict? {
   if let session, let verdict = claudeRunOutVerdict(session, name: "Session", now: now) {
     return verdict
   }
-  if let weekly, let verdict = claudeRunOutVerdict(weekly, name: "Weekly limit", now: now) {
+  if let weekly,
+    let verdict = claudeRunOutVerdict(
+      weekly, name: monthly ? "Monthly limit" : "Weekly limit", now: now)
+  {
     return verdict
   }
   // As on Windows, on track only says what a projection shows: none yet right after a reset, and
@@ -293,6 +326,8 @@ struct ClaudeLimitPanel: View {
   var resetsAt: Date? = nil
   /// The readings cannot update, so even a recent one is only the last known value.
   var stale = false
+  /// A session that has not started: full, with nothing to chart until the first message.
+  var idle = false
   /// Closed cycles, newest first.
   var cycles: [PastQuotaCycle] = []
   /// The end of the closed cycle shown; `nil` for the cycle under way.
@@ -310,7 +345,7 @@ struct ClaudeLimitPanel: View {
   private var hasReset: Bool { reset.map { $0 <= now } ?? false }
   private var remaining: Double? {
     if let forecast { return forecast.remaining }
-    if hasReset { return 100 }
+    if idle || hasReset { return 100 }
     return used.map { max(0, min(100, 100 - $0)) }
   }
   private var paceDelta: Double? {
@@ -434,7 +469,10 @@ struct ClaudeLimitPanel: View {
   }
 
   @ViewBuilder private var resetText: some View {
-    if let reset {
+    if idle, forecast == nil {
+      Text("No session running")
+        .font(.system(size: 12)).foregroundStyle(BurnTheme.muted).lineLimit(1).fixedSize()
+    } else if let reset {
       Group {
         if hasReset {
           Text("Reset")
@@ -455,9 +493,11 @@ struct ClaudeLimitPanel: View {
       Spacer(minLength: 0)
       if let remaining { ShareBar(value: remaining / 100, tint: tint, height: 6) }
       Text(
-        hasReset
-          ? "Limit reset. A new window starts with your next request."
-          : "The chart appears after the next live reading."
+        idle
+          ? "Starts with your first message."
+          : hasReset
+            ? "Limit reset. A new window starts with your next request."
+            : "The chart appears after the next live reading."
       )
       .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
       Spacer(minLength: 0)

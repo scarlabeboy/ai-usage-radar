@@ -90,6 +90,8 @@ final class UsageStore {
   private var isCollectingQuotas = false
   private var pendingForcedCollection = false
   var quotaCheckDate = Date.now
+  /// The background collector is registered, so readings go on after the app is quit.
+  var collectsInBackground = false
   private let defaults: UserDefaults
   private let historyURL: URL
   private let cacheURL: URL
@@ -248,6 +250,7 @@ final class UsageStore {
       await reloadQuotasInBackground()
       let backgroundEnabled = defaults.object(forKey: "backgroundQuotas") as? Bool != false
       let status = QuotaService.service.status
+      if collectsInBackground != (status == .enabled) { collectsInBackground = status == .enabled }
       if status == .enabled {
         errors["quotaService"] = nil
       } else if backgroundEnabled {
@@ -607,10 +610,14 @@ final class UsageStore {
     return limitDays(limitCycles(readings), now: .now)
   }
 
-  /// The closed cycles of a quota series, newest first, for the ‹ › of its panel.
-  func pastCycles(for agent: String, before: Date) -> [PastQuotaCycle] {
+  /// The closed cycles of a quota series, newest first, for the ‹ › of its panel. Given the
+  /// current window's length, only cycles as long: a weekly history after a move to Codex Free
+  /// is not a monthly one, as the Windows app keys its series by window length.
+  func pastCycles(for agent: String, before: Date, minutes: Double? = nil) -> [PastQuotaCycle] {
     pastQuotaCycles(
-      quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey), before: before)
+      quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey).filter { reading in
+        minutes.map { abs(reading.window.windowMinutes - $0) < 1 } ?? true
+      }, before: before)
   }
 
   /// Start of the weekly quota cycle, for Reset to date. As on Windows, only Claude and Codex

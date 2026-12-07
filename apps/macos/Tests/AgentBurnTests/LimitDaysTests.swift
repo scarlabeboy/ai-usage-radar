@@ -81,3 +81,11 @@ private func cycle(_ start: Date, _ samples: [(Date, Double)]) -> LimitCycle {
   #expect(cycles.map(\.samples.count) == [2, 1])
   #expect(abs(cycles[0].start.timeIntervalSince(at(2, 8))) < 1)
 }
+
+@Test func aMonthlyWindowIsNotAWeeklyCycle() {
+  let monthly = QuotaReading(
+    agent: "codex", observedAt: at(2, 9).timeIntervalSince1970 * 1000,
+    window: QuotaWindow(
+      windowMinutes: 43_200, usedPercent: 12, elapsedPercent: 10, apiEquivalentSpent: 0))
+  #expect(limitCycles([monthly]).isEmpty)
+}

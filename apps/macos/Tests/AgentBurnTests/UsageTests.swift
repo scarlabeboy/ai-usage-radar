@@ -506,8 +506,19 @@ private func spendTestCalendar() -> Calendar {
   #expect(planProfile(agent: "codex", plan: "Pro", price: 200) == PlanProfile(label: "Pro 200", price: 200))
   #expect(planProfile(agent: "claude", plan: "Pro", price: 20) == PlanProfile(label: "Pro", price: 20))
   #expect(planProfile(agent: "claude", plan: "Max 5×", price: 100) == PlanProfile(label: "Max", price: 100))
-  #expect(planProfile(agent: "claude", plan: "Max 20×", price: 200) == PlanProfile(label: "Ultra", price: 200))
+  #expect(
+    planProfile(agent: "claude", plan: "Max 20×", price: 200)
+      == PlanProfile(label: "Ultra", price: 200, noSession: true))
+  #expect(planProfile(agent: "claude", plan: "Ultra", price: 200)?.noSession == true)
+  #expect(planProfile(agent: "claude", plan: "Max 5×", price: 100)?.noSession == false)
   #expect(planProfile(agent: "codex", plan: "Enterprise", price: nil) == PlanProfile(label: "Enterprise", price: nil))
   #expect(planProfile(agent: "claude", plan: nil, price: nil) == nil)
   #expect(planProfile(agent: "claude", plan: "", price: nil) == nil)
+}
+
+@Test func aMonthlyQuotaIsTwoWeeksOrLonger() {
+  #expect(isMonthlyQuota(30 * 24 * 60))
+  #expect(isMonthlyQuota(14 * 24 * 60))
+  #expect(!isMonthlyQuota(7 * 24 * 60))
+  #expect(!isMonthlyQuota(300))
 }
