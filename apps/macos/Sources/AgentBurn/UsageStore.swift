@@ -671,7 +671,8 @@ final class UsageStore {
       report = archive.report(period: start == nil ? .all : .rtd, live: nil, resetStart: start)
     }
     guard let agent else { return report?.totals.totalCost }
-    return report?.agents.first { $0.agent == agent }?.totalCost
+    // A harness with nothing spent in the period is at 0, as Windows' `filterReport` keeps it.
+    return report.map { $0.agents.first { $0.agent == agent }?.totalCost ?? 0 }
   }
 
 }

@@ -353,28 +353,48 @@ private struct DashboardSidebar: View {
   @ViewBuilder private func quotaLine(_ agent: String) -> some View {
     if agent == "claude" || agent == "codex", let weekly = store.forecast(for: agent) {
       let now = store.quotaCheckDate
-      let session = store.forecast(for: sessionQuotaAgent(agent)).flatMap {
-        $0.reset > now ? $0 : nil
-      }
-      let stale = !weekly.isFresh(at: now)
+      let quota = sidebarQuota(
+        weekly: weekly, session: store.forecast(for: sessionQuotaAgent(agent)), now: now)
       let selected = store.selection == agent
-      let label =
-        session != nil
-        ? "5h · Quota · 7d" : isMonthlyQuota(weekly.window.windowMinutes) ? "30d quota" : "7d quota"
+      let lastReading = quota.stale || quota.sessionStale
       HStack(spacing: 6) {
-        if let session {
-          QuotaPill(remaining: session.remaining, stale: stale, selected: selected)
+        if let session = quota.session {
+          QuotaPill(remaining: session, stale: quota.sessionStale, selected: selected)
           Spacer(minLength: 4)
         }
-        Text(label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-          .padding(.leading, session == nil ? 29 : 0)
+        Text(quota.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+          .padding(.leading, quota.session == nil ? 29 : 0)
         Spacer(minLength: 4)
-        QuotaPill(remaining: weekly.remaining, stale: stale, selected: selected)
+        QuotaPill(remaining: quota.weekly, stale: quota.stale, selected: selected)
       }
-      .burnTip(stale ? "Last reading" : "")
+      .burnTip(lastReading ? "Last reading" : "")
       .accessibilityElement(children: .combine)
+      .accessibilityValue(lastReading ? "Last reading" : "")
     }
   }
+}
+
+/// What the quota line of the side bar shows, as `QuotaPills` of the Windows app: the 5-hour
+/// session while one runs, its share left grey once its own reading is not live; the long window
+/// and its label. A monthly quota (Codex Free) has no session: one left from a paid plan is not
+/// shown beside it.
+struct SidebarQuota: Equatable {
+  let session: Double?
+  let sessionStale: Bool
+  let weekly: Double
+  let stale: Bool
+  let label: String
+}
+
+func sidebarQuota(weekly: Forecast, session: Forecast?, now: Date) -> SidebarQuota {
+  let monthly = isMonthlyQuota(weekly.window.windowMinutes)
+  let session = monthly ? nil : session.flatMap { $0.reset > now ? $0 : nil }
+  let stale = !weekly.isFresh(at: now)
+  return SidebarQuota(
+    session: session?.remaining,
+    sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false,
+    weekly: weekly.remaining, stale: stale,
+    label: session != nil ? "5h · Quota · 7d" : monthly ? "30d quota" : "7d quota")
 }
 
 /// One quota pill of the Windows side bar: the share left, coloured by `quotaPillTone`; solid,

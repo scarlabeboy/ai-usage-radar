@@ -378,8 +378,43 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   #expect(quotaPillTone(remaining: 93, stale: true) == .stale)
 }
 
+/// The quota line of the side bar, as `QuotaPills` on Windows: the session while one runs, grey
+/// on its own once its reading is old; none beside a monthly quota; grey once the reading is old.
+@Test func theSideBarQuotaLineFollowsWindows() {
+  let now = Date.now
+  func reading(minutes: Double, used: Double, elapsed: Double, age: TimeInterval) -> Forecast {
+    Forecast(
+      window: QuotaWindow(
+        windowMinutes: minutes, usedPercent: used, elapsedPercent: elapsed, apiEquivalentSpent: 0),
+      observedAt: now.addingTimeInterval(-age), isLive: true)
+  }
+  let weekly = reading(minutes: 10_080, used: 30, elapsed: 40, age: 10)
+  let session = reading(minutes: 300, used: 60, elapsed: 50, age: 10)
+  #expect(
+    sidebarQuota(weekly: weekly, session: session, now: now)
+      == SidebarQuota(
+        session: 40, sessionStale: false, weekly: 70, stale: false, label: "5h · Quota · 7d"))
+  let oldSession = reading(minutes: 300, used: 60, elapsed: 50, age: 600)
+  #expect(sidebarQuota(weekly: weekly, session: oldSession, now: now).sessionStale)
+  #expect(!sidebarQuota(weekly: weekly, session: oldSession, now: now).stale)
+  let ended = reading(minutes: 300, used: 60, elapsed: 99, age: 600)
+  #expect(
+    sidebarQuota(weekly: weekly, session: ended, now: now)
+      == SidebarQuota(
+        session: nil, sessionStale: false, weekly: 70, stale: false, label: "7d quota"))
+  let monthly = reading(minutes: 43_200, used: 10, elapsed: 20, age: 10)
+  #expect(
+    sidebarQuota(weekly: monthly, session: session, now: now)
+      == SidebarQuota(
+        session: nil, sessionStale: false, weekly: 90, stale: false, label: "30d quota"))
+  let oldWeekly = reading(minutes: 10_080, used: 30, elapsed: 40, age: 600)
+  let both = sidebarQuota(weekly: oldWeekly, session: session, now: now)
+  #expect(both.stale && both.sessionStale)
+}
+
 /// Under Reset to date the side bar counts each subscription from its own reset day and the other
-/// pages over all time, as on Windows, whatever page is open.
+/// pages over all time, as on Windows, whatever page is open; nothing spent reads 0, as Windows'
+/// `filterReport` keeps every harness. Other periods give the period's spend.
 @Test @MainActor func theSideBarCountsEachSubscriptionFromItsReset() throws {
   let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: folder) }
@@ -395,6 +430,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
       today: DailyUsage(date: today, cost: 10, tokens: 100),
     ]
   }
+  archive.agents["claude"] = [old: DailyUsage(date: old, cost: 5, tokens: 50)]
   try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
   let suite = "AgentBurn.sidebar.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
@@ -402,16 +438,30 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
   defaults.set(true, forKey: "offline")
+  let observed = Date.now.timeIntervalSince1970 * 1000
   try QuotaHistoryFile(directory: folder).commit(
     [
       QuotaReading(
-        agent: "codex", observedAt: Date.now.timeIntervalSince1970 * 1000,
+        agent: "codex", observedAt: observed,
         window: QuotaWindow(
           windowMinutes: 10_080, usedPercent: 20, elapsedPercent: 3.0 / 7 * 100,
-          apiEquivalentSpent: 10))
+          apiEquivalentSpent: 10)),
+      QuotaReading(
+        agent: "claude", observedAt: observed,
+        window: QuotaWindow(
+          windowMinutes: 10_080, usedPercent: 10, elapsedPercent: 5.0 / 7 * 100,
+          apiEquivalentSpent: 0)),
     ], source: "/usr/bin/false|/fixture")
   let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
-  #expect(store.sidebarSpend(for: "codex") == 10)
-  #expect(store.sidebarSpend(for: "hermes") == 30)
-  #expect(store.sidebarSpend(for: nil) == 60)
+  for page in ["summary", "claude"] {
+    store.selection = page
+    #expect(store.sidebarSpend(for: "codex") == 10)
+    #expect(store.sidebarSpend(for: "claude") == 0)
+    #expect(store.sidebarSpend(for: "hermes") == 30)
+    #expect(store.sidebarSpend(for: nil) == 65)
+  }
+  let allTime = UsageStore(defaults: defaults, period: .all, storageDirectory: folder)
+  #expect(allTime.sidebarSpend(for: "codex") == 30)
+  #expect(allTime.sidebarSpend(for: "claude") == 5)
+  #expect(allTime.sidebarSpend(for: nil) == 65)
 }
