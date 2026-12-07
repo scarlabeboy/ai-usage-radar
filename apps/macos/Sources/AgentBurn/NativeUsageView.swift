@@ -306,6 +306,9 @@ struct NativeUsageView: View {
       ClaudeAccountView(
         account: store.summary?.claudeAccount,
         plan: store.summary?.subscription?.agents.first { $0.agent == "claude" })
+      if let days = store.readingLimitDays(for: "claude") {
+        ReadingLimitChart(days: days, color: BurnTheme.color(for: "claude")).burnCard()
+      }
     } else if agent == "codex" {
       quotaSection("codex")
       if let days = store.reports["codex"]?.limitUsageDaily,

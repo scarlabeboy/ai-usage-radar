@@ -95,101 +95,114 @@ func limitUsageSegments(_ days: [LimitUsageDay], grouping: LimitUsageGrouping)
   }
 }
 
+/// The colours of the Codex series, as the Windows chart: the theme colour first, the fourth one
+/// the warm `--chart-4`, and grey for "Other".
+private let limitSeriesColors: [Color] = [
+  BurnTheme.radar, BurnTheme.tokens, BurnTheme.models, BurnTheme.warm, BurnTheme.subscription,
+]
+private let limitOtherColor = Color(red: 0x8d / 255, green: 0x99 / 255, blue: 0xae / 255)
+
+/// The weekly Codex limit each day used, stacked by surface (CLI, desktop app, IDE…) or by model.
+/// Percentages are shares of one weekly limit; the data covers the whole account.
 struct CodexLimitUsageChart: View {
   let days: [LimitUsageDay]
   @State private var grouping = LimitUsageGrouping.surface
   @State private var selected: Date?
   @State private var plotWidth: CGFloat = 0
 
-  private var barWidth: MarkDimension {
-    let dates = days.compactMap { usageDayDate($0.date) }
-    guard let first = dates.min(), let last = dates.max() else { return .automatic }
-    let slots = (Calendar(identifier: .gregorian).dateComponents([.day], from: first, to: last).day ?? 0) + 1
-    return chartBarWidth(plotWidth: plotWidth, slots: slots).map { .fixed($0) } ?? .automatic
-  }
-
   private var segments: [LimitUsageSegment] {
     limitUsageSegments(days, grouping: grouping)
   }
-  private var seriesOrder: [String] {
+  /// Series by total, biggest first, "Other" always last.
+  private var series: [(name: String, total: Double)] {
     var totals: [String: Double] = [:]
     for segment in segments { totals[segment.series, default: 0] += segment.usedPercent }
     return totals.sorted { lhs, rhs in
       if lhs.key == limitUsageOtherSeries { return false }
       if rhs.key == limitUsageOtherSeries { return true }
-      return lhs.value > rhs.value
-    }.map(\.key)
+      return lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+    }.map { ($0.key, $0.value) }
   }
-  private var selectedDay: LimitUsageDay? {
+  private func color(_ name: String) -> Color {
+    guard name != limitUsageOtherSeries,
+      let index = series.firstIndex(where: { $0.name == name })
+    else { return limitOtherColor }
+    return limitSeriesColors[index % limitSeriesColors.count]
+  }
+  private var selectedDay: (date: Date, day: LimitUsageDay)? {
     guard let selected else { return nil }
     let key = quotaDayKey(selected)
-    return days.first { $0.date == key }
+    guard let day = days.first(where: { $0.date == key }), let date = usageDayDate(day.date)
+    else { return nil }
+    return (date, day)
   }
   private var total: Double { days.reduce(0) { $0 + $1.usedPercent } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text("Weekly limit used per day").font(.headline)
+      CardHeader(title: limitChartTitle, symbol: "calendar", tint: BurnTheme.rate) {
         Picker("Group by", selection: $grouping) {
           ForEach(LimitUsageGrouping.allCases) { Text($0.label).tag($0) }
         }
-        .pickerStyle(.segmented).frame(width: 160).labelsHidden()
-        .accessibilityLabel("Group weekly limit usage by")
-        Spacer()
-        Text(selectedDay.map(tooltip) ?? "\(percentLabel(total)) over \(days.count) days")
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        .pickerStyle(.segmented).controlSize(.small).fixedSize().labelsHidden()
+        .accessibilityLabel("Group weekly quota use by")
       }
-      Chart {
-        ForEach(segments) { segment in
-          BarMark(
-            x: .value("Day", segment.date, unit: .day),
-            y: .value("Weekly limit", segment.usedPercent),
-            width: barWidth
-          )
-          .foregroundStyle(by: .value("Series", segment.series))
-          .accessibilityLabel(segment.day + " " + segment.series)
-          .accessibilityValue(percentLabel(segment.usedPercent))
-        }
-        if let selected {
-          RuleMark(x: .value("Day", selected, unit: .day)).foregroundStyle(.secondary.opacity(0.4))
+      if total <= 0 {
+        Text("No use of the quota over the last \(days.count) days.")
+          .font(.system(size: 12)).foregroundStyle(.secondary)
+      } else {
+        chart
+        LegendFlow {
+          ForEach(series, id: \.name) { entry in
+            LimitLegendItem(
+              color: color(entry.name),
+              name: "\(entry.name) · \(Int((entry.total / total * 100).rounded()))% of total")
+          }
         }
       }
-      .chartForegroundStyleScale(domain: seriesOrder)
-      .chartXSelection(value: $selected)
-      .readingPlotWidth($plotWidth)
-      .chartYAxis {
-        AxisMarks(position: .leading) { value in
-          AxisGridLine()
-          AxisValueLabel { if let percent = value.as(Double.self) { Text(percentLabel(percent)) } }
-        }
-      }
-      .chartXAxis {
-        AxisMarks(values: .automatic(desiredCount: 6)) { _ in
-          AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-        }
-      }
-      .chartLegend(position: .bottom, alignment: .leading)
-      .frame(height: 210)
       Text(
-        "Share of the weekly limit consumed each day, as reported by ChatGPT’s Codex usage dashboard."
+        "Each bar is the share of the weekly quota used that day, all devices included, from the ChatGPT dashboard · read from this Mac. The last day is often incomplete: the dashboard updates with a delay."
       )
-      .font(.caption).foregroundStyle(.secondary)
+      .font(.system(size: 11)).foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
     }
   }
 
-  private func tooltip(_ day: LimitUsageDay) -> String {
-    let parts =
-      grouping == .surface
-      ? day.surfaces.prefix(3).map {
-        "\(limitUsageSurfaceLabel($0.surface)) \(percentLabel($0.usedPercent))"
+  private var chart: some View {
+    let domain = limitPlotDomain(days.compactMap { usageDayDate($0.date) })
+    let order = series.map(\.name)
+    return Chart {
+      // Biggest series first, so it sits at the bottom of every bar.
+      ForEach(segments.sorted { order.firstIndex(of: $0.series) ?? 0 < order.firstIndex(of: $1.series) ?? 0 }) {
+        segment in
+        BarMark(
+          x: .value("Day", segment.date, unit: .day),
+          y: .value("Weekly limit", segment.usedPercent),
+          width: limitBarWidth(plotWidth, domain: domain)
+        )
+        .foregroundStyle(color(segment.series))
+        .opacity(selectedDay == nil || selectedDay?.day.date == segment.day ? 1 : 0.35)
+        .accessibilityLabel(segment.day + " " + segment.series)
+        .accessibilityValue(limitPercentText(segment.usedPercent))
       }
-      : day.models.prefix(3).map { "\(limitUsageModelLabel($0)) \(percentLabel($0.usedPercent))" }
-    return ([day.date + " · " + percentLabel(day.usedPercent)] + parts).joined(separator: " · ")
-  }
-
-  private func percentLabel(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(value < 10 ? 1 : 0))) + "%"
+      if let selectedDay {
+        RuleMark(x: .value("Day", selectedDay.date, unit: .day))
+          .foregroundStyle(BurnTheme.radar.opacity(0.25))
+          .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+          .annotation(
+            position: .top, spacing: 4,
+            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+          ) {
+            let parts = segments.filter { $0.day == selectedDay.day.date }
+              .sorted { order.firstIndex(of: $0.series) ?? 0 < order.firstIndex(of: $1.series) ?? 0 }
+            LimitBubble(
+              title: limitDayLabel(selectedDay.date),
+              total: parts.reduce(0) { $0 + $1.usedPercent },
+              rows: parts.map { (color($0.series), $0.series, $0.usedPercent) })
+          }
+      }
+    }
+    .limitChartStyle(domain: domain, plotWidth: $plotWidth, selected: $selected)
   }
 }
 

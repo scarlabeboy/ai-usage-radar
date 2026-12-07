@@ -599,6 +599,14 @@ final class UsageStore {
     quotaHistory.resets(agent: agent, source: quotaSourceKey)
   }
 
+  /// The weekly limit used per day, from this Mac's own readings (Claude, whose provider gives no
+  /// daily figures); `nil` while no weekly quota was ever read.
+  func readingLimitDays(for agent: String) -> [LimitDay]? {
+    let readings = quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey)
+    guard !readings.isEmpty else { return nil }
+    return limitDays(limitCycles(readings), now: .now)
+  }
+
   /// Start of the weekly quota cycle, for Reset to date. As on Windows, only Claude and Codex
   /// have one (Cursor's credit window is not a reset cycle), and it is the start of the current
   /// window: a detected reset is dated when it was seen, and a cycle that stays at 0% leaves none.
