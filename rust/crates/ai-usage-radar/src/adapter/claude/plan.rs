@@ -48,9 +48,16 @@ fn plan_tier_from_account(account: &Value) -> Option<String> {
         account
             .get(key)
             .and_then(Value::as_str)
-            .filter(|tier| !tier.is_empty())
+            .filter(|tier| names_a_plan(tier))
     })
     .map(str::to_string)
+}
+
+/// Some accounts carry a generic tier (`default_claude_ai`) next to their plan type
+/// (`claude_pro`): only a value naming Pro or Max tells the plan.
+fn names_a_plan(tier: &str) -> bool {
+    let tier = tier.to_ascii_lowercase();
+    tier.contains("pro") || tier.contains("max")
 }
 
 #[cfg(test)]
@@ -84,6 +91,19 @@ mod tests {
         assert_eq!(
             plan_tier_from_account(&org_type_only).as_deref(),
             Some("claude_max")
+        );
+    }
+
+    #[test]
+    fn skips_a_generic_tier_for_the_plan_type() {
+        let account = json!({
+            "userRateLimitTier": null,
+            "organizationRateLimitTier": "default_claude_ai",
+            "organizationType": "claude_pro",
+        });
+        assert_eq!(
+            plan_tier_from_account(&account).as_deref(),
+            Some("claude_pro")
         );
     }
 }

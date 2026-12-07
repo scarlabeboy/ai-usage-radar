@@ -38,7 +38,8 @@ kept for now and not built.
   sign-in (`SAVE_RETRY_DELAYS` in `claude/oauth_refresh.rs`), the sign-in file of a WSL
   source rewritten in place to keep its 600 rights (`write_in_place` in
   `claude/credentials.rs`), `pricingFallback` in `summary --json` when the current prices could
-  not be downloaded (`refresh_failed` in `pricing.rs`), plus security updates in
+  not be downloaded (`refresh_failed` in `pricing.rs`), the Claude plan read past a generic
+  account tier such as `default_claude_ai` (`names_a_plan` in `claude/plan.rs`), plus security updates in
   `rust/Cargo.lock`. Upstream changes are no longer merged: take an upstream CLI fix by hand
   when it is needed. The root `LICENSE` is a real MIT file with our copyright line and keeps
   the upstream ones.
