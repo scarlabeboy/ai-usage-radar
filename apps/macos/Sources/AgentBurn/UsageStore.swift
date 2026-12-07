@@ -77,7 +77,11 @@ final class UsageStore {
   }
   var cursorQuotaChartRange = QuotaChartRange.rtd
   private var history: [String: [QuotaSample]] = [:]
-  private var quotaHistory = QuotaHistory()
+  private var quotaHistory = QuotaHistory() {
+    didSet { republishIfResetMoved() }
+  }
+  /// The reset date the shown summary was built with.
+  private var publishedResetStart: Date?
   private var quotaSourceKey: String { customPath + "|" + codexHomes }
   private var quotaFileDate: Date?
   private var configuredQuotaSource: String?
@@ -374,6 +378,7 @@ final class UsageStore {
   }
 
   private func publishSummary() {
+    publishedResetStart = resetStartDate
     let saved = savedSummary(for: currentQuery)
     summary =
       archive.agents.isEmpty
@@ -475,7 +480,14 @@ final class UsageStore {
       reports[agent] = report
       updated[agent] = date
       errors[agent] = nil
+      republishIfResetMoved()
     } catch { errors[agent] = error.localizedDescription }
+  }
+
+  /// A first quota reading, a harness report or a new reset moves the Reset to date window:
+  /// totals follow it.
+  private func republishIfResetMoved() {
+    if period == .rtd, resetStartDate != publishedResetStart { publishSummary() }
   }
 
   func changePeriod() {
@@ -587,9 +599,13 @@ final class UsageStore {
     quotaHistory.resets(agent: agent, source: quotaSourceKey)
   }
 
+  /// Start of the weekly quota cycle, for Reset to date. As on Windows, only Claude and Codex
+  /// have one (Cursor's credit window is not a reset cycle), and it is the start of the current
+  /// window: a detected reset is dated when it was seen, and a cycle that stays at 0% leaves none.
   var resetStartDate: Date? {
     let agent = selection == "summary" ? quotaSource.rawValue : selection
-    return resets(for: agent).last?.date ?? forecast(for: agent)?.start
+    guard agent != "cursor" else { return nil }
+    return forecast(for: agent)?.start ?? resets(for: agent).last?.date
   }
 
 }

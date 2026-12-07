@@ -214,3 +214,100 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   #expect(store.summary?.totals.totalTokens == 200)
   #expect(store.knownAgents == ["cursor"])
 }
+
+@Test @MainActor func resetToDateFollowsTheFirstQuotaReading() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let day = DateFormatter()
+  day.locale = Locale(identifier: "en_US_POSIX")
+  day.dateFormat = "yyyy-MM-dd"
+  let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let today = day.string(from: .now)
+  var archive = MetricsArchive()
+  archive.agents["codex"] = [
+    old: DailyUsage(date: old, cost: 20, tokens: 200),
+    today: DailyUsage(date: today, cost: 10, tokens: 100),
+  ]
+  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  let suite = "AgentBurn.rtd.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
+  store.selection = "codex"
+  // No quota read yet: Reset to date shows all time.
+  #expect(store.effectivePeriod == .all)
+  #expect(store.summary?.totals.totalCost == 30)
+  // The first reading puts the reset three days ago: the totals follow at once.
+  let reading = QuotaReading(
+    agent: "codex", observedAt: Date.now.timeIntervalSince1970 * 1000,
+    window: QuotaWindow(
+      windowMinutes: 10_080, usedPercent: 20, elapsedPercent: 3.0 / 7 * 100,
+      apiEquivalentSpent: 10))
+  try QuotaHistoryFile(directory: folder).commit([reading], source: "/usr/bin/false|/fixture")
+  store.reloadQuotas()
+  #expect(store.effectivePeriod == .rtd)
+  #expect(store.summary?.totals.totalCost == 10)
+}
+
+@Test @MainActor func cursorHasNoResetToDate() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.rtd.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  // A stored Cursor credit window, which has a start but is not a reset cycle.
+  let reading = QuotaReading(
+    agent: "cursor", observedAt: Date.now.timeIntervalSince1970 * 1000,
+    window: QuotaWindow(
+      windowMinutes: 43_200, usedPercent: 20, elapsedPercent: 50, apiEquivalentSpent: 10))
+  try QuotaHistoryFile(directory: folder).commit([reading], source: "/usr/bin/false|/fixture")
+  let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
+  store.selection = "cursor"
+  #expect(store.forecast(for: "cursor") != nil)
+  #expect(store.resetStartDate == nil)
+  #expect(store.effectivePeriod == .all)
+}
+
+@Test @MainActor func resetToDateStartsWithTheCurrentWindowAfterAQuietCycle() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let day = DateFormatter()
+  day.locale = Locale(identifier: "en_US_POSIX")
+  day.dateFormat = "yyyy-MM-dd"
+  let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let today = day.string(from: .now)
+  var archive = MetricsArchive()
+  archive.agents["codex"] = [
+    old: DailyUsage(date: old, cost: 20, tokens: 200),
+    today: DailyUsage(date: today, cost: 10, tokens: 100),
+  ]
+  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  // A reset seen 12 days ago, then a cycle that stays at 0% into the current one (started three
+  // days ago): no new reset is detected.
+  let reading = { (daysAgo: Double, used: Double, elapsedDays: Double) in
+    QuotaReading(
+      agent: "codex", observedAt: (Date.now.timeIntervalSince1970 - daysAgo * 86_400) * 1000,
+      window: QuotaWindow(
+        windowMinutes: 10_080, usedPercent: used, elapsedPercent: elapsedDays / 7 * 100,
+        apiEquivalentSpent: 0))
+  }
+  try QuotaHistoryFile(directory: folder).commit(
+    [reading(15, 50, 5), reading(12, 0, 1), reading(5, 0, 6), reading(0, 0, 3)],
+    source: "/usr/bin/false|/fixture")
+  let suite = "AgentBurn.rtd.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
+  store.selection = "codex"
+  #expect(!store.resets(for: "codex").isEmpty)
+  #expect(store.summary?.totals.totalCost == 10)
+}
