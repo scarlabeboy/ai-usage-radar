@@ -29,5 +29,5 @@ OPTIONS:
   -h, --help                           Display this help message
   -v, --version                        Display this version
   --value                              Show subscription value for the focused harness (default: false)
-  --claude-plan <claude-plan>          Claude plan for value calculation: pro | max-5x | max-20x | a monthly price
+  --claude-plan <claude-plan>          Claude plan for value calculation: pro | max-5x | max-20x | ultra | a monthly price
   --codex-plan <codex-plan>            Codex plan override: plus | pro | a monthly price

@@ -54,10 +54,12 @@ fn plan_tier_from_account(account: &Value) -> Option<String> {
 }
 
 /// Some accounts carry a generic tier (`default_claude_ai`) next to their plan type
-/// (`claude_pro`): only a value naming Pro or Max tells the plan.
+/// (`claude_pro`): only a value with a plan word (`pro`, `max`, `5x`, `20x`) tells the plan.
+/// Whole words, so `enterprise_provisioned` does not pass for Pro.
 fn names_a_plan(tier: &str) -> bool {
-    let tier = tier.to_ascii_lowercase();
-    tier.contains("pro") || tier.contains("max")
+    tier.to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| matches!(word, "pro" | "max" | "5x" | "20x"))
 }
 
 #[cfg(test)]
@@ -104,6 +106,21 @@ mod tests {
         assert_eq!(
             plan_tier_from_account(&account).as_deref(),
             Some("claude_pro")
+        );
+
+        let not_a_plan_word = json!({
+            "organizationRateLimitTier": "enterprise_provisioned",
+            "organizationType": "claude_max",
+        });
+        assert_eq!(
+            plan_tier_from_account(&not_a_plan_word).as_deref(),
+            Some("claude_max")
+        );
+
+        let multiplier_only = json!({ "organizationRateLimitTier": "default_claude_20x" });
+        assert_eq!(
+            plan_tier_from_account(&multiplier_only).as_deref(),
+            Some("default_claude_20x")
         );
     }
 }
