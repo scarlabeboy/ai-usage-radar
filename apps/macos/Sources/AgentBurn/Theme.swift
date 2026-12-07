@@ -40,6 +40,42 @@ enum BurnTheme {
     light: NSColor(red: 0x7a / 255, green: 0x45 / 255, blue: 0, alpha: 1),
     dark: NSColor(red: 0xf4 / 255, green: 0xb7 / 255, blue: 0x40 / 255, alpha: 1))
 
+  /// The quota pills of the Windows side bar (`--pill-*` in styles.css): text and tint per tone,
+  /// and the solid colour they take on the selected row.
+  static func pill(_ tone: QuotaPillTone) -> (text: Color, tint: Color, solid: Color) {
+    switch tone {
+    case .ok:
+      (
+        adaptiveQuotaColor(light: rgb(0x075a2a), dark: rgb(0x2ed573)),
+        adaptiveQuotaColor(light: rgb(0x1f9d55, 0.36), dark: rgb(0x2ed573, 0.28)),
+        Color(nsColor: rgb(0x1f9d55))
+      )
+    case .mid:
+      (
+        warn, adaptiveQuotaColor(light: rgb(0xeb9614, 0.42), dark: rgb(0xf4b740, 0.28)),
+        Color(nsColor: rgb(0xb7791f))
+      )
+    case .bad:
+      (
+        adaptiveQuotaColor(light: rgb(0x920d1c), dark: rgb(0xff5d6c)),
+        adaptiveQuotaColor(light: rgb(0xe12d41, 0.32), dark: rgb(0xff5d6c, 0.28)),
+        Color(nsColor: rgb(0xd63447))
+      )
+    case .stale:
+      (
+        adaptiveQuotaColor(light: rgb(0x55555f), dark: rgb(0xc4c4cb)),
+        adaptiveQuotaColor(light: rgb(0x6b6b76, 0.22), dark: rgb(0x9a9aa2, 0.28)),
+        Color(nsColor: rgb(0x6b6b76))
+      )
+    }
+  }
+
+  private static func rgb(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
+    NSColor(
+      red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+      blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
+  }
+
   // Compact quota text and chart strokes must stay legible on menu material in both appearances.
   static let quotaMuted = adaptiveQuotaColor(
     light: NSColor(white: 0.38, alpha: 1), dark: NSColor(white: 0.68, alpha: 1))
@@ -309,4 +345,15 @@ struct HoverRow: ViewModifier {
 
 extension View {
   func hoverRow() -> some View { modifier(HoverRow()) }
+}
+
+/// A quota pill's colour, as `pillClass` in the Windows app: under 20% left red, under 50% orange,
+/// green above, grey when the reading is not live.
+enum QuotaPillTone: Equatable {
+  case ok, mid, bad, stale
+}
+
+func quotaPillTone(remaining: Double, stale: Bool) -> QuotaPillTone {
+  if stale { return .stale }
+  return remaining < 20 ? .bad : remaining < 50 ? .mid : .ok
 }

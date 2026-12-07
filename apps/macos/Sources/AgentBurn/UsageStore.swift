@@ -654,9 +654,24 @@ final class UsageStore {
   /// have one (Cursor's credit window is not a reset cycle), and it is the start of the current
   /// window: a detected reset is dated when it was seen, and a cycle that stays at 0% leaves none.
   var resetStartDate: Date? {
-    let agent = selection == "summary" ? quotaSource.rawValue : selection
+    resetStart(for: selection == "summary" ? quotaSource.rawValue : selection)
+  }
+
+  func resetStart(for agent: String) -> Date? {
     guard agent != "cursor" else { return nil }
     return forecast(for: agent)?.start ?? resets(for: agent).last?.date
+  }
+
+  /// The spend beside a page in the side bar, as on Windows: the period's; under Reset to date,
+  /// each subscription from its own reset day and the rest over all time, whatever page is open.
+  func sidebarSpend(for agent: String?) -> Double? {
+    var report = summary
+    if period == .rtd, !archive.agents.isEmpty {
+      let start = agent.flatMap(resetStart(for:))
+      report = archive.report(period: start == nil ? .all : .rtd, live: nil, resetStart: start)
+    }
+    guard let agent else { return report?.totals.totalCost }
+    return report?.agents.first { $0.agent == agent }?.totalCost
   }
 
 }

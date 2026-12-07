@@ -367,3 +367,51 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   #expect(
     store.summary?.agents.first { $0.agent == "codex" }?.models?.map(\.model) == ["gpt-test"])
 }
+
+/// The side bar's quota pills take the Windows colours: red under 20% left, orange under 50%,
+/// green above, grey when the reading is not live.
+@Test func quotaPillsFollowTheWindowsThresholds() {
+  #expect(quotaPillTone(remaining: 19, stale: false) == .bad)
+  #expect(quotaPillTone(remaining: 20, stale: false) == .mid)
+  #expect(quotaPillTone(remaining: 49, stale: false) == .mid)
+  #expect(quotaPillTone(remaining: 50, stale: false) == .ok)
+  #expect(quotaPillTone(remaining: 93, stale: true) == .stale)
+}
+
+/// Under Reset to date the side bar counts each subscription from its own reset day and the other
+/// pages over all time, as on Windows, whatever page is open.
+@Test @MainActor func theSideBarCountsEachSubscriptionFromItsReset() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let day = DateFormatter()
+  day.locale = Locale(identifier: "en_US_POSIX")
+  day.dateFormat = "yyyy-MM-dd"
+  let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let today = day.string(from: .now)
+  var archive = MetricsArchive()
+  for agent in ["codex", "hermes"] {
+    archive.agents[agent] = [
+      old: DailyUsage(date: old, cost: 20, tokens: 200),
+      today: DailyUsage(date: today, cost: 10, tokens: 100),
+    ]
+  }
+  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  let suite = "AgentBurn.sidebar.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  try QuotaHistoryFile(directory: folder).commit(
+    [
+      QuotaReading(
+        agent: "codex", observedAt: Date.now.timeIntervalSince1970 * 1000,
+        window: QuotaWindow(
+          windowMinutes: 10_080, usedPercent: 20, elapsedPercent: 3.0 / 7 * 100,
+          apiEquivalentSpent: 10))
+    ], source: "/usr/bin/false|/fixture")
+  let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
+  #expect(store.sidebarSpend(for: "codex") == 10)
+  #expect(store.sidebarSpend(for: "hermes") == 30)
+  #expect(store.sidebarSpend(for: nil) == 60)
+}

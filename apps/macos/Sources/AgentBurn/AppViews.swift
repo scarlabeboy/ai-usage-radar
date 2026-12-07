@@ -155,9 +155,9 @@ struct DashboardView: View {
   var body: some View {
     NavigationSplitView {
       DashboardSidebar()
-        .navigationSplitViewColumnWidth(224)
+        .navigationSplitViewColumnWidth(244)
         .toolbar(removing: .sidebarToggle)
-        .background(SidebarLock(width: 224))
+        .background(SidebarLock(width: 244))
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -271,29 +271,36 @@ private struct DashboardSidebar: View {
 
   var body: some View {
     List(selection: selection) {
-      row(id: "summary", title: "Overview") {
-        OverviewIcon(size: 20)
-      } trailing: {
-        spend(store.summary?.totals.totalCost)
+      Section("View") {
+        row(id: "summary", title: "Overview") {
+          OverviewIcon(size: 20)
+        } trailing: {
+          spend(store.sidebarSpend(for: nil))
+        }
       }
       Section("Subscriptions") {
         ForEach(subscriptions, id: \.self) { agent in
-          row(id: agent, title: harnessName(agent)) {
-            HarnessIcon(agent: agent, size: 20)
-          } flag: {
-            signInFlag(agent)
-          } trailing: {
-            quotaBadge(agent)
+          // As on Windows: the spend like any harness, then the quota under the name while read.
+          VStack(alignment: .leading, spacing: 5) {
+            row(id: agent, title: harnessName(agent)) {
+              HarnessIcon(agent: agent, size: 20)
+            } flag: {
+              signInFlag(agent)
+            } trailing: {
+              spend(store.sidebarSpend(for: agent))
+            }
+            quotaLine(agent)
           }
+          .tag(agent)
         }
       }
       if !others.isEmpty {
-        Section("Agents") {
+        Section("Harnesses") {
           ForEach(others, id: \.self) { agent in
             row(id: agent, title: harnessName(agent)) {
               HarnessIcon(agent: agent, size: 20)
             } trailing: {
-              spend(store.summary?.agents.first { $0.agent == agent }?.totalCost)
+              spend(store.sidebarSpend(for: agent))
             }
           }
         }
@@ -340,21 +347,51 @@ private struct DashboardSidebar: View {
     }
   }
 
-  @ViewBuilder private func quotaBadge(_ agent: String) -> some View {
-    if let source = QuotaSource(rawValue: agent),
-      let remaining = remainingQuota(
-        for: source, forecast: store.forecast(for: agent),
-        cursorAccount: store.summary?.cursorAccount,
-        claudeAccount: store.summary?.claudeAccount)
-    {
-      let tone: Color = remaining < 15 ? BurnTheme.behind : remaining < 35 ? .orange : .green
-      Text(menuBarQuotaText(remaining))
-        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-        .foregroundStyle(tone)
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(tone.opacity(0.14), in: Capsule())
-        .burnTip("\(source.label) quota remaining")
+  /// `QuotaPills` of the Windows app: the 5-hour session on the left while one is under way, the
+  /// long window on the right, the label between; grey when the reading is not live. Claude and
+  /// Codex only, whose quota is read.
+  @ViewBuilder private func quotaLine(_ agent: String) -> some View {
+    if agent == "claude" || agent == "codex", let weekly = store.forecast(for: agent) {
+      let now = store.quotaCheckDate
+      let session = store.forecast(for: sessionQuotaAgent(agent)).flatMap {
+        $0.reset > now ? $0 : nil
+      }
+      let stale = !weekly.isFresh(at: now)
+      let selected = store.selection == agent
+      let label =
+        session != nil
+        ? "5h · Quota · 7d" : isMonthlyQuota(weekly.window.windowMinutes) ? "30d quota" : "7d quota"
+      HStack(spacing: 6) {
+        if let session {
+          QuotaPill(remaining: session.remaining, stale: stale, selected: selected)
+          Spacer(minLength: 4)
+        }
+        Text(label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+          .padding(.leading, session == nil ? 29 : 0)
+        Spacer(minLength: 4)
+        QuotaPill(remaining: weekly.remaining, stale: stale, selected: selected)
+      }
+      .burnTip(stale ? "Last reading" : "")
+      .accessibilityElement(children: .combine)
     }
+  }
+}
+
+/// One quota pill of the Windows side bar: the share left, coloured by `quotaPillTone`; solid,
+/// white on its colour, on the selected row.
+struct QuotaPill: View {
+  let remaining: Double
+  let stale: Bool
+  var selected = false
+
+  var body: some View {
+    let colors = BurnTheme.pill(quotaPillTone(remaining: remaining, stale: stale))
+    Text(remaining.formatted(.number.precision(.fractionLength(0))) + "%")
+      .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+      .foregroundStyle(selected ? .white : colors.text)
+      .padding(.horizontal, 7).padding(.vertical, 2)
+      .background(selected ? colors.solid : colors.tint, in: Capsule())
+      .fixedSize()
   }
 }
 
