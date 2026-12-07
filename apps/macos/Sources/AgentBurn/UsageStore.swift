@@ -292,9 +292,8 @@ final class UsageStore {
       if !archive.agents.isEmpty {
         // Written only when something changed, or the first time: another computer dates its
         // copy by this file, so a launch alone must not make an old copy look new.
-        if !FileManager.default.fileExists(atPath: archiveURL.path)
-          || (try? encoder.encode(archive)) != loaded
-        {
+        // A damaged file, read from its recovery copy, is written again at once.
+        if !archiveFile.primaryIsReadable || (try? encoder.encode(archive)) != loaded {
           try archiveFile.save(archive)
         }
         summary = archive.report(
@@ -605,17 +604,28 @@ final class UsageStore {
       publishSummary()
     }
     let query = currentQuery
-    pendingSummary = force || !isFresh(query) ? (query, force) : nil
     // As on Windows, each refresh is also a full scan of every harness read, whatever the page:
     // the days kept and the last scan shared with other devices (`report-cache.json`) are those
     // of the last one. A picker change does not ask for it.
     let history = SummaryQuery(
       period: .all, agent: nil, agents: scannedHarnesses, value: quotasOn)
+    // A forced full scan still waiting as the overview's own read is not lost when the picker
+    // moves on before it starts.
+    if let waiting = pendingSummary, waiting.force, waiting.query == history, query != history {
+      pendingHistory = (history, true)
+    }
+    pendingSummary = force || !isFresh(query) ? (query, force) : nil
     // One waiting with another harness list (one just turned off), or still asking for the
     // quotas once their reading is off, is dropped.
     if pendingHistory?.query != history { pendingHistory = nil }
     if includeHistory, query != history, force || !isFresh(history) {
-      pendingHistory = (history, force)
+      pendingHistory = (history, force || pendingHistory?.force == true)
+    }
+    // On the overview over all time, its own read is that full scan: one read, forced if either
+    // was.
+    if query == history, let waiting = pendingHistory {
+      pendingSummary = (history, waiting.force || pendingSummary?.force == true)
+      pendingHistory = nil
     }
     guard summaryTask == nil, pendingSummary != nil || pendingHistory != nil else { return }
     summaryTask = Task {

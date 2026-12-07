@@ -4,6 +4,9 @@ struct UsageSnapshot: Codable {
   let date: Date
   let source: String
   let payload: Data
+  /// A full scan of the overview, the only report restored; missing in the lines written before,
+  /// which could hold a period's report.
+  var fullScan: Bool? = nil
 }
 
 struct UsageJournal {
@@ -18,7 +21,9 @@ struct UsageJournal {
     guard let snapshot = Self.snapshot(from: cache) else { return }
     migrateLegacyIfNeeded()
     let tail = try? lastRecord()
-    if let last = tail?.snapshot, last.source == snapshot.source, last.payload == snapshot.payload {
+    if let last = tail?.snapshot, last.source == snapshot.source, last.payload == snapshot.payload,
+      last.fullScan == snapshot.fullScan
+    {
       return
     }
     try FileManager.default.createDirectory(
@@ -47,7 +52,7 @@ struct UsageJournal {
   }
 
   func latest(source: String) throws -> ReportCache? {
-    try records().last { $0.source == source }.map(Self.cache(from:))
+    try records().last { $0.source == source && $0.fullScan == true }.map(Self.cache(from:))
   }
 
   private static let newline = UInt8(ascii: "\n")
@@ -101,7 +106,7 @@ struct UsageJournal {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     guard let saved, let payload = try? encoder.encode(saved.report) else { return nil }
-    return UsageSnapshot(date: saved.date, source: cache.source, payload: payload)
+    return UsageSnapshot(date: saved.date, source: cache.source, payload: payload, fullScan: true)
   }
 
   fileprivate static func cache(from snapshot: UsageSnapshot) throws -> ReportCache {
@@ -127,13 +132,27 @@ struct ReportCacheFile {
   /// another name: Windows would refuse a copy of this folder with it in place of its own file.
   private func migrateLegacy() {
     let manager = FileManager.default
-    guard let data = try? Data(contentsOf: legacy),
+    guard let primary = try? Data(contentsOf: legacy) else { return }
+    // Windows' own file stays.
+    if let object = try? JSONSerialization.jsonObject(with: primary) as? [String: Any],
+      object["sources"] != nil
+    {
+      return
+    }
+    func isOld(_ data: Data) -> Bool {
       (try? JSONDecoder().decode(ReportCache.self, from: data)) != nil
-    else { return }
-    if !manager.fileExists(atPath: url.path) {
+    }
+    // The old cache, from the file or, when it is damaged, its recovery copy.
+    let old =
+      isOld(primary)
+      ? primary
+      : (try? Data(contentsOf: legacy.appendingPathExtension("bak"))).flatMap {
+        isOld($0) ? $0 : nil
+      }
+    if let old, !manager.fileExists(atPath: url.path) {
       try? manager.createDirectory(
         at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-      guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+      guard (try? old.write(to: url, options: .atomic)) != nil else { return }
     }
     let aside = directory.appendingPathComponent("report-cache.mac-old.json")
     try? manager.removeItem(at: aside)
@@ -184,24 +203,27 @@ struct SharedReportFile {
     report["pricingFallback"] = nil
     // Every list and figure Windows checks in another computer's report (`validRows`), even when
     // the CLI left one out.
+    // A value left out or null is a zero or an empty list.
+    func number(_ value: Any?) -> Any { value is NSNumber ? value! : 0 }
+    func list(_ value: Any?) -> Any { value is [Any] ? value! : [Any]() }
     func days(_ value: Any?) -> [[String: Any]] {
       ((value as? [[String: Any]]) ?? []).map { day in
         var day = day
-        day["tokens"] = day["tokens"] ?? 0
+        day["tokens"] = number(day["tokens"])
         return day
       }
     }
     report["agents"] = ((report["agents"] as? [[String: Any]]) ?? []).map { agent in
       var agent = agent
       agent["daily"] = days(agent["daily"])
-      agent["models"] = agent["models"] ?? [Any]()
+      agent["models"] = list(agent["models"])
       var split = (agent["tokenBreakdown"] as? [String: Any]) ?? [:]
-      for key in ["input", "output", "cacheRead", "cacheWrite"] { split[key] = split[key] ?? 0 }
+      for key in ["input", "output", "cacheRead", "cacheWrite"] { split[key] = number(split[key]) }
       agent["tokenBreakdown"] = split
       return agent
     }
     report["daily"] = days(report["daily"])
-    report["models"] = report["models"] ?? [Any]()
+    report["models"] = list(report["models"])
     let store: [String: Any] = [
       "version": 1,
       "sources": [

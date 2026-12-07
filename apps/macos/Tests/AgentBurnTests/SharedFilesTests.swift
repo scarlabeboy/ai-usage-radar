@@ -86,8 +86,10 @@ private func object(_ url: URL) throws -> [String: Any] {
   try Data(
     """
     #!/bin/sh
+    cd "$(dirname "$0")" || exit 1
+    printf '%s\n' "$*" >> calls
     [ "$1" = summary ] || exit 2
-    cat "$(dirname "$0")/output.json"
+    cat output.json
     """.utf8
   ).write(to: executable)
   try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
@@ -193,7 +195,10 @@ private func scan(cost: Int, day: String) -> String {
       {"totals":{"totalCost":10,"totalTokens":100},"agents":[{"agent":"codex","totalCost":10,"totalTokens":100}],"models":[]}
       """.utf8))
   let now = try Date("2026-09-05T12:00:00Z", strategy: .iso8601)
-  #expect(archive.report(period: .all, live: live, now: now).totals.totalCost == 10)
+  let report = archive.report(period: .all, live: live, now: now)
+  #expect(report.totals.totalCost == 10)
+  // Its archived days still draw its chart.
+  #expect(report.agents.first?.daily?.map(\.date) == ["2026-09-05"])
 }
 
 /// The journal keeps only full scans of the overview: a period's report restored as `all` would
@@ -214,6 +219,15 @@ private func scan(cost: Int, day: String) -> String {
       source: "s", summaries: ["all~amp": CachedReport(report: report, date: .now)],
       harnesses: [:]))
   #expect(try journal.latest(source: "s")?.summaries["all"] != nil)
+  // A line written before, which could hold a period's report, is never restored.
+  let older = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: older) }
+  try FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+  var line = try JSONEncoder().encode(
+    UsageSnapshot(date: .now, source: "s", payload: try JSONEncoder().encode(report)))
+  line.append(UInt8(ascii: "\n"))
+  try line.write(to: older.appendingPathComponent("usage-journal.jsonl"))
+  #expect(try UsageJournal(directory: older).latest(source: "s") == nil)
 }
 
 /// This app's old `report-cache.json` becomes `period-cache.json` and is set aside, so a copy of
@@ -283,4 +297,92 @@ private func scan(cost: Int, day: String) -> String {
   #expect(
     try days.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
       == written)
+}
+
+/// A damaged old `report-cache.json` is taken from its recovery copy, and set aside too.
+@Test func aDamagedOldReportCacheIsTakenFromItsBackup() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let report = try JSONDecoder().decode(
+    SummaryReport.self,
+    from: Data(#"{"totals":{"totalCost":4,"totalTokens":4},"agents":[],"models":[]}"#.utf8))
+  let legacy = folder.appendingPathComponent("report-cache.json")
+  try JSONEncoder().encode(
+    ReportCache(
+      source: "s", summaries: ["today": CachedReport(report: report, date: .now)], harnesses: [:])
+  ).write(to: legacy.appendingPathExtension("bak"))
+  try Data("{".utf8).write(to: legacy)
+  #expect(try ReportCacheFile(directory: folder).load(source: "s")?.summaries["today"] != nil)
+  #expect(!FileManager.default.fileExists(atPath: legacy.path))
+  #expect(
+    FileManager.default.fileExists(atPath: folder.appendingPathComponent("period-cache.json").path))
+}
+
+/// A damaged `daily-metrics.json`, read from its recovery copy, is written again at launch.
+@Test @MainActor func aDamagedDaysFileIsWrittenAgain() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.shared.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let file = MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json"))
+  var archive = MetricsArchive()
+  archive.agents["codex"] = ["2026-09-01": DailyUsage(date: "2026-09-01", cost: 2, tokens: 2)]
+  try file.save(archive)
+  try file.save(archive)
+  try Data("{".utf8).write(to: file.url)
+  #expect(!file.primaryIsReadable)
+  let store = try store(output: scan(cost: 3, day: "2026-09-01"), folder: folder, suite: suite)
+  #expect(file.primaryIsReadable && store.errors["archive"] == nil)
+}
+
+/// Null values from the CLI become what Windows checks: a zero or an empty list.
+@Test func nullValuesAreSharedAsWindowsChecksThem() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let file = SharedReportFile(directory: folder)
+  try file.save(
+    output: Data(
+      #"{"totals":{"totalCost":2,"totalTokens":2},"agents":[{"agent":"codex","totalCost":2,"totalTokens":2,"models":null,"tokenBreakdown":{"input":null},"daily":[{"date":"2026-09-01","cost":2,"tokens":null}]}],"models":null,"daily":null}"#
+        .utf8), loadedAt: .now)
+  let report = try #require(
+    ((try object(file.url)["sources"] as? [String: Any])?["mac"] as? [String: Any])?["report"]
+      as? [String: Any])
+  let agent = try #require((report["agents"] as? [[String: Any]])?.first)
+  #expect((agent["models"] as? [Any])?.isEmpty == true)
+  #expect((agent["tokenBreakdown"] as? [String: Int])?["input"] == 0)
+  #expect((agent["daily"] as? [[String: Any]])?.first?["tokens"] as? Int == 0)
+  #expect(
+    (report["models"] as? [Any])?.isEmpty == true && (report["daily"] as? [Any])?.isEmpty == true)
+}
+
+private func calls(_ folder: URL) -> [String] {
+  ((try? String(contentsOf: folder.appendingPathComponent("calls"), encoding: .utf8)) ?? "")
+    .split(separator: "\n").map(String.init)
+}
+
+/// ⟳ on the overview over all time, then another period before the read starts: the full scan
+/// still runs. ⟳ on a period, then the overview over all time: the full scan runs once.
+@Test @MainActor func aRefreshKeepsOneFullScan() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.shared.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  let store = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
+  let full = "summary --json --no-color"
+  let first = Task { await store.refresh() }
+  await Task.yield()
+  store.period = .today
+  await first.value
+  for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+  #expect(calls(folder).contains(full))
+  try FileManager.default.removeItem(at: folder.appendingPathComponent("calls"))
+  let second = Task { await store.refresh() }
+  await Task.yield()
+  store.period = .all
+  await second.value
+  for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+  #expect(calls(folder).filter { $0 == full }.count == 1)
 }

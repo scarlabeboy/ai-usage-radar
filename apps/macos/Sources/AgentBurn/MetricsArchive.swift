@@ -97,20 +97,18 @@ struct MetricsArchive: Codable {
       // gives only its days inside this one.
       let read = (current?.daily ?? []).filter { inPeriod($0.date) }
       let known = Set(read.map(\.date))
-      // A harness reported without its days keeps the totals it was given, and nothing is added
-      // to them: its archived days may already be in them.
-      let undated = current != nil && current?.daily == nil
-      let added =
-        undated
-        ? []
-        : (agents[name] ?? [:]).values.filter { inPeriod($0.date) && !known.contains($0.date) }
+      let added = (agents[name] ?? [:]).values.filter {
+        inPeriod($0.date) && !known.contains($0.date)
+      }
       let days = (read + added).sorted { $0.date < $1.date }
+      // A harness reported without its days keeps the totals it was given, which its archived
+      // days may already be in: they only draw its chart.
+      let undated = current != nil && current?.daily == nil
       guard !days.isEmpty || undated else { return nil }
       return AgentUsage(
         agent: name,
-        totalCost: (undated ? current!.totalCost : 0) + days.reduce(0) { $0 + $1.cost },
-        totalTokens: (undated ? current!.totalTokens : 0)
-          + days.reduce(0) { $0 + ($1.tokens ?? 0) },
+        totalCost: undated ? current!.totalCost : days.reduce(0) { $0 + $1.cost },
+        totalTokens: undated ? current!.totalTokens : days.reduce(0) { $0 + ($1.tokens ?? 0) },
         models: current?.models, daily: days, tokenBreakdown: current?.tokenBreakdown)
     }
     let days = combinedDays(usages)
@@ -193,6 +191,9 @@ struct MetricsArchiveFile {
       return try decode(backup)
     }
   }
+
+  /// Whether the file itself can be read, not only its recovery copy.
+  var primaryIsReadable: Bool { (try? decode(Data(contentsOf: url))) != nil }
 
   func load() throws -> MetricsArchive? {
     guard FileManager.default.fileExists(atPath: url.path) else {
