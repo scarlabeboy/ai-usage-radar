@@ -297,20 +297,37 @@ func chartBarWidth(plotWidth: CGFloat, slots: Int) -> CGFloat? {
 
 /// Axis labels under the middle of the bars, as on Windows: one per day, week or month, every few
 /// bars when there are many, so no label shows twice.
-func spendAxisMarks(
+/// A label of the spend chart's x axis: its bucket's first day, drawn over the bucket's middle.
+struct SpendAxisLabel: Equatable {
+  let start: Date
+  let middle: Date
+  func text(_ granularity: SpendGranularity) -> String {
+    start.formatted(
+      granularity == .monthly
+        ? .dateTime.month(.abbreviated).year() : .dateTime.month(.abbreviated).day())
+  }
+}
+
+/// The x-axis labels, at most `maxCount`, evenly spaced. The chart's overlay draws them at the
+/// middle of their bars: Swift Charts centres a label only between two labelled marks, so a label
+/// on every other bar would sit between two bars.
+func spendAxisLabels(
   in domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar,
   maxCount: Int = 6
-) -> [Date] {
-  var middles: [Date] = []
+) -> [SpendAxisLabel] {
+  var labels: [SpendAxisLabel] = []
   var start = spendBucketStart(for: domain.lowerBound, granularity: granularity, calendar: calendar)
   while start < domain.upperBound {
     let end = spendBucketEnd(start: start, granularity: granularity, calendar: calendar)
       .addingTimeInterval(1)
-    if start >= domain.lowerBound { middles.append(start.addingTimeInterval(end.timeIntervalSince(start) / 2)) }
+    if start >= domain.lowerBound {
+      labels.append(
+        SpendAxisLabel(start: start, middle: start.addingTimeInterval(end.timeIntervalSince(start) / 2)))
+    }
     start = end
   }
-  let step = max(1, (middles.count + maxCount - 1) / maxCount)
-  return stride(from: 0, to: middles.count, by: step).map { middles[$0] }
+  let step = max(1, (labels.count + maxCount - 1) / maxCount)
+  return stride(from: 0, to: labels.count, by: step).map { labels[$0] }
 }
 
 func spendBucketEnd(

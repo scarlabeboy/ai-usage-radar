@@ -195,13 +195,26 @@ struct CodexLimitUsageChart: View {
 
 extension View {
   /// Keeps `width` at the chart's plot width, to size its bars.
-  func readingPlotWidth(_ width: Binding<CGFloat>) -> some View {
+  /// Reads the plot's width and draws `axisLabels` under the plot, each centred on its date.
+  func readingPlotWidth(
+    _ width: Binding<CGFloat>, axisLabels: [(at: Date, text: String)] = [],
+    labelColor: Color = .secondary
+  ) -> some View {
     chartOverlay { proxy in
       GeometryReader { geometry in
-        let plot = proxy.plotFrame.map { geometry[$0].width } ?? geometry.size.width
+        let frame = proxy.plotFrame.map { geometry[$0] }
+        let plot = frame?.width ?? geometry.size.width
         Color.clear
           .onAppear { width.wrappedValue = plot }
           .onChange(of: plot) { _, value in width.wrappedValue = value }
+        if let frame {
+          ForEach(Array(axisLabels.enumerated()), id: \.offset) { _, label in
+            if let x = proxy.position(forX: label.at) {
+              Text(label.text).font(.caption).foregroundStyle(labelColor).fixedSize()
+                .position(x: frame.minX + x, y: frame.maxY + 12)
+            }
+          }
+        }
       }
       .allowsHitTesting(false)
     }

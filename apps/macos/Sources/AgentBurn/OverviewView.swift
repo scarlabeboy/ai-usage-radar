@@ -16,7 +16,7 @@ struct OverviewView: View {
         HStack(spacing: 10) {
           MetricTile(
             title: "Spend", value: currency(report.totals.totalCost),
-            detail: "API-equivalent · \(store.period.label)", symbol: "spend",
+            detail: "API-equivalent · \(store.effectivePeriod.label)", symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
@@ -124,7 +124,7 @@ struct OverviewView: View {
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 6) {
       CardHeader(title: "Busiest agents", symbol: "bot") {
-        Text(store.period.label)
+        Text(store.effectivePeriod.label)
       }
       .padding(.bottom, 4)
       if agents.isEmpty {

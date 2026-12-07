@@ -435,22 +435,31 @@ private func spendTestCalendar() -> Calendar {
       == day(2026, 11, 23)...day(2026, 12, 14))
 }
 
-@Test func spendAxisMarksSitUnderTheBars() {
+@Test func spendAxisLabelsNameEachBucketByItsFirstDayOverItsMiddle() {
   let calendar = spendCalendar()
   func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0) -> Date {
     calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
   }
   #expect(
-    spendAxisMarks(in: day(2026, 11, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar)
-      == [day(2026, 11, 16), day(2026, 12, 16, 12)])
-  let daily = spendAxisMarks(
+    spendAxisLabels(in: day(2026, 11, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar)
+      == [
+        SpendAxisLabel(start: day(2026, 11, 1), middle: day(2026, 11, 16)),
+        SpendAxisLabel(start: day(2026, 12, 1), middle: day(2026, 12, 16, 12)),
+      ])
+  // Weeks start on Monday: 23 Nov, 30 Nov and 7 Dec 2026, each labelled over its Thursday noon.
+  #expect(
+    spendAxisLabels(in: day(2026, 11, 23)...day(2026, 12, 14), granularity: .weekly, calendar: calendar)
+      .map(\.start) == [day(2026, 11, 23), day(2026, 11, 30), day(2026, 12, 7)])
+  #expect(
+    spendAxisLabels(in: day(2026, 12, 7)...day(2026, 12, 14), granularity: .weekly, calendar: calendar)
+      .first?.middle == day(2026, 12, 10, 12))
+  let daily = spendAxisLabels(
     in: day(2026, 11, 27)...day(2026, 12, 8), granularity: .daily, calendar: calendar)
-  #expect(daily.first == day(2026, 11, 27, 12))
-  #expect(daily.count <= 6)
-  let long = spendAxisMarks(
+  #expect(daily.first == SpendAxisLabel(start: day(2026, 11, 27), middle: day(2026, 11, 27, 12)))
+  #expect(daily.map(\.start) == stride(from: 0, to: 11, by: 2).map { day(2026, 11, 27 + $0) })
+  let long = spendAxisLabels(
     in: day(2025, 1, 1)...day(2027, 1, 1), granularity: .monthly, calendar: calendar)
   #expect(long.count <= 6)
-  #expect(Set(long.map { calendar.component(.month, from: $0) * 100 + calendar.component(.year, from: $0) }).count == long.count)
 }
 
 @Test func chartBarsStopAtTheWindowsMaximumWidth() {

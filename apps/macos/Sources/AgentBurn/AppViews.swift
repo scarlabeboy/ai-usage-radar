@@ -172,7 +172,7 @@ struct DashboardView: View {
       }
       .background(BurnTheme.background)
       .navigationTitle(store.selection == "summary" ? "Overview" : harnessName(store.selection))
-      .navigationSubtitle(store.period.label)
+      .navigationSubtitle(store.periodSubtitle)
     }
     .frame(minWidth: 980, minHeight: 650)
     .tint(BurnTheme.radar)

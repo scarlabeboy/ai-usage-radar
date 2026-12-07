@@ -52,9 +52,12 @@ struct BurnTip: ViewModifier {
         guard inside, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
           return TipPanel.shared.hide(owner: anchor)
         }
+        // A click, scroll, key or app switch during the wait cancels the bubble, as on Windows.
+        let ticket = TipPanel.shared.dismissals
         delay = Task {
           try? await Task.sleep(for: .milliseconds(400))
-          guard !Task.isCancelled, let view = anchor.view else { return }
+          guard !Task.isCancelled, TipPanel.shared.dismissals == ticket, let view = anchor.view
+          else { return }
           TipPanel.shared.show(text, around: view, owner: anchor)
         }
       }
@@ -102,7 +105,8 @@ private struct TipBubble: View {
   private let panel: NSPanel
   private let host = NSHostingController(rootView: TipBubble(text: ""))
   private weak var owner: TipAnchor?
-  private var monitor: Any?
+  /// Counts the clicks, scrolls, keys and app switches, so a bubble still waiting knows it was dismissed.
+  private(set) var dismissals = 0
 
   private init() {
     panel = NSPanel(
@@ -123,6 +127,20 @@ private struct TipBubble: View {
     host.view.autoresizingMask = [.width, .height]
     container.addSubview(host.view)
     panel.contentView = container
+    // As on Windows: a click, a scroll or a key closes the bubble, and the event goes on. One
+    // monitor for the app's life, so it also cancels a bubble still waiting for its delay.
+    NSEvent.addLocalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]
+    ) { event in
+      MainActor.assumeIsolated { TipPanel.shared.dismiss() }
+      return event
+    }
+    // Closed, not only hidden by AppKit, so it does not come back at its old place on return.
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { TipPanel.shared.dismiss() }
+    }
   }
 
   func show(_ text: String, around view: NSView, owner: TipAnchor) {
@@ -133,7 +151,9 @@ private struct TipBubble: View {
     let fitted = host.sizeThatFits(
       in: CGSize(width: min(280, frame.width - 16), height: .greatestFiniteMagnitude))
     // Round up: a window snaps to whole pixels, and a fraction lost would cut the last word.
-    let size = CGSize(width: ceil(fitted.width) + 1, height: ceil(fitted.height) + 1)
+    // Never taller than the screen, as on Windows: a longer text is cut.
+    let size = CGSize(
+      width: ceil(fitted.width) + 1, height: min(ceil(fitted.height) + 1, frame.height - 16))
     let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
     let trigger = CGRect(
       x: rect.minX - frame.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
@@ -145,25 +165,19 @@ private struct TipBubble: View {
       display: true)
     panel.orderFront(nil)
     self.owner = owner
-    // As on Windows: a click, a scroll or a key closes the bubble, and the event goes on.
-    if monitor == nil {
-      monitor = NSEvent.addLocalMonitorForEvents(
-        matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]
-      ) { event in
-        MainActor.assumeIsolated { TipPanel.shared.close() }
-        return event
-      }
-    }
   }
 
   func hide(owner: TipAnchor) {
     if self.owner === owner { close() }
   }
 
+  private func dismiss() {
+    dismissals &+= 1
+    close()
+  }
+
   private func close() {
     panel.orderOut(nil)
     owner = nil
-    if let monitor { NSEvent.removeMonitor(monitor) }
-    monitor = nil
   }
 }

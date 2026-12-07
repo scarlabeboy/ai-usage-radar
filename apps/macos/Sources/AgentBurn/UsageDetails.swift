@@ -295,7 +295,7 @@ struct DailySpendChart: View {
       Chart {
         ForEach(buckets, id: \.usage.id) { bucket in
           BarMark(
-            x: .value("Day", bucket.date, unit: effective.unit),
+            x: .value("Day", bucket.date, unit: effective.unit, calendar: spendCalendar()),
             y: .value("Usage", bucket.usage.cost),
             width: barWidth
           )
@@ -308,7 +308,11 @@ struct DailySpendChart: View {
       }
       .chartXSelection(value: $selected)
       .chartXScale(domain: plotDomain)
-      .readingPlotWidth($plotWidth)
+      .readingPlotWidth(
+        $plotWidth,
+        axisLabels: spendAxisLabels(
+          in: plotDomain, granularity: effective, calendar: spendCalendar()
+        ).map { ($0.middle, $0.text(effective)) }, labelColor: BurnTheme.muted)
       .chartYAxis {
         AxisMarks(position: .leading) { _ in
           AxisGridLine().foregroundStyle(BurnTheme.line)
@@ -316,14 +320,9 @@ struct DailySpendChart: View {
         }
       }
       .chartXAxis {
-        AxisMarks(
-          values: spendAxisMarks(in: plotDomain, granularity: effective, calendar: spendCalendar())
-        ) { _ in
-          if effective == .monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year()).foregroundStyle(BurnTheme.muted)
-          } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(BurnTheme.muted)
-          }
+        // Keeps the row of the labels, which `readingPlotWidth` draws centred on their bars.
+        AxisMarks(values: [plotDomain.lowerBound]) { _ in
+          AxisValueLabel { Text("0").foregroundStyle(.clear).accessibilityHidden(true) }
         }
       }
       .frame(height: 150)
@@ -464,7 +463,7 @@ struct SourceUsageView: View {
         HStack(spacing: 10) {
           MetricTile(
             title: "Spend", value: currency(usage.totalCost),
-            detail: store.period.label + " · API-equivalent", symbol: "spend",
+            detail: store.effectivePeriod.label + " · API-equivalent", symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
@@ -500,7 +499,7 @@ struct SourceUsageView: View {
             agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
             ? modelUsage(models, scope: cursorScope) : models
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: "Model breakdown", detail: store.period.label)
+            SectionLabel(title: "Model breakdown", detail: store.effectivePeriod.label)
             ForEach(Array(shown.prefix(compact ? 3 : shown.count))) { model in
               HStack {
                 Text(model.model).lineLimit(1).burnTip(model.model)
@@ -514,7 +513,7 @@ struct SourceUsageView: View {
         }
         if !compact, let breakdown = usage.tokenBreakdown {
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: "Token breakdown", detail: store.period.label)
+            SectionLabel(title: "Token breakdown", detail: store.effectivePeriod.label)
             ForEach(
               [
                 ("input", "Input"), ("output", "Output"), ("cacheWrite", "Cache write"),

@@ -16,6 +16,17 @@ struct NativeUsageView: View {
     let all = agent == nil ? store.summary?.daily ?? [] : own?.daily ?? []
     return agent == "cursor" && !hasCursorCredits ? dailyUsage(all, scope: cursorScope) : all
   }
+  /// The harnesses the spend chart stacks. A harness page draws its own, as on Windows, so its
+  /// bars have the same bubble and legend as the overview's; its days keep the Cursor model scope.
+  private var chartSeries: [AgentUsage] {
+    guard let agent else { return store.summary?.agents ?? [] }
+    guard let own else { return [] }
+    return [
+      AgentUsage(
+        agent: agent, totalCost: own.totalCost, totalTokens: own.totalTokens, models: nil,
+        daily: days, tokenBreakdown: nil)
+    ]
+  }
   private var cost: Double {
     agent == nil ? store.summary?.totals.totalCost ?? 0 : own?.totalCost ?? 0
   }
@@ -26,10 +37,13 @@ struct NativeUsageView: View {
   /// CLI lists only harnesses with usage); on a harness page, its own.
   private var subscriptionRows: [(agent: String, plan: PlanProfile)] {
     (store.summary?.subscription?.agents ?? []).compactMap { entry in
-      guard agent == nil ? ["codex", "claude"].contains(entry.agent) : entry.agent == agent,
-        let plan = planProfile(agent: entry.agent, plan: entry.plan, price: entry.pricePerMonth)
+      guard agent == nil ? ["codex", "claude"].contains(entry.agent) : entry.agent == agent
       else { return nil }
-      return (entry.agent, plan)
+      if let plan = planProfile(agent: entry.agent, plan: entry.plan, price: entry.pricePerMonth) {
+        return (entry.agent, plan)
+      }
+      // A price set in the CLI's config without a plan name, shown as Windows does.
+      return entry.pricePerMonth.map { (entry.agent, PlanProfile(label: "Unknown plan", price: $0)) }
     }
   }
   private var planInAccountHeader: Bool {
@@ -53,7 +67,7 @@ struct NativeUsageView: View {
             days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.radar,
             domain: store.chartDomain,
             scope: agent == "cursor" && !hasCursorCredits ? $cursorScope : nil,
-            series: agent == nil ? store.summary?.agents ?? [] : []
+            series: chartSeries
           )
           .frame(maxHeight: .infinity, alignment: .top)
           .burnCard()
@@ -61,9 +75,9 @@ struct NativeUsageView: View {
           if agent == nil { harnessList.frame(width: 280) }
         }
         .fixedSize(horizontal: false, vertical: true)
-        if let breakdown { tokenBreakdown(breakdown) }
+        if store.hasPeriodDetails, let breakdown { tokenBreakdown(breakdown) }
         if store.hasPeriodDetails { modelSection }
-        if agent == "cursor", store.period == .all, let recovered = store.recoveredCursor,
+        if agent == "cursor", store.effectivePeriod == .all, let recovered = store.recoveredCursor,
           let models = recovered.models
         {
           DisclosureGroup("Recovered model history · \(models.count) models") {
@@ -167,7 +181,7 @@ struct NativeUsageView: View {
         title: "Avg tokens / $",
         value: quotaTokensPerUnitLabel(
           quotaTokensPerDollar(tokens: tokenCount, cost: cost), unit: "$") ?? "—",
-        detail: store.period.label, symbol: "rate", tint: BurnTheme.rate
+        detail: store.effectivePeriod.label, symbol: "rate", tint: BurnTheme.rate
       )
       Divider()
       MetricTile(
@@ -627,7 +641,7 @@ private struct ActivityChart: View {
         if stacked.isEmpty {
           ForEach(buckets, id: \.usage.id) { bucket in
             BarMark(
-              x: .value("Day", bucket.date, unit: effective.unit),
+              x: .value("Day", bucket.date, unit: effective.unit, calendar: spendCalendar()),
               y: .value("Spend", metric.value(bucket.usage)),
               width: barWidth
             )
@@ -641,7 +655,7 @@ private struct ActivityChart: View {
         } else {
           ForEach(stacked) { segment in
             BarMark(
-              x: .value("Day", segment.date, unit: effective.unit),
+              x: .value("Day", segment.date, unit: effective.unit, calendar: spendCalendar()),
               y: .value("Spend", segment.value),
               width: barWidth
             )
@@ -652,7 +666,7 @@ private struct ActivityChart: View {
           }
         }
         if let bucket = selectedBucket {
-          RuleMark(x: .value("Day", bucket.date, unit: effective.unit))
+          RuleMark(x: .value("Day", bucket.date, unit: effective.unit, calendar: spendCalendar()))
             .foregroundStyle(color.opacity(0.25))
             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             .annotation(
@@ -698,7 +712,11 @@ private struct ActivityChart: View {
       .animation(.easeOut(duration: 0.15), value: selectedBucket?.usage.id)
       .chartXSelection(value: $selected)
       .chartXScale(domain: plotDomain)
-      .readingPlotWidth($plotWidth)
+      .readingPlotWidth(
+        $plotWidth,
+        axisLabels: spendAxisLabels(
+          in: plotDomain, granularity: effective, calendar: spendCalendar()
+        ).map { ($0.middle, $0.text(effective)) })
       .chartYAxis {
         AxisMarks(position: .leading) { value in
           AxisGridLine()
@@ -710,14 +728,9 @@ private struct ActivityChart: View {
         }
       }
       .chartXAxis {
-        AxisMarks(
-          values: spendAxisMarks(in: plotDomain, granularity: effective, calendar: spendCalendar())
-        ) { _ in
-          if effective == .monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year())
-          } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-          }
+        // Keeps the row of the labels, which `readingPlotWidth` draws centred on their bars.
+        AxisMarks(values: [plotDomain.lowerBound]) { _ in
+          AxisValueLabel { Text("0").foregroundStyle(.clear).accessibilityHidden(true) }
         }
       }
       .frame(height: 182)
@@ -741,8 +754,12 @@ private struct ActivityChart: View {
   }
 
   private var legend: some View {
-    let agents = series.filter { $0.totalCost > 0 && !($0.daily ?? []).isEmpty }
-      .sorted { $0.totalCost > $1.totalCost }
+    // The harnesses the bars show for the chosen metric: tokens without priced spend count too.
+    let total = { (agent: AgentUsage) in
+      metric == .cost ? agent.totalCost : Double(agent.totalTokens)
+    }
+    let agents = series.filter { total($0) > 0 && !($0.daily ?? []).isEmpty }
+      .sorted { total($0) > total($1) }
     return HStack(spacing: 14) {
       ForEach(agents.prefix(5)) { agent in
         HStack(spacing: 5) {

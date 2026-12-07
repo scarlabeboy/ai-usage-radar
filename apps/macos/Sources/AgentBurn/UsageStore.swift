@@ -39,7 +39,20 @@ final class UsageStore {
       period: period == .rtd ? .all : period,
       agent: selection == "summary" ? nil : selection)
   }
-  var hasPeriodDetails: Bool { savedSummary(for: currentQuery) != nil }
+  /// Models and token splits for the period. Reset to date has none: it is read from the all-time
+  /// report, whose models and splits cover more than the reset window.
+  var hasPeriodDetails: Bool { effectivePeriod != .rtd && savedSummary(for: currentQuery) != nil }
+  /// As on Windows, Reset to date needs a quota cycle: it applies to the pages of subscriptions
+  /// whose quota is read, and the overview and the other pages show all time.
+  var effectivePeriod: UsagePeriod {
+    period == .rtd && (selection == "summary" || resetStartDate == nil) ? .all : period
+  }
+  /// The period shown under the page title, saying when Reset to date falls back to all time.
+  var periodSubtitle: String {
+    period == .rtd && effectivePeriod == .all
+      ? "All time (“Reset to date” applies to subscriptions whose quota is read)"
+      : effectivePeriod.label
+  }
   var period = UsagePeriod.mtd {
     didSet {
       guard oldValue != period else { return }
@@ -148,7 +161,8 @@ final class UsageStore {
       }
       if !archive.agents.isEmpty {
         try MetricsArchiveFile(url: archiveURL).save(archive)
-        summary = archive.report(period: period, live: summary, resetStart: resetStartDate)
+        summary = archive.report(
+          period: effectivePeriod, live: summary, resetStart: resetStartDate)
       }
     } catch {
       archiveWritable = false
@@ -364,7 +378,7 @@ final class UsageStore {
     summary =
       archive.agents.isEmpty
       ? saved?.report
-      : archive.report(period: period, live: saved?.report, resetStart: resetStartDate)
+      : archive.report(period: effectivePeriod, live: saved?.report, resetStart: resetStartDate)
     // Account allowance is independent of the selected historical date range.
     summary?.cursorAccount =
       cache?.summaries.values.sorted { $0.date > $1.date }
@@ -484,7 +498,7 @@ final class UsageStore {
       dates.formUnion(archivedDaily(for: name).map(\.date))
     }
     return activityChartDomain(
-      period: period, knownDates: Array(dates), resetStart: resetStartDate)
+      period: effectivePeriod, knownDates: Array(dates), resetStart: resetStartDate)
   }
 
   var remainingPercent: Double? {
