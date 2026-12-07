@@ -145,9 +145,12 @@ final class UsageStore {
     AgentBurn.harnessGroups(seen: seenHarnesses, disabled: disabledHarnesses)
   }
   /// The subscriptions of the side bar, as on Windows: those with data or a quota read (Cursor's
-  /// account allowance included, which only the Mac reads).
+  /// account, which only the Mac reads, included).
   var shownSubscriptions: [String] {
-    subscriptionHarnesses.filter { knownAgents.contains($0) || forecast(for: $0) != nil }
+    subscriptionHarnesses.filter { id in
+      knownAgents.contains(id) || forecast(for: id) != nil
+        || (id == "cursor" && summary?.cursorAccount != nil)
+    }
   }
   private var scannedHarnesses: [String]? {
     scanAgents(disabled: disabledHarnesses, seen: seenHarnesses)
@@ -431,9 +434,13 @@ final class UsageStore {
 
   private func savedSummary(for query: SummaryQuery) -> CachedReport<SummaryReport>? {
     guard cache?.source == sourceKey else { return nil }
-    // An all-harness report can satisfy a focused request, never the reverse.
-    return [cache?.summaries[query.cacheKey], cache?.summaries[query.periodKey]]
-      .compactMap { $0 }.max { $0.date < $1.date }
+    // An all-harness report can satisfy a focused request, never the reverse; and one read with
+    // every harness can stand for one read without some, filtered when shown, until it is read.
+    return [
+      cache?.summaries[query.cacheKey], cache?.summaries[query.periodKey],
+      cache?.summaries[query.fullPeriodKey],
+    ]
+    .compactMap { $0 }.max { $0.date < $1.date }
   }
 
   private func isFresh(_ query: SummaryQuery, interval: TimeInterval? = nil) -> Bool {
@@ -520,6 +527,16 @@ final class UsageStore {
         for key in cache?.summaries.keys ?? [:].keys
         where key.hasPrefix("rtd@") && key != query.cacheKey
           && key.hasSuffix(query.agent.map { ":" + $0 } ?? "")
+        {
+          cache?.summaries[key] = nil
+        }
+      }
+      // One overview report per period: one read with another harness list would pass for this
+      // one once the list changes back, or replay older days over newer ones at the next launch.
+      if query.agent == nil {
+        for key in cache?.summaries.keys ?? [:].keys
+        where key != query.cacheKey && !key.contains(":")
+          && key.split(separator: "~", maxSplits: 1).first.map(String.init) == query.fullPeriodKey
         {
           cache?.summaries[key] = nil
         }

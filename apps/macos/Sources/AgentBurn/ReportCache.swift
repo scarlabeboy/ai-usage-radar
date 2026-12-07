@@ -12,10 +12,9 @@ struct SummaryQuery: Equatable {
   /// The report's key without the harness: an all-harness report can serve a focused request.
   /// A report read without some harnesses is kept apart, so it never passes for a full one once
   /// they are back on (Windows keys its reports by their scan options).
-  var periodKey: String {
-    (since.map { "rtd@" + $0 } ?? period.rawValue)
-      + (agents.map { "~" + $0.joined(separator: ",") } ?? "")
-  }
+  var periodKey: String { fullPeriodKey + (agents.map { "~" + $0.joined(separator: ",") } ?? "") }
+  /// The key of the same period read with every harness.
+  var fullPeriodKey: String { since.map { "rtd@" + $0 } ?? period.rawValue }
   var cacheKey: String { periodKey + (agent.map { ":" + $0 } ?? "") }
   var arguments: [String] {
     (since.map { ["summary", "--since", $0, "--value"] } ?? period.arguments)

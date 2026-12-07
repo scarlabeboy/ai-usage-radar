@@ -187,3 +187,26 @@ import Testing
   try await eventually { !fixture.calls().isEmpty && !store.isLoading }
   #expect(store.remainingPercent == 80)
 }
+
+/// A harness turned off: the full report already read stands in, filtered, until the period is
+/// read without it; that read then replaces it, so once the harness is back on the period is not
+/// taken as read (Windows keys its reports by the harnesses read).
+@Test @MainActor func turningAHarnessOffKeepsOneReportPerPeriod() async throws {
+  let fixture = try PeriodFixture()
+  defer { fixture.cleanUp() }
+  try fixture.release()
+  let store = UsageStore(
+    defaults: fixture.defaults, period: .week, storageDirectory: fixture.folder)
+  store.period = .today
+  try await eventually { fixture.calls().count == 1 && !store.isLoading }
+  store.disabledHarnesses = ["claude"]
+  #expect(store.hasPeriodDetails)
+  #expect(store.summary?.agents.first?.models?.first?.model == "today")
+  await store.refresh()
+  try await eventually { !store.isLoading }
+  let scans = fixture.calls().filter { $0.hasPrefix("summary today ") }
+  #expect(scans.last?.contains("--agents amp,") == true)
+  #expect(scans.last?.contains("claude") == false)
+  store.disabledHarnesses = []
+  #expect(!store.hasPeriodDetails)
+}
