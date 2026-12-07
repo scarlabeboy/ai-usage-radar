@@ -84,6 +84,27 @@ private func reading(
   #expect(history.samples(agent: "codex", source: "test").map(\.remaining) == [51, 99])
 }
 
+@Test func theMeterAndTheHistoryWeighTheSameRecentReadings() {
+  var history = QuotaHistory()
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  let week = 10080.0 * 60
+  func record(_ used: Double, after offset: TimeInterval) {
+    history.record(
+      reading(used, elapsed: 50 + offset / week * 100, date: start.addingTimeInterval(offset)),
+      source: "test")
+  }
+  // The end of the previous cycle, then a replay of it between two readings of the current one.
+  history.record(reading(60, elapsed: 98, date: start.addingTimeInterval(-600)), source: "test")
+  record(8, after: 0)
+  history.record(
+    reading(70, elapsed: 98 + 900 / week * 100, date: start.addingTimeInterval(300)),
+    source: "test")
+  record(10, after: 600)
+  record(24, after: 900)
+  #expect(history.current(agent: "codex", source: "test")?.window.usedPercent == 10)
+  #expect(history.samples(agent: "codex", source: "test").last?.remaining == 90)
+}
+
 @Test func aWeeklyRiseNearZeroIsNotHeldBack() {
   var history = QuotaHistory()
   let start = Date(timeIntervalSince1970: 1_000_000)

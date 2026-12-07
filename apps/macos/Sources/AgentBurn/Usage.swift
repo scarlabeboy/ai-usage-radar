@@ -453,6 +453,9 @@ struct Forecast {
   let window: QuotaWindow
   let observedAt: Date
   var isLive = false
+  /// Projects from the first use: Cursor's credits, whose window is a whole year, would otherwise
+  /// show no forecast for most of it. Claude and Codex wait as the Windows app does.
+  var projectsFromFirstUse = false
   func isFresh(at date: Date) -> Bool {
     let age = date.timeIntervalSince(observedAt)
     return isLive && window.isValid && age >= 0 && age <= 90 && date < reset
@@ -470,7 +473,8 @@ struct Forecast {
   /// `nil` until a tenth of the window passed or a tenth of the quota was used, as the Windows
   /// app: right after a reset, 1% used would announce the limit for the next day.
   var projectedUse: Double? {
-    guard elapsed > 0, quotaProjectable(window) else { return nil }
+    guard elapsed > 0, window.usedPercent > 0, projectsFromFirstUse || quotaProjectable(window)
+    else { return nil }
     return window.usedPercent / elapsed
   }
   var daysEarly: Double {
@@ -686,13 +690,18 @@ func quotaChartForecastRemaining(at date: Date, forecast: Forecast) -> Double? {
 func quotaChartReading(
   at date: Date, samples: [QuotaSample], forecast: Forecast, range: QuotaChartRange
 ) -> QuotaChartReading {
-  QuotaChartReading(
+  let projection =
+    range == .rte ? quotaChartForecastRemaining(at: date, forecast: forecast) : nil
+  // Until reset, past the last reading only a projection says anything: without one (too early,
+  // or a closed cycle) the cursor shows nothing rather than the last value called projected.
+  let unknown = range == .rte && date > forecast.observedAt && projection == nil
+  return QuotaChartReading(
     date: date,
-    recorded: quotaChartRecordedRemaining(at: date, samples: samples),
+    recorded: unknown ? nil : quotaChartRecordedRemaining(at: date, samples: samples),
     ideal: range == .rte || range == .rtd
       ? quotaChartIdealRemaining(at: date, forecast: forecast) : nil,
-    forecast: range == .rte ? quotaChartForecastRemaining(at: date, forecast: forecast) : nil,
-    projected: date > forecast.observedAt)
+    forecast: projection,
+    projected: date > forecast.observedAt && !unknown)
 }
 
 func quotaChartDeltaSegments(samples: [QuotaSample], forecast: Forecast) -> [QuotaDeltaSegment] {
@@ -1013,9 +1022,12 @@ func modelUsage(_ models: [ModelUsage], scope: CursorModelScope) -> [ModelUsage]
 }
 
 func cursorMeterForecast(account: CursorAccount?, now: Date, stored: Forecast?) -> Forecast? {
-  if let stored { return stored }
-  guard let account, let reading = cursorQuotaReading(account, now: now) else { return nil }
-  return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
+  var forecast = stored
+  if forecast == nil, let account, let reading = cursorQuotaReading(account, now: now) {
+    forecast = Forecast(window: reading.window, observedAt: reading.date, isLive: true)
+  }
+  forecast?.projectsFromFirstUse = true
+  return forecast
 }
 
 func claudeSessionReading(_ account: ClaudeAccount, now current: Date = .now) -> QuotaReading? {

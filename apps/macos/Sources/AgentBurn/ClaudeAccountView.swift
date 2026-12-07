@@ -107,6 +107,10 @@ struct ClaudeAccountView: View {
         weekly: weekly.flatMap { $0.isFresh(at: now) ? $0 : nil }, now: now)
       {
         ClaudeVerdictBanner(verdict: verdict)
+      } else if let shown = weekly ?? lastSession, !shown.isFresh(at: now) {
+        ClaudeVerdictBanner(
+          verdict: quotaStaleVerdict(
+            observedAt: shown.observedAt, now: now, failure: store.quotaError(for: agent)))
       }
       if account != nil || weekly != nil || lastSession != nil {
         HStack(alignment: .top, spacing: 14) {
@@ -178,6 +182,24 @@ struct ClaudeVerdict: Equatable {
   let atRisk: Bool
   let headline: String
   let detail: String
+  /// The reading is no longer live: a grey banner, the figures and forecast may be out of date.
+  var stale = false
+}
+
+/// The grey banner of the Windows app when the quota is no longer live: when it was read, then
+/// why the last read failed, or that the next read updates it.
+func quotaStaleVerdict(observedAt: Date, now: Date, failure: String?) -> ClaudeVerdict {
+  let age = now.timeIntervalSince(observedAt)
+  let clock = observedAt.formatted(
+    age > 12 * 3_600
+      ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute())
+  let cause = failure.map { $0.hasSuffix(".") ? $0 : $0 + "." }
+  return ClaudeVerdict(
+    atRisk: false, headline: "No longer live.",
+    detail: "Read at \(clock) · \(quotaDurationLabel(age)) ago. "
+      + (cause.map { "Last read failed: " + $0 }
+        ?? "The figures and the projection will update with the next read."),
+    stale: true)
 }
 
 /// When renewal is allowed, the CLI renews an expired Claude Code token itself; this verdict
@@ -196,10 +218,15 @@ func claudeVerdict(session: Forecast?, weekly: Forecast?, now: Date) -> ClaudeVe
   if let weekly, let verdict = claudeRunOutVerdict(weekly, name: "Weekly limit", now: now) {
     return verdict
   }
-  guard session != nil || weekly != nil else { return nil }
+  // As on Windows, on track only says what a projection shows: none yet right after a reset, and
+  // less than half a point left at the reset is no longer on track.
+  let projected = [session, weekly].compactMap { $0 }.filter { $0.projectedUse != nil }
+  guard !projected.isEmpty, projected.allSatisfy({ $0.projectedRemaining >= 0.5 }) else {
+    return nil
+  }
   return ClaudeVerdict(
     atRisk: false, headline: "On track.",
-    detail: session != nil && weekly != nil
+    detail: projected.count == 2
       ? "At this pace both limits last until they reset."
       : "At this pace the limit lasts until it resets.")
 }
@@ -228,11 +255,17 @@ private func quotaRateText(_ value: Double) -> String {
 
 struct ClaudeVerdictBanner: View {
   let verdict: ClaudeVerdict
-  private var tone: Color { verdict.atRisk ? BurnTheme.behind : BurnTheme.ahead }
+  private var tone: Color {
+    verdict.stale ? BurnTheme.muted : verdict.atRisk ? BurnTheme.behind : BurnTheme.ahead
+  }
+  private var symbol: String {
+    verdict.stale
+      ? "clock" : verdict.atRisk ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+  }
 
   var body: some View {
     HStack(spacing: 10) {
-      Image(systemName: verdict.atRisk ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+      Image(systemName: symbol)
         .font(.system(size: 14)).foregroundStyle(tone)
       (Text(verdict.headline).fontWeight(.semibold).foregroundStyle(
         verdict.atRisk ? tone : BurnTheme.ink)

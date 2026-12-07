@@ -67,15 +67,18 @@ struct QuotaHistory: Codable {
   /// provider over-count, so the latest plausible reading stands in for it.
   func current(agent: String, source: String) -> QuotaReading? {
     guard let all = readings[source]?[agent], let newest = all.last else { return nil }
+    // The newest cycle's readings of the last half hour, a replay of an older cycle passed over,
+    // so the meter weighs the same readings as the history does.
     let recent = all.reversed().prefix { Self.isRecent($0, to: newest) }
+      .filter { abs($0.windowStart.timeIntervalSince(newest.windowStart)) <= 300 }
     guard let floor = recent.map(\.window.usedPercent).min() else { return newest }
     return recent.first { !Self.isOverCount($0, floor: floor) } ?? newest
   }
 
-  /// Weekly usage cannot roughly double within half an hour of one window.
+  /// Weekly usage cannot roughly double within half an hour: the readings that confirm or
+  /// contradict the newest one, by the time they were read, as the Windows app.
   private static func isRecent(_ reading: QuotaReading, to newest: QuotaReading) -> Bool {
     newest.date.timeIntervalSince(reading.date) <= 1800
-      && abs(reading.windowStart.timeIntervalSince(newest.windowStart)) <= 300
   }
 
   /// 10 points over half as much again, as the Windows app (`quotaFilter.ts`): 3 points held back

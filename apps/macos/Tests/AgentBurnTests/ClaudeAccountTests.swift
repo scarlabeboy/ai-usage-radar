@@ -177,3 +177,39 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(abs(weekly.window.elapsedPercent - 25) < 0.001)
   #expect(claudeWeeklyReading(ClaudeAccount(weeklyUsedPercent: 20)) == nil)
 }
+
+@Test func noForecastRightAfterAResetExceptForCursorCredits() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 1% used half a percent into the week: Windows projects nothing yet.
+  var early = claudeForecast(minutes: 10080, elapsed: 0.5, used: 1, at: now)
+  #expect(early.projectedUse == nil)
+  #expect(early.projectedEnd == early.reset)
+  #expect(claudeVerdict(session: nil, weekly: early, now: now) == nil)
+  let cursor = quotaChartReading(
+    at: early.reset, samples: [QuotaSample(date: now, remaining: 99)], forecast: early,
+    range: .rte)
+  #expect(cursor.value == nil)
+  #expect(!cursor.projected)
+  // Cursor's credits span a whole year: they project from the first use, as before.
+  early.projectsFromFirstUse = true
+  #expect(early.projectedUse != nil)
+}
+
+@Test func onTrackNeedsHalfAPointLeftAtTheReset() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 49.9% used halfway: 99.8% by the reset, 0.2% left.
+  let tight = claudeForecast(minutes: 10080, elapsed: 50, used: 49.9, at: now)
+  #expect(claudeVerdict(session: nil, weekly: tight, now: now) == nil)
+}
+
+@Test func aStaleReadingSaysWhenItWasReadAndWhy() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let read = now.addingTimeInterval(-600)
+  let waiting = quotaStaleVerdict(observedAt: read, now: now, failure: nil)
+  #expect(waiting.stale && !waiting.atRisk)
+  #expect(waiting.headline == "No longer live.")
+  #expect(
+    waiting.detail.hasSuffix("The figures and the projection will update with the next read."))
+  let failed = quotaStaleVerdict(observedAt: read, now: now, failure: "Network unavailable")
+  #expect(failed.detail.hasSuffix("Last read failed: Network unavailable."))
+}
