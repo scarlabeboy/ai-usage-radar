@@ -235,6 +235,8 @@ struct IconBadge: View {
   let symbol: String
   var tint: Color = BurnTheme.radar
   var size: CGFloat = 22
+  /// A harness whose logo stands in for the glyph, as the quota cards' `QuotaIcon` on Windows.
+  var brand: String? = nil
   var body: some View {
     glyph
       .foregroundStyle(tint)
@@ -246,7 +248,10 @@ struct IconBadge: View {
   }
 
   @ViewBuilder private var glyph: some View {
-    if let image = TitleGlyphs.images[symbol] {
+    if let brand {
+      HarnessIcon(agent: brand, size: size * 2 / 3)
+        .clipShape(RoundedRectangle(cornerRadius: size / 6, style: .continuous))
+    } else if let image = TitleGlyphs.images[symbol] {
       Image(nsImage: image).renderingMode(.template).resizable()
         .frame(width: size * 0.6, height: size * 0.6)
     } else {
@@ -259,10 +264,11 @@ struct CardHeader<Trailing: View>: View {
   let title: String
   var symbol: String? = nil
   var tint: Color = BurnTheme.radar
+  var brand: String? = nil
   @ViewBuilder var trailing: Trailing
   var body: some View {
     HStack(spacing: 8) {
-      if let symbol { IconBadge(symbol: symbol, tint: tint) }
+      if let symbol { IconBadge(symbol: symbol, tint: tint, brand: brand) }
       Text(title).font(.system(size: 13, weight: .semibold))
       Spacer(minLength: 8)
       trailing.font(.system(size: 11)).foregroundStyle(BurnTheme.muted)

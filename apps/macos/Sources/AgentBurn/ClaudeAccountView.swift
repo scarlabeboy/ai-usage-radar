@@ -93,7 +93,7 @@ struct ClaudeAccountView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       // The plan and its price are in the subscription card, as on Windows.
-      CardHeader(title: harnessName(agent) + " quota", symbol: "rate", tint: tint) {
+      CardHeader(title: harnessName(agent) + " quota", symbol: "rate", tint: tint, brand: agent) {
         HStack(spacing: 12) {
           if resetsBanked > 0 {
             Label(
