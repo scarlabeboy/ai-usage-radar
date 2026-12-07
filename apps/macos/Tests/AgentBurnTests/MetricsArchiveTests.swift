@@ -37,45 +37,14 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     try snapshot(
       """
       {"date":"2026-09-01","cost":20,"tokens":200}
-      """), policy: .replaceReportedDays)
+      """))
   archive.ingest(
     try snapshot(
       """
       {"date":"2026-09-01","cost":5,"tokens":50}
-      """), policy: .replaceReportedDays)
+      """))
   #expect(archive.report(period: .all, live: nil).totals.totalCost == 5)
   #expect(archive.report(period: .all, live: nil).totals.totalTokens == 50)
-}
-
-@Test func filteredSnapshotDoesNotInflateExistingDay() throws {
-  var archive = MetricsArchive()
-  archive.ingest(
-    try snapshot(
-      """
-      {"date":"2026-09-01","cost":10,"tokens":100}
-      """), policy: .replaceReportedDays)
-  archive.ingest(
-    try snapshot(
-      """
-      {"date":"2026-09-01","cost":20,"tokens":100}
-      """), policy: .fillMissingDays)
-  #expect(archive.report(period: .all, live: nil).totals.totalCost == 10)
-  #expect(archive.report(period: .all, live: nil).totals.totalTokens == 100)
-}
-
-@Test func filteredSnapshotFillsMissingDayOnly() throws {
-  var archive = MetricsArchive()
-  archive.ingest(
-    try snapshot(
-      """
-      {"date":"2026-09-01","cost":10,"tokens":100}
-      """), policy: .replaceReportedDays)
-  archive.ingest(
-    try snapshot(
-      """
-      {"date":"2026-08-31","cost":8,"tokens":80}
-      """), policy: .fillMissingDays)
-  #expect(archive.report(period: .all, live: nil).totals.totalCost == 18)
 }
 
 @Test func archivePreservesCursorModelDailySpend() throws {
@@ -96,35 +65,35 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     try snapshot(
       """
       {"date":"2026-08-31","cost":20,"tokens":200},{"date":"2026-09-01","cost":10,"tokens":100}
-      """), policy: .replaceReportedDays)
+      """))
   archive.ingest(
     try snapshot(
       """
       {"date":"2026-09-01","cost":9,"tokens":90}
-      """), policy: .replaceReportedDays)
+      """))
   let report = archive.report(period: .all, live: nil)
   #expect(report.totals.totalCost == 29)
   #expect(report.daily?.map(\.date) == ["2026-08-31", "2026-09-01"])
 }
 
-@Test func metricsIngestPolicyTreatsOnlyAllAsReplace() {
-  #expect(metricsIngestPolicy(for: "all") == .replaceReportedDays)
-  #expect(metricsIngestPolicy(for: "all:codex") == .replaceReportedDays)
-  #expect(metricsIngestPolicy(for: "today") == .fillMissingDays)
-  #expect(metricsIngestPolicy(for: "today:codex") == .fillMissingDays)
-  #expect(metricsIngestPolicy(for: "month") == .fillMissingDays)
+/// As on Windows, only full scans go to the archive; a period's report shows its own days.
+@Test func onlyFullScansAreRecorded() {
+  #expect(metricsRecordsDays(for: "all"))
+  #expect(metricsRecordsDays(for: "all:codex"))
+  #expect(metricsRecordsDays(for: "all~amp,claude"))
+  #expect(!metricsRecordsDays(for: "today"))
+  #expect(!metricsRecordsDays(for: "today:codex"))
+  #expect(!metricsRecordsDays(for: "month"))
+  #expect(!metricsRecordsDays(for: "rtd@20261206:claude"))
 }
 
-@Test func metricsIngestOrderAppliesNewestAllLast() {
+@Test func metricsIngestOrderAppliesNewestLast() {
   let items = [
     ("all:cursor", Date(timeIntervalSince1970: 1)),
     ("all", Date(timeIntervalSince1970: 3)),
-    ("today:codex", Date(timeIntervalSince1970: 4)),
     ("all:codex", Date(timeIntervalSince1970: 2)),
   ]
-  #expect(
-    items.sorted(by: metricsIngestOrder).map(\.0)
-      == ["all:cursor", "all:codex", "all", "today:codex"])
+  #expect(items.sorted(by: metricsIngestOrder).map(\.0) == ["all:cursor", "all:codex", "all"])
 }
 
 @Test func newestAllSnapshotWinsOverStaleAgentAll() throws {
@@ -142,8 +111,9 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     ("all", Date(timeIntervalSince1970: 3), latest),
     ("today:codex", Date(timeIntervalSince1970: 4), stale),
   ]
-  for (key, _, report) in items.sorted(by: { metricsIngestOrder(($0.0, $0.1), ($1.0, $1.1)) }) {
-    archive.ingest(report, policy: metricsIngestPolicy(for: key))
+  for (key, _, report) in items.sorted(by: { metricsIngestOrder(($0.0, $0.1), ($1.0, $1.1)) })
+  where metricsRecordsDays(for: key) {
+    archive.ingest(report)
   }
   #expect(archive.report(period: .all, live: nil).totals.totalCost == 531)
 }
@@ -205,7 +175,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
       """
       {"date":"2026-08-31","cost":20,"tokens":200}
       """))
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let suite = "AgentBurn.archive.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
@@ -229,7 +199,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     old: DailyUsage(date: old, cost: 20, tokens: 200),
     today: DailyUsage(date: today, cost: 10, tokens: 100),
   ]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let suite = "AgentBurn.rtd.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
@@ -287,7 +257,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     old: DailyUsage(date: old, cost: 20, tokens: 200),
     today: DailyUsage(date: today, cost: 10, tokens: 100),
   ]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   // A reset seen 12 days ago, then a cycle that stays at 0% into the current one (started three
   // days ago): no new reset is detected.
   let reading = { (daysAgo: Double, used: Double, elapsedDays: Double) in
@@ -436,7 +406,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     old: DailyUsage(date: old, cost: 5, tokens: 50),
     between: DailyUsage(date: between, cost: 7, tokens: 70),
   ]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let suite = "AgentBurn.sidebar.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }

@@ -174,8 +174,14 @@ final class UsageStore {
   private var storedClaudeAccount: ClaudeAccount?
   private var archive = MetricsArchive()
   private var archiveWritable = true
+  /// The days kept, in the file and format of the Windows app (`daily-metrics.json`).
   var archiveURL: URL {
-    cacheURL.deletingLastPathComponent().appendingPathComponent("metrics-history.json")
+    cacheURL.deletingLastPathComponent().appendingPathComponent("daily-metrics.json")
+  }
+  private var archiveFile: MetricsArchiveFile {
+    MetricsArchiveFile(
+      url: archiveURL,
+      legacy: cacheURL.deletingLastPathComponent().appendingPathComponent("metrics-history.json"))
   }
   var recoveredCursor: AgentUsage? {
     cache?.summaries["cursor-recovered"]?.report.agents.first { $0.agent == "cursor" }
@@ -273,14 +279,15 @@ final class UsageStore {
     rememberClaudeAccount(
       latestClaudeAccount(cache?.summaries.values.compactMap(\.report.claudeAccount) ?? []))
     do {
-      archive = try MetricsArchiveFile(url: archiveURL).load() ?? MetricsArchive()
+      archive = try archiveFile.load() ?? MetricsArchive()
+      // The saved full scans, read online: the cache is that of the current mode.
       for (key, saved) in (cache?.summaries ?? [:]).sorted(by: { lhs, rhs in
         metricsIngestOrder((lhs.key, lhs.value.date), (rhs.key, rhs.value.date))
-      }) {
-        archive.ingest(saved.report, policy: metricsIngestPolicy(for: key))
+      }) where !offline && metricsRecordsDays(for: key) {
+        archive.ingest(saved.report)
       }
       if !archive.agents.isEmpty {
-        try MetricsArchiveFile(url: archiveURL).save(archive)
+        try archiveFile.save(archive)
         summary = archive.report(
           period: effectivePeriod, live: summary, resetStart: resetStartDate)
       }
@@ -600,8 +607,9 @@ final class UsageStore {
     if includeHistory, query.period != .all {
       let history = SummaryQuery(
         period: .all, agent: query.agent, agents: query.agents, value: query.value)
-      // Historic days need a daily backfill, not a rescan on every picker change.
-      if !isFresh(history, interval: 86400) { pendingHistory = history }
+      // As on Windows, each refresh reads all time too, so the days kept stay those of the last
+      // full scan; a picker change does not ask for it.
+      if !isFresh(history) { pendingHistory = history }
     }
     guard summaryTask == nil, pendingSummary != nil || pendingHistory != nil else { return }
     summaryTask = Task {
@@ -614,7 +622,7 @@ final class UsageStore {
           if pending.force || !isFresh(pending.query) { await loadSummary(pending.query) }
         } else if let history = pendingHistory {
           pendingHistory = nil
-          if !isFresh(history, interval: 86400) { await loadSummary(history) }
+          if !isFresh(history) { await loadSummary(history) }
         }
       }
     }
@@ -624,7 +632,7 @@ final class UsageStore {
     let source = sourceKey
     do {
       let executable = try CLIClient.executable(customPath: customPath)
-      let report = try await CLIClient.read(
+      let (report, output) = try await CLIClient.readWithOutput(
         SummaryReport.self, executable: executable,
         arguments: query.arguments, offline: offline,
         environment: cliEnvironment(agents: query.agent.map { [$0] } ?? query.agents))
@@ -652,13 +660,26 @@ final class UsageStore {
       saveCache()
       rememberClaudeAccount(report.claudeAccount)
       recordAccountQuotas(report)
-      archive.ingest(report, policy: metricsIngestPolicy(for: query.cacheKey))
-      if archiveWritable {
+      // As on Windows: the last full scan goes to `report-cache.json`, and its days to the
+      // archive only when read online.
+      if query.agent == nil, query.period == .all {
         do {
-          try MetricsArchiveFile(url: archiveURL).save(archive)
-          errors["archive"] = nil
+          try SharedReportFile(directory: cacheURL.deletingLastPathComponent())
+            .save(output: output, loadedAt: .now)
+          errors["sharedReport"] = nil
         } catch {
-          errors["archive"] = "Daily metrics could not be saved. Check the history file location."
+          errors["sharedReport"] = "The last full scan could not be saved for other devices."
+        }
+      }
+      if !offline, metricsRecordsDays(for: query.cacheKey) {
+        archive.ingest(report)
+        if archiveWritable {
+          do {
+            try archiveFile.save(archive)
+            errors["archive"] = nil
+          } catch {
+            errors["archive"] = "Daily metrics could not be saved. Check the history file location."
+          }
         }
       }
       summaryErrors[query.cacheKey] = nil

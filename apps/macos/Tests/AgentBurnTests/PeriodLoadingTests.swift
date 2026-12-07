@@ -36,7 +36,7 @@ import Testing
     defaults.set("/fixture", forKey: "codexHomes")
     var archive = MetricsArchive()
     archive.agents["codex"] = [today: DailyUsage(date: today, cost: 10, tokens: 100)]
-    try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+    try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   }
 
   func release() throws { try Data().write(to: folder.appendingPathComponent("ready")) }
@@ -111,7 +111,7 @@ import Testing
       date: UsagePeriod.today.dateBounds(now: .now).1, cost: 10, tokens: 100),
     "2020-01-01": DailyUsage(date: "2020-01-01", cost: 20, tokens: 200),
   ]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let store = UsageStore(defaults: defaults, period: .all, storageDirectory: folder)
   #expect(store.summary?.totals.totalCost == 30)
   store.period = .today

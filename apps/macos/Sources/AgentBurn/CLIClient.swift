@@ -47,12 +47,23 @@ enum CLIClient {
     _ type: T.Type, executable: URL, arguments: [String], offline: Bool,
     environment: [String: String] = [:], timeout: TimeInterval = 120
   ) async throws -> T {
+    try await readWithOutput(
+      type, executable: executable, arguments: arguments, offline: offline,
+      environment: environment, timeout: timeout
+    ).value
+  }
+
+  /// The report and the CLI's output as it came, for a file another app reads as it would its own.
+  static func readWithOutput<T: Decodable & Sendable>(
+    _ type: T.Type, executable: URL, arguments: [String], offline: Bool,
+    environment: [String: String] = [:], timeout: TimeInterval = 120
+  ) async throws -> (value: T, output: Data) {
     try await Task.detached(priority: .utility) {
       let data = try run(
         executable: executable,
         arguments: arguments + ["--json", "--no-color"] + (offline ? ["--offline"] : []),
         environment: environment, timeout: timeout)
-      do { return try JSONDecoder().decode(type, from: data) } catch {
+      do { return (try JSONDecoder().decode(type, from: data), data) } catch {
         throw CLIError.invalidOutput
       }
     }.value

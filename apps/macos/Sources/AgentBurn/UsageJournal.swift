@@ -110,14 +110,23 @@ struct UsageJournal {
   }
 }
 
+/// The reports of every period this app shows, kept for its next launch. `report-cache.json` is
+/// now Windows' file (`SharedReportFile`); the one this app kept under that name before is read
+/// while this one does not exist yet.
 struct ReportCacheFile {
   let directory: URL
-  var url: URL { directory.appendingPathComponent("report-cache.json") }
+  var url: URL { directory.appendingPathComponent("period-cache.json") }
   private var backup: URL { url.appendingPathExtension("bak") }
+  private var legacy: URL { directory.appendingPathComponent("report-cache.json") }
   private var journal: UsageJournal { UsageJournal(directory: directory) }
 
   func load(source: String) throws -> ReportCache? {
-    if let cache = (try? decode(url)) ?? (try? decode(backup)), cache.source == source {
+    let saved =
+      FileManager.default.fileExists(atPath: url.path)
+        || FileManager.default.fileExists(atPath: backup.path)
+      ? (try? decode(url)) ?? (try? decode(backup))
+      : (try? decode(legacy)) ?? (try? decode(legacy.appendingPathExtension("bak")))
+    if let cache = saved, cache.source == source {
       return cache
     }
     return try journal.latest(source: source)
@@ -135,5 +144,35 @@ struct ReportCacheFile {
 
   private func decode(_ file: URL) throws -> ReportCache {
     try JSONDecoder().decode(ReportCache.self, from: Data(contentsOf: file))
+  }
+}
+
+/// The last full scan of this Mac, in the file and format of the Windows app (`report-cache.json`,
+/// `ReportStore`), beside `daily-metrics.json`: what another computer reads of this one. Written
+/// only, as Windows' `cacheReport` does: the CLI's report as it came, without its rates.
+struct SharedReportFile {
+  let directory: URL
+  var url: URL { directory.appendingPathComponent("report-cache.json") }
+
+  func save(output: Data, loadedAt: Date) throws {
+    guard var report = try JSONSerialization.jsonObject(with: output) as? [String: Any] else {
+      throw CLIError.invalidOutput
+    }
+    // Windows keeps the rates in memory only (`useUsageReports`).
+    report["pricing"] = nil
+    report["pricingFallback"] = nil
+    let store: [String: Any] = [
+      "version": 1,
+      "sources": [
+        macMetricsSource: [
+          "report": report,
+          // Milliseconds since 1970, as Windows dates it.
+          "loadedAt": Int64((loadedAt.timeIntervalSince1970 * 1000).rounded()),
+        ]
+      ],
+    ]
+    try FileManager.default.createDirectory(
+      at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    try JSONSerialization.data(withJSONObject: store).write(to: url, options: .atomic)
   }
 }

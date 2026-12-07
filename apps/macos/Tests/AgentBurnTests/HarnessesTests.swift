@@ -25,8 +25,8 @@ import Testing
   // Kept apart from the full report, and still all time for the archive.
   #expect(query.cacheKey == "all~amp,claude")
   #expect(SummaryQuery(period: .all, agent: nil).cacheKey == "all")
-  #expect(metricsIngestPolicy(for: query.cacheKey) == .replaceReportedDays)
-  #expect(metricsIngestPolicy(for: "mtd~amp,claude") == .fillMissingDays)
+  #expect(metricsRecordsDays(for: query.cacheKey))
+  #expect(!metricsRecordsDays(for: "mtd~amp,claude"))
 }
 
 /// A disabled harness leaves the totals, days, models, subscription and meters, as
@@ -70,7 +70,7 @@ import Testing
   var archive = MetricsArchive()
   archive.agents["codex"] = [today: DailyUsage(date: today, cost: 10, tokens: 100)]
   archive.agents["hermes"] = [today: DailyUsage(date: today, cost: 5, tokens: 50)]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let suite = "AgentBurn.harnesses.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
