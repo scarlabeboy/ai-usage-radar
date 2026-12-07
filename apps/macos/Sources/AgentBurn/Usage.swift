@@ -29,6 +29,15 @@ struct AgentUsage: Codable, Identifiable, Sendable {
   var id: String { agent }
 }
 
+/// All harnesses' token splits added up, as the Windows overview does; nil when none has one.
+func sumTokenBreakdowns(_ agents: [AgentUsage]) -> [String: UInt64]? {
+  let splits = agents.compactMap(\.tokenBreakdown)
+  guard !splits.isEmpty else { return nil }
+  return splits.reduce(into: [:]) { total, split in
+    for (key, value) in split { total[key, default: 0] += value }
+  }
+}
+
 struct ModelUsage: Codable, Identifiable, Sendable {
   let model: String
   let totalCost: Double

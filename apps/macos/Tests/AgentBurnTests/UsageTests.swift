@@ -475,3 +475,18 @@ private func spendTestCalendar() -> Calendar {
   #expect(ChartMetric.allCases.map(\.title) == ["Spend", "Tokens"])
   #expect(SpendGranularity.allCases.map(\.label) == ["Day", "Week", "Month"])
 }
+
+@Test func overviewTokenBreakdownAddsUpEveryHarness() {
+  let codex = AgentUsage(
+    agent: "codex", totalCost: 1, totalTokens: 30, models: nil, daily: nil,
+    tokenBreakdown: ["input": 10, "output": 5, "cacheRead": 15])
+  let claude = AgentUsage(
+    agent: "claude", totalCost: 1, totalTokens: 12, models: nil, daily: nil,
+    tokenBreakdown: ["input": 2, "cacheWrite": 4, "cacheRead": 6])
+  let hermes = AgentUsage(
+    agent: "hermes", totalCost: 0, totalTokens: 0, models: nil, daily: nil, tokenBreakdown: nil)
+  #expect(
+    sumTokenBreakdowns([codex, claude, hermes])
+      == ["input": 12, "output": 5, "cacheWrite": 4, "cacheRead": 21])
+  #expect(sumTokenBreakdowns([hermes]) == nil)
+}

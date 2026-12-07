@@ -51,6 +51,7 @@ struct NativeUsageView: View {
           if agent == nil { harnessList.frame(width: 280) }
         }
         .fixedSize(horizontal: false, vertical: true)
+        if let breakdown { tokenBreakdown(breakdown) }
         if store.hasPeriodDetails { modelSection }
         if agent == "cursor", store.period == .all, let recovered = store.recoveredCursor,
           let models = recovered.models
@@ -67,7 +68,6 @@ struct NativeUsageView: View {
           .font(.system(size: 13, weight: .semibold))
           .burnCard()
         }
-        if let breakdown = own?.tokenBreakdown { tokenBreakdown(breakdown) }
         if let agent, let report = store.reports[agent] {
           Group {
             DisclosureGroup("Subscription economics, token costs and weekly trends") {
@@ -173,6 +173,8 @@ struct NativeUsageView: View {
     .burnCard(padding: 16)
   }
 
+  /// Same layout as the stat strip above: four large numbers split by dividers, each with its
+  /// share, then the bar that shows the split at a glance.
   private func tokenBreakdown(_ breakdown: [String: UInt64]) -> some View {
     let parts: [(key: String, label: String, color: Color)] = [
       ("input", "Input", .blue), ("output", "Output", BurnTheme.warm),
@@ -183,6 +185,28 @@ struct NativeUsageView: View {
       CardHeader(title: "Token breakdown", symbol: "breakdown", tint: BurnTheme.tokens) {
         Text("Available source data")
       }
+      HStack(alignment: .top, spacing: 16) {
+        ForEach(Array(parts.enumerated()), id: \.element.key) { index, part in
+          if index > 0 { Divider() }
+          let value = breakdown[part.key] ?? 0
+          VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+              Circle().fill(part.color).frame(width: 8, height: 8)
+              Text(part.label).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(BurnTheme.muted).lineLimit(1)
+            }
+            Text(tokens(value))
+              .font(.system(size: 24, weight: .semibold, design: .rounded))
+              .lineLimit(1).minimumScaleFactor(0.6)
+            Text((Double(value) / Double(total)).formatted(.percent.precision(.fractionLength(1))))
+              .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
+          }
+          .monospacedDigit()
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityElement(children: .combine)
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
       GeometryReader { geometry in
         HStack(spacing: 2) {
           ForEach(parts, id: \.key) { part in
@@ -197,25 +221,14 @@ struct NativeUsageView: View {
       }
       .frame(height: 8)
       .accessibilityHidden(true)
-      HStack(spacing: 20) {
-        ForEach(parts, id: \.key) { part in
-          let value = breakdown[part.key] ?? 0
-          VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-              Circle().fill(part.color).frame(width: 7, height: 7)
-              Text(part.label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-            }
-            Text(tokens(value)).font(.system(size: 20, weight: .semibold, design: .rounded))
-            Text((Double(value) / Double(total)).formatted(.percent.precision(.fractionLength(1))))
-              .font(.system(size: 11)).foregroundStyle(.secondary)
-          }
-          .monospacedDigit()
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityElement(children: .combine)
-        }
-      }
     }
     .burnCard()
+  }
+
+  /// The split for this page: one harness, or all of them added up as on Windows.
+  private var breakdown: [String: UInt64]? {
+    if agent != nil { return own?.tokenBreakdown }
+    return sumTokenBreakdowns(store.summary?.agents ?? [])
   }
 
   private var harnessList: some View {
