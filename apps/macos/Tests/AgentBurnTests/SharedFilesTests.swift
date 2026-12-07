@@ -362,6 +362,16 @@ private func calls(_ folder: URL) -> [String] {
     .split(separator: "\n").map(String.init)
 }
 
+/// Starts ⟳ once the store is idle and returns when its reads are queued (the store busy), so a
+/// picker change made after it comes second.
+@MainActor private func startRefresh(_ store: UsageStore) async throws -> Task<Void, Never> {
+  for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+  let refresh = Task { await store.refresh() }
+  for _ in 0..<1000 where !store.isLoading { await Task.yield() }
+  #expect(store.isLoading)
+  return refresh
+}
+
 /// ⟳ on the overview over all time, then another period before the read starts: the full scan
 /// still runs. ⟳ on a period, then the overview over all time: the full scan runs once.
 @Test @MainActor func aRefreshKeepsOneFullScan() async throws {
@@ -372,15 +382,13 @@ private func calls(_ folder: URL) -> [String] {
   let today = UsagePeriod.today.dateBounds(now: .now).1
   let store = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
   let full = "summary --json --no-color"
-  let first = Task { await store.refresh() }
-  await Task.yield()
+  let first = try await startRefresh(store)
   store.period = .today
   await first.value
   for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
-  #expect(calls(folder).contains(full))
+  #expect(calls(folder).filter { $0 == full }.count == 1)
   try FileManager.default.removeItem(at: folder.appendingPathComponent("calls"))
-  let second = Task { await store.refresh() }
-  await Task.yield()
+  let second = try await startRefresh(store)
   store.period = .all
   await second.value
   for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
@@ -398,12 +406,11 @@ private func calls(_ folder: URL) -> [String] {
   let store = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
   await store.refresh()
   try FileManager.default.removeItem(at: folder.appendingPathComponent("calls"))
-  let refresh = Task { await store.refresh() }
-  await Task.yield()
+  let refresh = try await startRefresh(store)
   store.period = .rtd
   await refresh.value
   for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
-  #expect(calls(folder).contains("summary --json --no-color"))
+  #expect(calls(folder).filter { $0 == "summary --json --no-color" }.count == 1)
 }
 
 /// A damaged shared `report-cache.json` is set aside without replacing the old cache set aside
