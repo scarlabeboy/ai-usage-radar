@@ -89,6 +89,8 @@ struct DeviceSettings: View {
       .font(.caption).foregroundStyle(.secondary)
     }
     .onAppear { ownName = store.thisDeviceName ?? "" }
+    // Any change to the form drops the check under way: it was of what was filled in before.
+    .onChange(of: draft) { checking = nil }
   }
 
   @ViewBuilder private func form(_ current: DeviceDraft) -> some View {
@@ -163,20 +165,26 @@ struct DeviceSettings: View {
     problem = nil
   }
 
-  private func submit() {
-    guard let submitted = draft, checking == nil else { return }
+  /// What refuses the name or the folder before the folder itself is checked.
+  private func refusal(_ submitted: DeviceDraft) -> String? {
     if let refused = deviceNameProblem(
       submitted.name, devices: store.devices, thisName: store.thisName, except: submitted.id)
     {
-      problem = refused.text
-      return
+      return refused.text
     }
     if submitted.folder.trimmingCharacters(in: .whitespaces).isEmpty {
-      problem = "Choose the folder of its copies."
-      return
+      return "Choose the folder of its copies."
     }
     if deviceFolderTaken(submitted.folder, devices: store.devices, except: submitted.id) {
-      problem = "This folder is already another device's."
+      return "This folder is already another device's."
+    }
+    return nil
+  }
+
+  private func submit() {
+    guard let submitted = draft, checking == nil else { return }
+    if let refused = refusal(submitted) {
+      problem = refused
       return
     }
     checks += 1
@@ -197,8 +205,9 @@ struct DeviceSettings: View {
       guard checking == check else { return }
       checking = nil
       guard draft == submitted else { return }
-      if let refused {
-        problem = refused.refusal
+      // The devices may have changed while the folder was checked.
+      if let refused = refused?.refusal ?? refusal(submitted) {
+        problem = refused
         return
       }
       let saved = Device(

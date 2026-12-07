@@ -160,19 +160,26 @@ private func comparablePath(_ path: String) -> String {
   return key.lowercased()
 }
 
+/// Whether `path` is this app's data folder or inside it, links followed.
+private func isInside(_ path: String, own: URL) -> Bool {
+  let key = comparablePath(path)
+  let ownPath = comparablePath(own.path)
+  return key == ownPath || key.hasPrefix(ownPath + "/")
+}
+
 /// Whether `folder` can be added as a device of `kind`, as `check_folder` on Windows. This app's
-/// own data folder, or one inside it, is refused: its own days would count twice.
+/// own data folder, one inside it, or a file linked from it, is refused: its own days would
+/// count twice.
 func checkDeviceFolder(kind: DeviceKind, folder: String, own: URL) throws(DeviceError) {
   guard folder.hasPrefix("/") else { throw .notAbsolute }
   guard !folder.contains(",") else { throw .comma }
-  let path = comparablePath(folder)
-  let ownPath = comparablePath(own.path)
-  if path == ownPath || path.hasPrefix(ownPath + "/") { throw .ownData }
+  if isInside(folder, own: own) { throw .ownData }
   var directory: ObjCBool = false
   let file = (folder as NSString).appendingPathComponent(deviceDailyFile)
   guard FileManager.default.fileExists(atPath: file, isDirectory: &directory),
     !directory.boolValue
   else { throw .notFound }
+  if isInside(file, own: own) { throw .ownData }
 }
 
 /// The two files of another AI Usage Radar, as they are, and the date of the latest one.
@@ -184,11 +191,13 @@ struct DeviceFiles {
 
 /// The archive files of another AI Usage Radar, as `read_files` on Windows: `daily-metrics.json`
 /// is required, `report-cache.json` only adds the detail of the last scans.
-func readDeviceFiles(folder: String) throws(DeviceError) -> DeviceFiles {
+func readDeviceFiles(folder: String, own: URL? = nil) throws(DeviceError) -> DeviceFiles {
   let base = URL(fileURLWithPath: folder)
   func read(_ name: String) throws(DeviceError) -> (Any, Date?)? {
-    // A file linked from elsewhere is read where it is, as the folder check found it.
+    // A file linked from elsewhere is read where it is, as the folder check found it; never one
+    // of this app's own, which would count this Mac twice.
     let url = base.appendingPathComponent(name).resolvingSymlinksInPath()
+    if let own, isInside(url.path, own: own) { throw .ownData }
     let values: URLResourceValues
     do {
       values = try url.resourceValues(forKeys: [
@@ -250,6 +259,38 @@ private let maxDeviceTokens: Double = 9_007_199_254_740_992
 private func tokenCount(_ value: Any?) -> Bool {
   guard finite(value), let number = (value as? NSNumber)?.doubleValue else { return false }
   return number >= 0 && number <= maxDeviceTokens && number.rounded() == number
+}
+
+/// Every token count of a report read from another computer added up, whatever row holds it
+/// (`tokens`, `…Tokens`, the token split): nil when one is not a token count or when they add
+/// up beyond `limit`, so that no sum of them can overflow once the devices are added up.
+private func reportTokens(_ value: Any, limit: Double, counts: Bool = false) -> Double? {
+  if counts {
+    if let split = value as? [String: Any] {
+      return split.values.reduce(Double?(0)) { sum, value in
+        sum.flatMap { sum in reportTokens(value, limit: limit, counts: true).map { sum + $0 } }
+      }.flatMap { $0 <= limit ? $0 : nil }
+    }
+    guard tokenCount(value), let number = (value as? NSNumber)?.doubleValue else { return nil }
+    return number
+  }
+  let children: [(key: String?, value: Any)]
+  if let object = value as? [String: Any] {
+    children = object.map { ($0.key, $0.value) }
+  } else if let list = value as? [Any] {
+    children = list.map { (nil, $0) }
+  } else {
+    return 0
+  }
+  var sum: Double = 0
+  for child in children {
+    let isCount = child.key.map { $0 == "tokens" || $0.hasSuffix("Tokens") || $0 == "tokenBreakdown" }
+    guard let part = reportTokens(child.value, limit: limit, counts: isCount ?? false)
+    else { return nil }
+    sum += part
+    guard sum <= limit else { return nil }
+  }
+  return sum
 }
 
 /// A version 1 file, not 1.5 nor `true`.
@@ -318,10 +359,11 @@ func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError)
     let dailySources = daily["sources"] as? [String: Any]
   else { throw .unknownFormat }
   var days: [String: [String: [String: DailyUsage]]] = [:]
+  // One sum for the whole file: a copy with thousands of sources must not overflow either.
+  var sum: Double = 0
   for (key, value) in dailySources where isOwnDeviceSource(key) {
     guard let harnesses = value as? [String: Any] else { throw .unknownFormat }
     var kept: [String: [String: DailyUsage]] = [:]
-    var sum: Double = 0
     for (harness, value) in harnesses {
       guard let dates = value as? [String: Any] else { throw .unknownFormat }
       for (date, value) in dates {
@@ -343,6 +385,8 @@ func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError)
     guard let cache = cache as? [String: Any], versionOne(cache["version"]),
       let sources = cache["sources"] as? [String: Any]
     else { throw .unknownFormat }
+    // Every token count of the file added up stays a token count, as its days do.
+    var counted: Double = 0
     for (key, value) in sources where isOwnDeviceSource(key) {
       guard validDeviceReport(value), let cached = value as? [String: Any],
         var object = cached["report"] as? [String: Any],
@@ -353,6 +397,10 @@ func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError)
       {
         object[key] = nil
       }
+      guard let tokens = reportTokens(object, limit: maxDeviceTokens - counted) else {
+        throw .unknownFormat
+      }
+      counted += tokens
       guard let data = try? JSONSerialization.data(withJSONObject: object),
         let report = try? JSONDecoder().decode(SummaryReport.self, from: data)
       else { throw .unknownFormat }

@@ -100,6 +100,14 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   defer { try? FileManager.default.removeItem(at: sibling) }
   try Data("{}".utf8).write(to: sibling.appendingPathComponent("daily-metrics.json"))
   #expect(refusal(sibling.path) == nil)
+  // A folder whose file links to this app's own: this Mac would count twice.
+  let linked = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: linked) }
+  try FileManager.default.createSymbolicLink(
+    at: linked.appendingPathComponent("daily-metrics.json"),
+    withDestinationURL: own.appendingPathComponent("daily-metrics.json"))
+  #expect(refusal(linked.path) == .ownData)
+  #expect(throws: DeviceError.ownData) { try readDeviceFiles(folder: linked.path, own: own) }
 }
 
 /// A PC's files give one source per source of that PC, Windows first; the other devices it
@@ -175,6 +183,14 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     of: #""tokenBreakdown":{"input":60,"output":50,"cacheRead":0,"cacheWrite":0}"#,
     with: #""other":1"#)
   #expect(problem(days: pcDays, reports: broken) == .unknownFormat)
+  // A token count anywhere in a report is checked: in an extra row of its split, or once all
+  // its rows are added up.
+  let huge = pcReports.replacingOccurrences(
+    of: #""cacheWrite":0}"#, with: #""cacheWrite":0,"reasoning":1e19}"#)
+  #expect(problem(days: pcDays, reports: huge) == .unknownFormat)
+  let many = pcReports.replacingOccurrences(
+    of: #""totalTokens":110"#, with: #""totalTokens":5000000000000000"#)
+  #expect(problem(days: pcDays, reports: many) == .unknownFormat)
   #expect(problem(days: pcDays, reports: nil) == nil)
   // A file linked from elsewhere is read where it is.
   let linked = try pcFolder()

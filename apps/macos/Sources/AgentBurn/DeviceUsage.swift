@@ -180,11 +180,12 @@ extension UsageStore {
       pendingDeviceReads[device.id] = (key, number)
       let id = device.id
       let folder = device.folder
+      let own = dataDirectory
       Task {
         let read = await Task.detached(priority: .utility) {
           () -> Result<([DeviceSource], Date?), DeviceError> in
           do {
-            let files = try readDeviceFiles(folder: folder)
+            let files = try readDeviceFiles(folder: folder, own: own)
             return .success((try readDeviceSources(deviceId: id, files: files), files.modifiedAt))
           } catch {
             return .failure(error as? DeviceError ?? .unreadable)

@@ -3,10 +3,14 @@ import SwiftUI
 struct MenuPopover: View {
   @Environment(UsageStore.self) private var store
   @Environment(\.openWindow) private var openWindow
-  private var tab: String { store.selection }
+  /// The page of the window while this Mac has it, else General: the panel shows this Mac.
+  private var tab: String {
+    let page = store.selection
+    return page == "summary" || store.knownAgents.contains(page)
+      || store.ownSubscriptions.contains(page) ? page : "summary"
+  }
 
   var body: some View {
-    @Bindable var store = store
     VStack(spacing: 0) {
       HStack(spacing: 10) {
         Image(nsImage: AppLogo.window).resizable().interpolation(.high)
@@ -24,7 +28,9 @@ struct MenuPopover: View {
           ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
         }
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
-      PopoverTabs(selection: $store.selection, shown: store.ownSubscriptions)
+      PopoverTabs(
+        selection: Binding(get: { tab }, set: { store.selection = $0 }),
+        shown: store.ownSubscriptions)
         .padding(.horizontal, 14).padding(.bottom, 14)
       ScrollView {
         Group {
