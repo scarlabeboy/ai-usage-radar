@@ -45,10 +45,11 @@ final class UsageStore {
     else {
       return SummaryQuery(
         period: period == .rtd ? .all : period, agent: agent,
-        agents: agent == nil ? scannedHarnesses : nil)
+        agents: agent == nil ? scannedHarnesses : nil, value: quotasOn)
     }
     return SummaryQuery(
-      period: .rtd, agent: agent, since: since.replacingOccurrences(of: "-", with: ""))
+      period: .rtd, agent: agent, since: since.replacingOccurrences(of: "-", with: ""),
+      value: quotasOn)
   }
   /// Models and token splits for the period, once its report has been read.
   var hasPeriodDetails: Bool { savedSummary(for: currentQuery) != nil }
@@ -77,7 +78,31 @@ final class UsageStore {
   }
   var customPath: String { didSet { defaults.set(customPath, forKey: "cliPath") } }
   var codexHomes: String { didSet { defaults.set(codexHomes, forKey: "codexHomes") } }
-  var offline: Bool { didSet { defaults.set(offline, forKey: "offline") } }
+  /// Offline mode, as on Windows: no network call; costs use the built-in prices, and quotas and
+  /// updates pause.
+  var offline: Bool {
+    didSet {
+      guard oldValue != offline else { return }
+      defaults.set(offline, forKey: "offline")
+      quotaReadingChanged()
+    }
+  }
+  /// Quota reading, the switch of the Windows app's Accounts tab.
+  var quotas: Bool {
+    didSet {
+      guard oldValue != quotas else { return }
+      defaults.set(quotas, forKey: "quotas")
+      quotaReadingChanged()
+    }
+  }
+  /// Quotas are read online: on, and not in offline mode, as `quotasActive` on Windows.
+  var quotasOn: Bool { quotas && !offline }
+  /// Why no quota is read, in the words of the Windows app; nil while quotas are read.
+  var quotaOffReason: String? {
+    offline
+      ? "Quota not read: offline mode is on (Settings › Data)."
+      : quotas ? nil : "Quota not read: quota reading is off (Settings › Accounts)."
+  }
   var refreshMinutes: Int { didSet { defaults.set(refreshMinutes, forKey: "refreshMinutes") } }
   /// What the menu bar shows beside the logo, as the notification-area icon on Windows.
   var menuBarIcon: MenuBarIcon {
@@ -126,6 +151,7 @@ final class UsageStore {
   private var quotaFileDate: Date?
   private var configuredQuotaSource: String?
   private var configuredDisabled: [String]?
+  private var configuredPaused: Bool?
   private var collectedQuotaSource: String?
   private var quotaCollectionDate: Date?
   private var isCollectingQuotas = false
@@ -182,6 +208,7 @@ final class UsageStore {
         home: FileManager.default.homeDirectoryForCurrentUser.path,
         inherited: ProcessInfo.processInfo.environment["CODEX_HOME"])
     offline = defaults.bool(forKey: "offline")
+    quotas = defaults.object(forKey: "quotas") as? Bool ?? true
     disabledHarnesses = defaults.stringArray(forKey: "disabledHarnesses") ?? []
     // The choices of the Windows app, 0 for never; any other saved value takes the default.
     let savedRefresh = defaults.object(forKey: "refreshMinutes") as? Int
@@ -297,16 +324,28 @@ final class UsageStore {
     started = false
   }
 
+  /// Offline mode or the quota switch changed: the collector, the shown quotas and the period's
+  /// report (read with or without its online block) follow.
+  private func quotaReadingChanged() {
+    configureQuotaCollector()
+    publishSummary()
+    if started { queueSummary(force: true, includeHistory: false) }
+  }
+
   private func configureQuotaCollector() {
-    guard configuredQuotaSource != quotaSourceKey || configuredDisabled != disabledHarnesses
+    guard
+      configuredQuotaSource != quotaSourceKey || configuredDisabled != disabledHarnesses
+        || configuredPaused != !quotasOn
     else { return }
     do {
       try QuotaCollectorConfig(
-        customPath: customPath, codexHomes: codexHomes, disabled: disabledHarnesses
+        customPath: customPath, codexHomes: codexHomes, disabled: disabledHarnesses,
+        paused: !quotasOn
       )
       .save(directory: cacheURL.deletingLastPathComponent())
       configuredQuotaSource = quotaSourceKey
       configuredDisabled = disabledHarnesses
+      configuredPaused = !quotasOn
       errors["quotaConfig"] = nil
     } catch {
       errors["quotaConfig"] = "Background quota settings could not be saved."
@@ -338,6 +377,7 @@ final class UsageStore {
 
   func refreshQuotasIfNeeded(backgroundAvailable: Bool, now: Date = .now) async {
     await reloadQuotasInBackground()
+    guard quotasOn else { return }
     let sourceChanged = collectedQuotaSource != quotaSourceKey
     let retryDue = now.timeIntervalSince(quotaCollectionDate ?? .distantPast) >= 60
     // Registration is not evidence of successful collection: launchd can stay
@@ -358,6 +398,7 @@ final class UsageStore {
   /// `force` is a hard refresh. One requested during a running collection runs
   /// right after it rather than being dropped.
   func collectQuotasNow(force: Bool = false) async {
+    guard quotasOn else { return }
     guard !isCollectingQuotas else {
       if force { pendingForcedCollection = true }
       return
@@ -411,7 +452,7 @@ final class UsageStore {
 
   /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.
   func signInAlert(for agent: String) -> SignInAlert? {
-    guard !disabledHarnesses.contains(agent) else { return nil }
+    guard quotasOn, !disabledHarnesses.contains(agent) else { return nil }
     return AgentBurn.signInAlert(
       agent: agent, end: quotaHistory.signIn(agent: agent, source: quotaSourceKey),
       now: quotaCheckDate)
@@ -444,8 +485,11 @@ final class UsageStore {
       // Every report rescans all agent logs, so run them one after another, never at once:
       // parallel scans used several gigabytes of RAM and every core, freezing the Mac.
       await summaries?.value
+      // These reports read the quota online: none while quotas are not read.
       for agent in ["codex", "claude"]
-      where (selectedAgent == nil || selectedAgent == agent) && !disabledHarnesses.contains(agent) {
+      where quotasOn && (selectedAgent == nil || selectedAgent == agent)
+        && !disabledHarnesses.contains(agent)
+      {
         await loadHarness(agent, executable: executable, offline: useOffline)
       }
     } catch {
@@ -499,6 +543,12 @@ final class UsageStore {
       rates.isEmpty
       ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
     summary = summary.map { withoutHarnesses($0, disabledHarnesses) }
+    // Quotas not read are not shown anywhere, the Claude and Cursor meters included.
+    if !quotasOn {
+      summary?.cursorAccount = nil
+      summary?.claudeAccount = nil
+      summary?.claudeAccountStatus = nil
+    }
     updated["summary"] = saved?.date
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
   }
@@ -518,7 +568,8 @@ final class UsageStore {
       pendingHistory = nil
     }
     if includeHistory, query.period != .all {
-      let history = SummaryQuery(period: .all, agent: query.agent, agents: query.agents)
+      let history = SummaryQuery(
+        period: .all, agent: query.agent, agents: query.agents, value: query.value)
       // Historic days need a daily backfill, not a rescan on every picker change.
       if !isFresh(history, interval: 86400) { pendingHistory = history }
     }
@@ -656,8 +707,11 @@ final class UsageStore {
   }
 
   func forecast(for agent: String) -> Forecast? {
-    // A disabled harness's quota is neither read nor shown, its session included.
-    guard !disabledHarnesses.contains(agent.replacingOccurrences(of: "-session", with: "")) else {
+    // A disabled harness's quota is neither read nor shown, its session included; no quota is
+    // while quotas are not read, their history kept for when they come back.
+    guard quotasOn,
+      !disabledHarnesses.contains(agent.replacingOccurrences(of: "-session", with: ""))
+    else {
       return nil
     }
     if agent == "cursor" { return cursorForecast() }

@@ -50,7 +50,8 @@ struct CompactHarnessView: View {
           Text(
             store.isLoading
               ? "Loading your subscription limits."
-              : "Sign in to \(harnessName(agent)) and run a session, then refresh."
+              : store.quotaOffReason
+                ?? "Sign in to \(harnessName(agent)) and run a session, then refresh."
           )
           .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
           .fixedSize(horizontal: false, vertical: true)

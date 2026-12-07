@@ -34,7 +34,6 @@ import Testing
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
     defaults.set(executable.path, forKey: "cliPath")
     defaults.set("/fixture", forKey: "codexHomes")
-    defaults.set(true, forKey: "offline")
     var archive = MetricsArchive()
     archive.agents["codex"] = [today: DailyUsage(date: today, cost: 10, tokens: 100)]
     try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
@@ -70,7 +69,7 @@ import Testing
   store.period = .today
   #expect(store.summary?.totals.totalCost == 10)
   try await eventually { !fixture.calls().isEmpty && !store.isLoading }
-  #expect(fixture.calls() == ["summary today --value --agents codex --json --no-color --offline"])
+  #expect(fixture.calls() == ["summary today --value --agents codex --json --no-color"])
 }
 
 @Test @MainActor func changingPeriodDuringSlowReadKeepsLatestSelectionAndReusesCache() async throws
@@ -131,7 +130,7 @@ import Testing
   try await eventually { fixture.calls().count == 1 && !store.isLoading }
   store.selection = "summary"
   try await eventually { fixture.calls().count >= 2 && !store.isLoading }
-  #expect(fixture.calls().last == "summary today --value --json --no-color --offline")
+  #expect(fixture.calls().last == "summary today --value --json --no-color")
   store.selection = "codex"
   try await Task.sleep(for: .milliseconds(400))
   #expect(fixture.calls().count == 2)
@@ -183,7 +182,7 @@ import Testing
       {"totals":{"totalCost":0,"totalTokens":0},"agents":[],"models":[],"cursorAccount":{"includedPercentUsed":20,"grants":[]}}
       """.utf8))
   let cache = ReportCache(
-    source: fixture.folder.appendingPathComponent("fixture").path + "|/fixture|true",
+    source: fixture.folder.appendingPathComponent("fixture").path + "|/fixture|false",
     summaries: ["all": CachedReport(report: report, date: .now)], harnesses: [:])
   try JSONEncoder().encode(cache).write(
     to: fixture.folder.appendingPathComponent("report-cache.json"))

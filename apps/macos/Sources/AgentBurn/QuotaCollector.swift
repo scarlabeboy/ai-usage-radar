@@ -6,6 +6,9 @@ struct QuotaCollectorConfig: Codable, Sendable {
   let codexHomes: String
   /// Harnesses turned off in the settings, whose quota is not read; missing in older files.
   var disabled: [String]? = nil
+  /// Quotas not read (offline mode, or the quota switch off): nothing is collected; missing in
+  /// older files.
+  var paused: Bool? = nil
   var source: String { customPath + "|" + codexHomes }
   /// The app's data folder, apart from Agent Burn's; the test build gets its own.
   static var directory: URL {
@@ -60,6 +63,7 @@ enum QuotaCollector {
     let config = try JSONDecoder().decode(
       QuotaCollectorConfig.self,
       from: Data(contentsOf: directory.appendingPathComponent("quota-collector.json")))
+    guard config.paused != true else { return }
     // Also protect manual invocations and app upgrades from overlapping writes.
     let descriptor = open(
       directory.appendingPathComponent("quota-collector.lock").path,

@@ -235,7 +235,6 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
   store.selection = "codex"
   // No quota read yet: Reset to date shows all time.
@@ -261,7 +260,6 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   // A stored Cursor credit window, which has a start but is not a reset cycle.
   let reading = QuotaReading(
     agent: "cursor", observedAt: Date.now.timeIntervalSince1970 * 1000,
@@ -307,7 +305,6 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
   store.selection = "codex"
   #expect(!store.resets(for: "codex").isEmpty)
@@ -329,7 +326,6 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   // The week started three days ago: its report is read from that day.
   let compact = DateFormatter()
   compact.locale = Locale(identifier: "en_US_POSIX")
@@ -349,7 +345,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
     ], models: [], daily: nil, subscription: nil)
   try ReportCacheFile(directory: folder).save(
     ReportCache(
-      source: "/usr/bin/false|/fixture|true",
+      source: "/usr/bin/false|/fixture|false",
       summaries: ["rtd@\(since):codex": CachedReport(report: report, date: .now)],
       harnesses: [:]))
   try QuotaHistoryFile(directory: folder).commit(
@@ -446,7 +442,6 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   let observed = Date.now.timeIntervalSince1970 * 1000
   try QuotaHistoryFile(directory: folder).commit(
     [

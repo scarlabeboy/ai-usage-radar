@@ -463,13 +463,33 @@ struct SettingsView: View {
 
 /// The Quotas card of the Windows Accounts tab.
 private struct AccountSettings: View {
+  @Environment(UsageStore.self) private var store
   /// Read by `CLIClient.renewsClaudeSignIn` on every CLI run.
   @AppStorage("claudeRenew") private var claudeRenew = false
   var body: some View {
+    @Bindable var store = store
     Section("Quotas") {
-      Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
+      // Shown off in offline mode, and kept for when it ends.
+      Toggle(
+        "Quota reading",
+        isOn: Binding(get: { store.quotasOn }, set: { store.quotas = $0 })
+      )
+      .disabled(store.offline)
       Text(
-        "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
+        store.offline
+          ? "Off in offline mode: quotas come from the Claude and Codex servers."
+          : store.quotas
+            ? "Claude Code and Codex gauges are read online every minute."
+            : "Quotas are no longer read or shown; their history is kept for when they come back."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+      // Renewal only happens on an online quota reading: without one the switch has no effect.
+      Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
+        .disabled(!store.quotasOn)
+      Text(
+        store.quotasOn
+          ? "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
+          : "No effect while quotas are not read online."
       )
       .font(.caption).foregroundStyle(.secondary)
     }
@@ -609,9 +629,11 @@ private struct DataSettings: View {
             : "No regular reading: only at startup or with ⟳."
         )
         .font(.caption).foregroundStyle(.secondary)
-        Toggle("Use cached pricing and limits", isOn: $store.offline)
+        Toggle("Offline mode", isOn: $store.offline)
         Text(
-          "Cached mode skips live subscription requests. Otherwise, the CLI may contact pricing and harness providers."
+          store.offline
+            ? "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not."
+            : "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0)."
         )
         .font(.caption).foregroundStyle(.secondary)
       }

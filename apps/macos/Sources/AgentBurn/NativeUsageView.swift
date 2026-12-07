@@ -435,7 +435,8 @@ struct NativeUsageView: View {
       }
       if alert?.state != .ended {
         Label(
-          "Quota unavailable. Spend and token history are still shown above.",
+          store.quotaOffReason
+            ?? "Quota unavailable. Spend and token history are still shown above.",
           systemImage: "info.circle"
         )
         .font(.caption).foregroundStyle(.secondary)

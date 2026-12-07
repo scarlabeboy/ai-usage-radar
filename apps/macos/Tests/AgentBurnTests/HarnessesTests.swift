@@ -76,7 +76,6 @@ import Testing
   defer { defaults.removePersistentDomain(forName: suite) }
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   try QuotaHistoryFile(directory: folder).commit(
     [
       QuotaReading(
@@ -117,7 +116,6 @@ import Testing
   let defaults = try #require(UserDefaults(suiteName: suite))
   defaults.set("/usr/bin/false", forKey: "cliPath")
   defaults.set("/fixture", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   try QuotaHistoryFile(directory: folder).commit(
     readings, source: "/usr/bin/false|/fixture", failures: failures)
   return UsageStore(defaults: defaults, period: .today, storageDirectory: folder)
@@ -196,4 +194,40 @@ private func quotaReading(
   #expect(store.shownQuotaSource == .claude)
   store.menuBarIcon = .codex
   #expect(store.shownQuotaSource == .codex)
+}
+
+/// Quota reading off, or offline mode, as on Windows: no quota is read or shown, the pages say
+/// why, the summary leaves out its online block, and the background collector reads nothing.
+@Test @MainActor func turningQuotaReadingOffHidesAndStopsQuotas() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let store = try quotaStore(
+    [quotaReading("claude", minutes: 10_080, used: 40)], folder: folder, suite: suite)
+  #expect(store.quotasOn && store.quotaOffReason == nil)
+  #expect(store.menuBarFigure == MenuBarFigure(value: 60, stale: false))
+  store.quotas = false
+  #expect(!store.quotasOn && store.forecast(for: "claude") == nil)
+  #expect(store.menuBarFigure == nil && store.signInAlert(for: "claude") == nil)
+  #expect(store.quotaOffReason == "Quota not read: quota reading is off (Settings › Accounts).")
+  #expect(UserDefaults(suiteName: suite)?.object(forKey: "quotas") as? Bool == false)
+  // The collector reads nothing: with a CLI that fails, no failure is recorded.
+  let config = try JSONDecoder().decode(
+    QuotaCollectorConfig.self,
+    from: Data(contentsOf: folder.appendingPathComponent("quota-collector.json")))
+  #expect(config.paused == true)
+  try await QuotaCollector.collect(directory: folder)
+  #expect(
+    try QuotaHistoryFile(directory: folder).load()?.failures.values.allSatisfy(\.isEmpty) != false)
+  store.quotas = true
+  #expect(store.menuBarFigure == MenuBarFigure(value: 60, stale: false))
+  // Offline mode stops them too, and says so.
+  store.offline = true
+  #expect(!store.quotasOn && store.forecast(for: "claude") == nil)
+  #expect(store.quotaOffReason == "Quota not read: offline mode is on (Settings › Data).")
+  // Without quotas, the summary leaves out its online block and keeps its key.
+  let query = SummaryQuery(period: .today, agent: nil, value: false)
+  #expect(!query.arguments.contains("--value"))
+  #expect(query.cacheKey == SummaryQuery(period: .today, agent: nil).cacheKey)
 }

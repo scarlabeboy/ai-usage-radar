@@ -27,7 +27,6 @@ import Testing
   }
   defaults.set("/nonexistent/render-only-cli", forKey: "cliPath")
   defaults.set("/render", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   let summary = try JSONDecoder().decode(
     SummaryReport.self,
     from: Data(contentsOf: input.appendingPathComponent("agent-burn-summary.json")))
@@ -40,7 +39,7 @@ import Testing
   let storage = output.appendingPathComponent("storage")
   try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
   let cache = ReportCache(
-    source: "/nonexistent/render-only-cli|/render|true",
+    source: "/nonexistent/render-only-cli|/render|false",
     summaries: ["all": CachedReport(report: summary, date: .now)],
     harnesses: [
       "codex": CachedReport(report: codex, date: .now),

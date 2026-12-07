@@ -94,7 +94,8 @@ struct HarnessView: View {
           Text(
             store.isLoading
               ? "Loading local logs and subscription limits. This can take a moment."
-              : "Sign in to this harness and run a session to record limits. Your available spend data appears below."
+              : store.quotaOffReason
+                ?? "Sign in to this harness and run a session to record limits. Your available spend data appears below."
           )
           .font(.system(size: 13)).foregroundStyle(BurnTheme.muted)
           .fixedSize(horizontal: false, vertical: true)
