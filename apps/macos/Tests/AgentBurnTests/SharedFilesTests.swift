@@ -386,3 +386,53 @@ private func calls(_ folder: URL) -> [String] {
   for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
   #expect(calls(folder).filter { $0 == full }.count == 1)
 }
+
+/// ⟳ on the overview over all time with a fresh report, then Reset to date (the same read with
+/// quotas off) before the read starts: the forced read still runs.
+@Test @MainActor func aForcedReadAskedAgainStaysForced() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.shared.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  let store = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
+  await store.refresh()
+  try FileManager.default.removeItem(at: folder.appendingPathComponent("calls"))
+  let refresh = Task { await store.refresh() }
+  await Task.yield()
+  store.period = .rtd
+  await refresh.value
+  for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+  #expect(calls(folder).contains("summary --json --no-color"))
+}
+
+/// A damaged shared `report-cache.json` is set aside without replacing the old cache set aside
+/// before.
+@Test func theOldCacheSetAsideStays() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let aside = folder.appendingPathComponent("report-cache.mac-old.json")
+  try Data("old".utf8).write(to: aside)
+  try Data("{".utf8).write(to: folder.appendingPathComponent("report-cache.json"))
+  _ = try ReportCacheFile(directory: folder).load(source: "s")
+  #expect(try String(contentsOf: aside, encoding: .utf8) == "old")
+  let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+  #expect(names.contains { $0.hasPrefix("report-cache.mac-old-") })
+  #expect(!names.contains("report-cache.json"))
+}
+
+/// A damaged `daily-metrics.json` whose recovery copy holds no harness yet is written again too.
+@Test @MainActor func aDamagedEmptyDaysFileIsWrittenAgain() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.shared.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let file = MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json"))
+  try file.save(MetricsArchive())
+  try file.save(MetricsArchive())
+  try Data("{".utf8).write(to: file.url)
+  let store = try store(output: scan(cost: 3, day: "2026-09-01"), folder: folder, suite: suite)
+  #expect(file.primaryIsReadable && store.errors["archive"] == nil)
+}

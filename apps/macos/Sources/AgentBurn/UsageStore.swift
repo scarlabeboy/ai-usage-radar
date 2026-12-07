@@ -289,13 +289,18 @@ final class UsageStore {
       }) where !offline && metricsRecordsDays(for: key) {
         archive.ingest(saved.report)
       }
+      // Written only when something changed, or the first time: another computer dates its
+      // copy by this file, so a launch alone must not make an old copy look new.
+      // A damaged file, read from its recovery copy, is written again at once, even empty.
+      let damaged =
+        FileManager.default.fileExists(atPath: archiveURL.path) && !archiveFile.primaryIsReadable
+      if damaged
+        || (!archive.agents.isEmpty
+          && (!archiveFile.primaryIsReadable || (try? encoder.encode(archive)) != loaded))
+      {
+        try archiveFile.save(archive)
+      }
       if !archive.agents.isEmpty {
-        // Written only when something changed, or the first time: another computer dates its
-        // copy by this file, so a launch alone must not make an old copy look new.
-        // A damaged file, read from its recovery copy, is written again at once.
-        if !archiveFile.primaryIsReadable || (try? encoder.encode(archive)) != loaded {
-          try archiveFile.save(archive)
-        }
         summary = archive.report(
           period: effectivePeriod, live: summary, resetStart: resetStartDate)
       }
@@ -614,7 +619,9 @@ final class UsageStore {
     if let waiting = pendingSummary, waiting.force, waiting.query == history, query != history {
       pendingHistory = (history, true)
     }
-    pendingSummary = force || !isFresh(query) ? (query, force) : nil
+    // The same read asked again (another period giving the same query) stays forced if it was.
+    let forced = force || (pendingSummary.map { $0.force && $0.query == query } ?? false)
+    pendingSummary = forced || !isFresh(query) ? (query, forced) : nil
     // One waiting with another harness list (one just turned off), or still asking for the
     // quotas once their reading is off, is dropped.
     if pendingHistory?.query != history { pendingHistory = nil }

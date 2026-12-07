@@ -154,8 +154,12 @@ struct ReportCacheFile {
         at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
       guard (try? old.write(to: url, options: .atomic)) != nil else { return }
     }
-    let aside = directory.appendingPathComponent("report-cache.mac-old.json")
-    try? manager.removeItem(at: aside)
+    // One already set aside stays: a later one (a damaged shared file) gets the time in its name.
+    var aside = directory.appendingPathComponent("report-cache.mac-old.json")
+    if manager.fileExists(atPath: aside.path) {
+      let ms = Int64(Date().timeIntervalSince1970 * 1000)
+      aside = directory.appendingPathComponent("report-cache.mac-old-\(ms).json")
+    }
     try? manager.moveItem(at: legacy, to: aside)
   }
 
