@@ -38,3 +38,15 @@ import Testing
   #expect(modelDisplayName("gpt-5") == "gpt-5")
   #expect(modelPricingTip(nil, model: "codex-auto-review@gpt-5").text.contains("rate of gpt-5"))
 }
+
+@Test func modelRowsSortLikeTheWindowsTable() {
+  let rows = [
+    ModelUsage(model: "b", totalCost: 2, totalTokens: 50),
+    ModelUsage(model: "a", totalCost: 2, totalTokens: 10),
+    ModelUsage(model: "c", totalCost: 9, totalTokens: 5),
+  ]
+  #expect(sortModelRows(rows, by: .spend, descending: true).map(\.model) == ["c", "a", "b"])
+  #expect(sortModelRows(rows, by: .tokens, descending: true).map(\.model) == ["b", "a", "c"])
+  #expect(sortModelRows(rows, by: .model, descending: false).map(\.model) == ["a", "b", "c"])
+  #expect(sortModelRows(rows, by: .model, descending: true).map(\.model) == ["c", "b", "a"])
+}

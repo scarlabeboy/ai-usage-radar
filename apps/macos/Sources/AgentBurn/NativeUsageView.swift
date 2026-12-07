@@ -62,7 +62,6 @@ struct NativeUsageView: View {
               )
               .font(.caption).foregroundStyle(.secondary)
               ModelUsageTable(models: models, total: recovered.totalCost, pricing: store.summary?.pricing)
-                .frame(height: 280)
             }.padding(.top, 12)
           }
           .font(.system(size: 13, weight: .semibold))
@@ -312,8 +311,6 @@ struct NativeUsageView: View {
             ? models.reduce(0) { $0 + $1.totalCost } : cost,
           pricing: store.summary?.pricing
         )
-        .frame(height: CGFloat(min(9, max(3, models.count))) * 24 + 36)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       }
     }
     .burnCard()
@@ -388,44 +385,121 @@ struct NativeUsageView: View {
   }
 }
 
+enum ModelSortKey: CaseIterable, Sendable {
+  case model, tokens, spend, share
+  var title: String {
+    switch self {
+    case .model: "Model"
+    case .tokens: "Tokens"
+    case .spend: "Spend"
+    case .share: "Share"
+    }
+  }
+  var numeric: Bool { self != .model }
+}
+
+/// The order of the Windows models table: by the chosen column, then by name.
+func sortModelRows(_ rows: [ModelUsage], by key: ModelSortKey, descending: Bool) -> [ModelUsage] {
+  rows.sorted { a, b in
+    let order: ComparisonResult
+    switch key {
+    case .model: order = a.model.localizedStandardCompare(b.model)
+    case .tokens: order = a.totalTokens == b.totalTokens ? .orderedSame : (a.totalTokens < b.totalTokens ? .orderedAscending : .orderedDescending)
+    case .spend, .share: order = a.totalCost == b.totalCost ? .orderedSame : (a.totalCost < b.totalCost ? .orderedAscending : .orderedDescending)
+    }
+    if order == .orderedSame { return a.model.localizedStandardCompare(b.model) == .orderedAscending }
+    return descending ? order == .orderedDescending : order == .orderedAscending
+  }
+}
+
+/// Every model on its own row, as in the Windows app: no inner scrolling, no cut-off row.
 private struct ModelUsageTable: View {
   let models: [ModelUsage]
   let total: Double
   /// Reference rates by model; `nil` hides the rate badges.
   var pricing: [String: ModelPricing]? = nil
-  @State private var order = [KeyPathComparator(\ModelUsage.totalCost, order: .reverse)]
+  @State private var sortKey = ModelSortKey.spend
+  @State private var descending = true
+  private let numberWidth: CGFloat = 100
+  private let shareWidth: CGFloat = 120
+
   var body: some View {
-    Table(models.sorted(using: order), sortOrder: $order) {
-      TableColumn("Model", value: \.model) { model in
-        HStack(spacing: 7) {
-          if let pricing {
-            let tip = modelPricingTip(pricing[model.model], model: model.model)
-            // The rate badge of the Windows app: the spend glyph, greyed when no rate is known.
-            IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.radar, size: 18)
-              .burnTip(tip.text)
-          }
-          Text(modelDisplayName(model.model)).burnTip(model.model)
-        }
+    VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        header(.model).frame(maxWidth: .infinity, alignment: .leading)
+        header(.tokens).frame(width: numberWidth, alignment: .trailing)
+        header(.spend).frame(width: numberWidth, alignment: .trailing)
+        header(.share).frame(width: shareWidth, alignment: .trailing)
       }
-      TableColumn("Tokens", value: \.totalTokens) { model in
-        Text(tokens(model.totalTokens)).monospacedDigit().foregroundStyle(.secondary)
-      }.width(100)
-      TableColumn("Spend", value: \.totalCost) { model in
-        Text(currency(model.totalCost)).monospacedDigit()
-      }.width(100)
-      TableColumn("Share") { model in
-        let share = total > 0 ? max(0, min(1, model.totalCost / total)) : 0
-        HStack(spacing: 8) {
-          Capsule().fill(BurnTheme.track).frame(width: 44, height: 4)
-            .overlay(alignment: .leading) {
-              Capsule().fill(BurnTheme.radar).frame(width: max(2, 44 * share), height: 4)
-            }
-            .accessibilityHidden(true)
-          Text(total > 0 ? share.formatted(.percent.precision(.fractionLength(1))) : "—")
-            .monospacedDigit().foregroundStyle(.secondary)
-        }
-      }.width(120)
-    }.tableStyle(.inset(alternatesRowBackgrounds: true))
+      .padding(.horizontal, 10).padding(.vertical, 7)
+      Divider()
+      ForEach(Array(sortModelRows(models, by: sortKey, descending: descending).enumerated()), id: \.element.id) { index, model in
+        row(model)
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(index.isMultiple(of: 2) ? Color.clear : BurnTheme.track.opacity(0.5))
+      }
+    }
+    .background(BurnTheme.track.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+  }
+
+  /// The same column flips the order; another starts with names A to Z and numbers largest first.
+  private func header(_ key: ModelSortKey) -> some View {
+    Button {
+      if sortKey == key { descending.toggle() } else { sortKey = key; descending = key.numeric }
+    } label: {
+      HStack(spacing: 3) {
+        Text(key.title)
+        if sortKey == key { Image(systemName: descending ? "chevron.down" : "chevron.up").imageScale(.small) }
+      }
+      .font(.system(size: 11, weight: sortKey == key ? .semibold : .medium))
+      .foregroundStyle(sortKey == key ? .primary : .secondary)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Sort by \(key.title)")
+  }
+
+  private func row(_ model: ModelUsage) -> some View {
+    let share = total > 0 ? max(0, min(1, model.totalCost / total)) : 0
+    return HStack(spacing: 12) {
+      HStack(spacing: 7) {
+        if let pricing { PricingBadge(tip: modelPricingTip(pricing[model.model], model: model.model)) }
+        Text(modelDisplayName(model.model)).lineLimit(1).truncationMode(.middle).burnTip(model.model)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Text(tokens(model.totalTokens)).foregroundStyle(.secondary)
+        .frame(width: numberWidth, alignment: .trailing)
+      Text(currency(model.totalCost))
+        .frame(width: numberWidth, alignment: .trailing)
+      HStack(spacing: 8) {
+        Capsule().fill(BurnTheme.track).frame(width: 44, height: 4)
+          .overlay(alignment: .leading) {
+            Capsule().fill(BurnTheme.radar).frame(width: max(2, 44 * share), height: 4)
+          }
+          .accessibilityHidden(true)
+        Text(total > 0 ? share.formatted(.percent.precision(.fractionLength(1))) : "—")
+          .foregroundStyle(.secondary)
+      }
+      .frame(width: shareWidth, alignment: .trailing)
+    }
+    .font(.system(size: 12)).monospacedDigit()
+  }
+}
+
+/// The rate badge of the Windows app: the spend glyph, greyed when no rate is known. Its rates
+/// show in a bubble on hover (or click), which a plain help tag inside a table did not do reliably.
+private struct PricingBadge: View {
+  let tip: (text: String, muted: Bool)
+
+  var body: some View {
+    // The app bubble, as on every other control.
+    IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.radar, size: 18)
+      .contentShape(Rectangle())
+      .burnTip(tip.text)
+      .accessibilityElement()
+      .accessibilityLabel("Model rates")
+      .accessibilityValue(tip.text)
   }
 }
 
