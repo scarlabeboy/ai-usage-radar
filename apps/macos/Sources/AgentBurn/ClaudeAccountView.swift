@@ -134,7 +134,10 @@ struct ClaudeAccountView: View {
             ClaudeLimitPanel(
               title: "5-hour session", forecast: session,
               samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
-              now: now, tint: tint, used: account?.sessionUsedPercent,
+              now: now, tint: tint,
+              // A meter with a reset says when it ends; without one, only a recent one counts.
+              used: account?.sessionResetsAtMs != nil
+                ? account?.sessionUsedPercent : sessionMeterUse(account, now: now),
               resetsAt: sessionReset, stale: stale, idle: layout.idle,
               cycles: store.pastCycles(
                 for: sessionQuotaAgent(agent), before: session?.reset ?? now,

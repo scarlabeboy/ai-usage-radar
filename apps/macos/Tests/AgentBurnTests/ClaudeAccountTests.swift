@@ -286,6 +286,7 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   }
   #expect(sessionMeterUse(meter(hoursAgo: 1), now: now) == 40)
   #expect(sessionMeterUse(meter(hoursAgo: 6), now: now) == nil)
+  #expect(sessionMeterUse(meter(hoursAgo: 5), now: now) == nil)
   #expect(sessionMeterUse(meter(hoursAgo: 1, reset: 1), now: now) == nil)
   #expect(sessionMeterUse(nil, now: now) == nil)
 }
