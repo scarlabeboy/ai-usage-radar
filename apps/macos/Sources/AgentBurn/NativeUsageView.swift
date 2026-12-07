@@ -1,6 +1,10 @@
 import Charts
 import SwiftUI
 
+/// The "Subscription economics, token costs and weekly trends" block of the Codex and Claude Code
+/// pages, left unfinished upstream and not in the Windows app: hidden until it is redone.
+private let showsSubscriptionEconomics = false
+
 struct NativeUsageView: View {
   @Environment(UsageStore.self) private var store
   let agent: String?
@@ -92,7 +96,7 @@ struct NativeUsageView: View {
           .font(.system(size: 13, weight: .semibold))
           .burnCard()
         }
-        if let agent, let report = store.reports[agent] {
+        if showsSubscriptionEconomics, let agent, let report = store.reports[agent] {
           Group {
             DisclosureGroup("Subscription economics, token costs and weekly trends") {
               VStack(alignment: .leading, spacing: 20) {
