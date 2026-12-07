@@ -6,12 +6,16 @@ struct SummaryQuery: Equatable {
   /// The first day read (`yyyyMMdd`), for Reset to date: the CLI reads from the reset day, as the
   /// Windows app does (`rangeFor("rtd")`).
   var since: String? = nil
+  /// The harnesses read by an all-harness report when some are disabled, as `scanAgents` on
+  /// Windows; nil reads them all.
+  var agents: [String]? = nil
   /// The report's key without the harness: an all-harness report can serve a focused request.
   var periodKey: String { since.map { "rtd@" + $0 } ?? period.rawValue }
   var cacheKey: String { periodKey + (agent.map { ":" + $0 } ?? "") }
   var arguments: [String] {
     (since.map { ["summary", "--since", $0, "--value"] } ?? period.arguments)
-      + (agent.map { ["--agents", $0] } ?? [])
+      + (agent.map { ["--agents", $0] } ?? agents.map { ["--agents", $0.joined(separator: ",")] }
+        ?? [])
   }
 }
 

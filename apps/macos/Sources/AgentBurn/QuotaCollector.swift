@@ -4,6 +4,8 @@ import Foundation
 struct QuotaCollectorConfig: Codable, Sendable {
   let customPath: String
   let codexHomes: String
+  /// Harnesses turned off in the settings, whose quota is not read; missing in older files.
+  var disabled: [String]? = nil
   var source: String { customPath + "|" + codexHomes }
   /// The app's data folder, apart from Agent Burn's; the test build gets its own.
   static var directory: URL {
@@ -79,7 +81,8 @@ enum QuotaCollector {
     var signIns: [String: SignInEnd?] = [:]
     await withTaskGroup(of: (String, [QuotaReading], String?, [String: SignInEnd?]).self) {
       group in
-      for agent in ["codex", "claude"] {
+      let disabled = config.disabled ?? []
+      for agent in ["codex", "claude"] where !disabled.contains(agent) {
         group.addTask {
           do {
             let executable = try CLIClient.executable(customPath: config.customPath)
@@ -89,7 +92,9 @@ enum QuotaCollector {
               environment: environment, timeout: 45)
             guard collected.agent == agent else { throw CLIError.invalidOutput }
             if collected.window == nil, let ended = collected.signInEndedAt, ended.isFinite {
-              return (agent, [], signInEndedFailure(agent), [agent: SignInEnd(endsAt: ended, ended: true)])
+              return (
+                agent, [], signInEndedFailure(agent), [agent: SignInEnd(endsAt: ended, ended: true)]
+              )
             }
             guard let window = collected.window else { throw CLIError.invalidOutput }
             let reading = QuotaReading(
@@ -117,30 +122,32 @@ enum QuotaCollector {
           }
         }
       }
-      group.addTask {
-        do {
-          let executable = try CLIClient.executable(customPath: config.customPath)
-          let collected = try await CLIClient.read(
-            CollectedQuota.self,
-            executable: executable, arguments: ["summary", "--value"], offline: false,
-            environment: environment, timeout: 45)
-          guard collected.agent == "cursor", collected.observedAt.isFinite,
-            abs(Date(timeIntervalSince1970: collected.observedAt / 1000).timeIntervalSinceNow)
-              <= 90
-          else { throw CLIError.invalidOutput }
-          guard let window = collected.window, window.isValid else {
-            return ("cursor", [], nil, [:])
+      if !disabled.contains("cursor") {
+        group.addTask {
+          do {
+            let executable = try CLIClient.executable(customPath: config.customPath)
+            let collected = try await CLIClient.read(
+              CollectedQuota.self,
+              executable: executable, arguments: ["summary", "--value"], offline: false,
+              environment: environment, timeout: 45)
+            guard collected.agent == "cursor", collected.observedAt.isFinite,
+              abs(Date(timeIntervalSince1970: collected.observedAt / 1000).timeIntervalSinceNow)
+                <= 90
+            else { throw CLIError.invalidOutput }
+            guard let window = collected.window, window.isValid else {
+              return ("cursor", [], nil, [:])
+            }
+            return (
+              "cursor",
+              [QuotaReading(agent: "cursor", observedAt: collected.observedAt, window: window)],
+              nil, [:]
+            )
+          } catch {
+            return (
+              "cursor", [],
+              "Live Cursor credits could not be collected. The last reading is preserved.", [:]
+            )
           }
-          return (
-            "cursor",
-            [QuotaReading(agent: "cursor", observedAt: collected.observedAt, window: window)],
-            nil, [:]
-          )
-        } catch {
-          return (
-            "cursor", [],
-            "Live Cursor credits could not be collected. The last reading is preserved.", [:]
-          )
         }
       }
       for await (agent, readings, error, signIn) in group {

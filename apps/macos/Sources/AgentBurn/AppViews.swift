@@ -13,7 +13,7 @@ struct MenuPopover: View {
           .frame(width: 26, height: 26).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
-          Text(store.quotaSource.label + " " + menuBarQuotaText(store.remainingPercent))
+          Text(store.shownQuotaSource.label + " " + menuBarQuotaText(store.remainingPercent))
             .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
         }
         Spacer()
@@ -21,7 +21,7 @@ struct MenuPopover: View {
           ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
         }
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
-      PopoverTabs(selection: $store.selection)
+      PopoverTabs(selection: $store.selection, shown: store.shownSubscriptions)
         .padding(.horizontal, 14).padding(.bottom, 14)
       ScrollView {
         Group {
@@ -76,10 +76,13 @@ struct MenuPopover: View {
 
 private struct PopoverTabs: View {
   @Binding var selection: String
+  /// The subscriptions shown, as in the side bar.
+  let shown: [String]
   @Namespace private var pill
-  private let tabs: [(id: String, label: String)] = [
-    ("summary", "General"), ("codex", "Codex"), ("claude", "Claude"), ("cursor", "Cursor"),
-  ]
+  private var tabs: [(id: String, label: String)] {
+    [("summary", "General"), ("codex", "Codex"), ("claude", "Claude"), ("cursor", "Cursor")]
+      .filter { $0.id == "summary" || shown.contains($0.id) }
+  }
   var body: some View {
     HStack(spacing: 2) {
       ForEach(tabs, id: \.id) { tab in
@@ -261,9 +264,8 @@ private struct SidebarLock: NSViewRepresentable {
 
 private struct DashboardSidebar: View {
   @Environment(UsageStore.self) private var store
-  private let subscriptions = ["codex", "claude", "cursor"]
   private var others: [String] {
-    store.knownAgents.filter { !subscriptions.contains($0) }
+    store.knownAgents.filter { !subscriptionHarnesses.contains($0) }
   }
   private var selection: Binding<String?> {
     Binding(get: { store.selection }, set: { if let value = $0 { store.selection = value } })
@@ -278,20 +280,22 @@ private struct DashboardSidebar: View {
           spend(store.sidebarSpend(for: nil))
         }
       }
-      Section("Subscriptions") {
-        ForEach(subscriptions, id: \.self) { agent in
-          // As on Windows: the spend like any harness, then the quota under the name while read.
-          VStack(alignment: .leading, spacing: 5) {
-            row(id: agent, title: harnessName(agent)) {
-              HarnessIcon(agent: agent, size: 20)
-            } flag: {
-              signInFlag(agent)
-            } trailing: {
-              spend(store.sidebarSpend(for: agent))
+      if !store.shownSubscriptions.isEmpty {
+        Section("Subscriptions") {
+          ForEach(store.shownSubscriptions, id: \.self) { agent in
+            // As on Windows: the spend like any harness, then the quota under the name while read.
+            VStack(alignment: .leading, spacing: 5) {
+              row(id: agent, title: harnessName(agent)) {
+                HarnessIcon(agent: agent, size: 20)
+              } flag: {
+                signInFlag(agent)
+              } trailing: {
+                spend(store.sidebarSpend(for: agent))
+              }
+              quotaLine(agent)
             }
-            quotaLine(agent)
+            .tag(agent)
           }
-          .tag(agent)
         }
       }
       if !others.isEmpty {
@@ -428,8 +432,14 @@ struct QuotaSourceSettings: View {
   var body: some View {
     @Bindable var store = store
     Section("Menu bar quota") {
-      Picker("Show remaining", selection: $store.quotaSource) {
-        ForEach(QuotaSource.allCases) { source in
+      // A disabled harness's quota is not read: the picker offers the others, and shows the one
+      // the menu bar falls back to.
+      Picker(
+        "Show remaining",
+        selection: Binding(get: { store.shownQuotaSource }, set: { store.quotaSource = $0 })
+      ) {
+        ForEach(QuotaSource.allCases.filter { !store.disabledHarnesses.contains($0.rawValue) }) {
+          source in
           Text(source.label).tag(source)
         }
       }
@@ -464,6 +474,70 @@ struct SettingsView: View {
     }
     .frame(width: 560, height: 520)
     .tint(BurnTheme.radar)
+  }
+}
+
+/// The Harnesses card of the Windows settings (`HarnessSettings.tsx`): the harnesses read, the
+/// ones turned off and the ones never seen, each read one with its switch.
+private struct HarnessSettings: View {
+  @Environment(UsageStore.self) private var store
+  @State private var activeOpen = true
+  @State private var disabledOpen = false
+  @State private var undetectedOpen = false
+
+  var body: some View {
+    let groups = store.harnessGroups
+    let lastActive = groups.active.count <= 1
+    Section("Harnesses") {
+      group("Active", groups.active, open: $activeOpen) { id in
+        Toggle("Read \(harnessName(id))", isOn: Binding(get: { true }, set: { _ in disable(id) }))
+          .disabled(lastActive)
+          .burnTip(lastActive ? "At least one harness must stay active" : "")
+      }
+      group("Disabled", groups.disabled, open: $disabledOpen) { id in
+        Toggle("Read \(harnessName(id))", isOn: Binding(get: { false }, set: { _ in enable(id) }))
+      }
+      group("Not detected", groups.undetected, open: $undetectedOpen)
+      Text(
+        "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+    }
+  }
+
+  private func group(
+    _ title: String, _ ids: [String], open: Binding<Bool>,
+    control: ((String) -> some View)? = nil as ((String) -> EmptyView)?
+  ) -> some View {
+    DisclosureGroup(isExpanded: open) {
+      if ids.isEmpty {
+        Text("None").foregroundStyle(.secondary)
+      }
+      ForEach(ids, id: \.self) { id in
+        HStack(spacing: 8) {
+          HarnessIcon(agent: id, size: 18)
+          Text(harnessName(id))
+          Spacer()
+          if let control {
+            control(id).labelsHidden().toggleStyle(.switch).controlSize(.small)
+          }
+        }
+        .opacity(control == nil ? 0.6 : 1)
+      }
+    } label: {
+      // The whole title opens the group, as the Windows summary line does.
+      (Text(title) + Text(" (\(ids.count))").foregroundStyle(.secondary))
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        .onTapGesture { withAnimation { open.wrappedValue.toggle() } }
+    }
+  }
+
+  private func disable(_ id: String) {
+    store.disabledHarnesses = (store.disabledHarnesses + [id]).sorted()
+  }
+
+  private func enable(_ id: String) {
+    store.disabledHarnesses.removeAll { $0 == id }
   }
 }
 
@@ -537,6 +611,7 @@ private struct DataSettings: View {
         )
         .font(.caption).foregroundStyle(.secondary)
       }
+      HarnessSettings()
       Section("Refresh") {
         Picker("Automatically refresh", selection: $store.refreshMinutes) {
           Text("Every minute").tag(1)

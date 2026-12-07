@@ -39,7 +39,11 @@ final class UsageStore {
     // Reset to date on a subscription page reads from its reset day; elsewhere it is all time.
     guard effectivePeriod == .rtd,
       let since = UsagePeriod.rtd.dateBounds(now: .now, resetStart: resetStartDate).0
-    else { return SummaryQuery(period: period == .rtd ? .all : period, agent: agent) }
+    else {
+      return SummaryQuery(
+        period: period == .rtd ? .all : period, agent: agent,
+        agents: agent == nil ? scannedHarnesses : nil)
+    }
     return SummaryQuery(
       period: .rtd, agent: agent, since: since.replacingOccurrences(of: "-", with: ""))
   }
@@ -75,6 +79,23 @@ final class UsageStore {
   var quotaSource: QuotaSource {
     didSet { defaults.set(quotaSource.rawValue, forKey: "quotaSource") }
   }
+  /// Harnesses turned off in the settings: not read, and out of the totals and quotas, as in the
+  /// Windows app (`harnessStates`).
+  var disabledHarnesses: [String] {
+    didSet {
+      guard oldValue != disabledHarnesses else { return }
+      defaults.set(disabledHarnesses, forKey: "disabledHarnesses")
+      if disabledHarnesses.contains(selection) { selection = "summary" }
+      configureQuotaCollector()
+      publishSummary()
+      if started { queueSummary(force: true) }
+    }
+  }
+  /// The menu bar's quota: the one chosen, or the first one left on while it is disabled.
+  var shownQuotaSource: QuotaSource {
+    guard disabledHarnesses.contains(quotaSource.rawValue) else { return quotaSource }
+    return QuotaSource.allCases.first { !disabledHarnesses.contains($0.rawValue) } ?? quotaSource
+  }
   var quotaChartRange: QuotaChartRange {
     didSet { defaults.set(quotaChartRange.rawValue, forKey: "quotaChartRange") }
   }
@@ -88,6 +109,7 @@ final class UsageStore {
   private var quotaSourceKey: String { customPath + "|" + codexHomes }
   private var quotaFileDate: Date?
   private var configuredQuotaSource: String?
+  private var configuredDisabled: [String]?
   private var collectedQuotaSource: String?
   private var quotaCollectionDate: Date?
   private var isCollectingQuotas = false
@@ -108,10 +130,25 @@ final class UsageStore {
   var recoveredCursor: AgentUsage? {
     cache?.summaries["cursor-recovered"]?.report.agents.first { $0.agent == "cursor" }
   }
-  var knownAgents: [String] {
+  /// Every harness that has shown data once, disabled or not (`seen` on Windows): the archive
+  /// keeps their days.
+  var seenHarnesses: [String] {
     Set(
       (summary?.agents.map(\.agent) ?? []) + (cache?.agentNames ?? []) + Array(archive.agents.keys)
     ).sorted()
+  }
+  var knownAgents: [String] { seenHarnesses.filter { !disabledHarnesses.contains($0) } }
+  var harnessGroups: HarnessGroups {
+    AgentBurn.harnessGroups(seen: seenHarnesses, disabled: disabledHarnesses)
+  }
+  /// The subscriptions of the side bar, as on Windows: those with data or a quota read.
+  var shownSubscriptions: [String] {
+    subscriptionHarnesses.filter { id in
+      knownAgents.contains(id) || (id != "cursor" && forecast(for: id) != nil)
+    }
+  }
+  private var scannedHarnesses: [String]? {
+    scanAgents(disabled: disabledHarnesses, seen: seenHarnesses)
   }
   private var sourceKey: String { customPath + "|" + codexHomes + "|" + String(offline) }
   private var started = false
@@ -127,6 +164,7 @@ final class UsageStore {
         home: FileManager.default.homeDirectoryForCurrentUser.path,
         inherited: ProcessInfo.processInfo.environment["CODEX_HOME"])
     offline = defaults.bool(forKey: "offline")
+    disabledHarnesses = defaults.stringArray(forKey: "disabledHarnesses") ?? []
     // Each refresh rescans every agent log, so short intervals are opt-in, not the default.
     refreshMinutes =
       defaults.object(forKey: "refreshMinutes") == nil
@@ -237,11 +275,15 @@ final class UsageStore {
   }
 
   private func configureQuotaCollector() {
-    guard configuredQuotaSource != quotaSourceKey else { return }
+    guard configuredQuotaSource != quotaSourceKey || configuredDisabled != disabledHarnesses
+    else { return }
     do {
-      try QuotaCollectorConfig(customPath: customPath, codexHomes: codexHomes)
-        .save(directory: cacheURL.deletingLastPathComponent())
+      try QuotaCollectorConfig(
+        customPath: customPath, codexHomes: codexHomes, disabled: disabledHarnesses
+      )
+      .save(directory: cacheURL.deletingLastPathComponent())
       configuredQuotaSource = quotaSourceKey
+      configuredDisabled = disabledHarnesses
       errors["quotaConfig"] = nil
     } catch {
       errors["quotaConfig"] = "Background quota settings could not be saved."
@@ -277,7 +319,7 @@ final class UsageStore {
     let retryDue = now.timeIntervalSince(quotaCollectionDate ?? .distantPast) >= 60
     // Registration is not evidence of successful collection: launchd can stay
     // enabled after a spawn failure. Recover before readings become stale.
-    var agents = ["codex", "claude"]
+    var agents = ["codex", "claude"].filter { !disabledHarnesses.contains($0) }
     if cursorHasPromotionalCredits(summary?.cursorAccount) { agents.append("cursor") }
     let overdue = agents.contains { agent in
       guard let reading = quotaHistory.latest(agent: agent, source: quotaSourceKey) else {
@@ -340,7 +382,8 @@ final class UsageStore {
 
   /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.
   func signInAlert(for agent: String) -> SignInAlert? {
-    AgentBurn.signInAlert(
+    guard !disabledHarnesses.contains(agent) else { return nil }
+    return AgentBurn.signInAlert(
       agent: agent, end: quotaHistory.signIn(agent: agent, source: quotaSourceKey),
       now: quotaCheckDate)
   }
@@ -372,7 +415,8 @@ final class UsageStore {
       // Every report rescans all agent logs, so run them one after another, never at once:
       // parallel scans used several gigabytes of RAM and every core, freezing the Mac.
       await summaries?.value
-      for agent in ["codex", "claude"] where selectedAgent == nil || selectedAgent == agent {
+      for agent in ["codex", "claude"]
+      where (selectedAgent == nil || selectedAgent == agent) && !disabledHarnesses.contains(agent) {
         await loadHarness(agent, executable: executable, offline: useOffline)
       }
     } catch {
@@ -420,6 +464,7 @@ final class UsageStore {
     summary?.pricing =
       rates.isEmpty
       ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
+    summary = summary.map { withoutHarnesses($0, disabledHarnesses) }
     updated["summary"] = saved?.date
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
   }
@@ -436,7 +481,7 @@ final class UsageStore {
     pendingSummary = force || !isFresh(query) ? (query, force) : nil
     if pendingHistory?.agent != query.agent { pendingHistory = nil }
     if includeHistory, query.period != .all {
-      let history = SummaryQuery(period: .all, agent: query.agent)
+      let history = SummaryQuery(period: .all, agent: query.agent, agents: query.agents)
       // Historic days need a daily backfill, not a rescan on every picker change.
       if !isFresh(history, interval: 86400) { pendingHistory = history }
     }
@@ -548,7 +593,7 @@ final class UsageStore {
 
   var remainingPercent: Double? {
     remainingQuota(
-      for: quotaSource, forecast: forecast(for: quotaSource.rawValue),
+      for: shownQuotaSource, forecast: forecast(for: shownQuotaSource.rawValue),
       cursorAccount: summary?.cursorAccount, claudeAccount: summary?.claudeAccount)
   }
 
@@ -563,6 +608,10 @@ final class UsageStore {
   }
 
   func forecast(for agent: String) -> Forecast? {
+    // A disabled harness's quota is neither read nor shown, its session included.
+    guard !disabledHarnesses.contains(agent.replacingOccurrences(of: "-session", with: "")) else {
+      return nil
+    }
     if agent == "cursor" { return cursorForecast() }
     if let reading = quotaHistory.current(agent: agent, source: quotaSourceKey) {
       return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
@@ -654,7 +703,7 @@ final class UsageStore {
   /// have one (Cursor's credit window is not a reset cycle), and it is the start of the current
   /// window: a detected reset is dated when it was seen, and a cycle that stays at 0% leaves none.
   var resetStartDate: Date? {
-    resetStart(for: selection == "summary" ? quotaSource.rawValue : selection)
+    resetStart(for: selection == "summary" ? shownQuotaSource.rawValue : selection)
   }
 
   func resetStart(for agent: String) -> Date? {
@@ -678,7 +727,9 @@ final class UsageStore {
     var report = summary
     if period == .rtd, !archive.agents.isEmpty {
       let start = agent.flatMap(resetStart(for:))
-      report = archive.report(period: start == nil ? .all : .rtd, live: nil, resetStart: start)
+      report = withoutHarnesses(
+        archive.report(period: start == nil ? .all : .rtd, live: nil, resetStart: start),
+        disabledHarnesses)
     }
     guard let agent else { return report?.totals.totalCost }
     // A harness with nothing spent in the period is at 0, as Windows' `filterReport` keeps it;

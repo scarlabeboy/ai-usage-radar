@@ -59,17 +59,7 @@ struct MetricsArchive: Codable {
         totalTokens: days.reduce(0) { $0 + ($1.tokens ?? 0) },
         models: current?.models, daily: days, tokenBreakdown: current?.tokenBreakdown)
     }
-    let grouped = Dictionary(grouping: usages.flatMap { $0.daily ?? [] }, by: \.date)
-    let days = grouped.keys.sorted().map { date in
-      let bucket = grouped[date]!
-      let cursorCosts = bucket.compactMap(\.cursorModelsCost)
-      let cursorTokens = bucket.compactMap(\.cursorModelsTokens)
-      return DailyUsage(
-        date: date, cost: bucket.reduce(0) { $0 + $1.cost },
-        tokens: bucket.reduce(0) { $0 + ($1.tokens ?? 0) },
-        cursorModelsCost: cursorCosts.isEmpty ? nil : cursorCosts.reduce(0, +),
-        cursorModelsTokens: cursorTokens.isEmpty ? nil : cursorTokens.reduce(0, +))
-    }
+    let days = combinedDays(usages)
     var report = SummaryReport(
       totals: Totals(
         totalCost: usages.reduce(0) { $0 + $1.totalCost },
