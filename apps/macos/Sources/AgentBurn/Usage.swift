@@ -61,6 +61,8 @@ struct HarnessReport: Codable, Sendable {
   let imageGenerations: ImageUsage?
   var resetCreditsAvailable: Int? = nil
   var limitUsageDaily: [LimitUsageDay]? = nil
+  /// Codex's 5-hour window, beside the weekly one.
+  var sessionWindow: QuotaWindow? = nil
 }
 
 struct SubscriptionReport: Codable, Sendable {
@@ -75,6 +77,8 @@ struct SubscriptionAgent: Codable, Identifiable, Sendable {
   let liveLimits: Bool
   let shortWindow: ShortWindow?
   var resetCreditsAvailable: Int? = nil
+  /// What the quota is worth, from `summary --value`; missing until the quota is used.
+  var estimate: QuotaEstimate? = nil
   var id: String { agent }
 }
 

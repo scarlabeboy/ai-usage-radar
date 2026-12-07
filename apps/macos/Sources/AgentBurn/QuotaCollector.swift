@@ -44,8 +44,10 @@ func signInEndedFailure(_ agent: String) -> String {
     ? "Codex sign-in expired, run codex" : "Claude Code sign-in expired, run /login again"
 }
 
-/// Claude's 5-hour session meter is stored as its own series beside the weekly one.
+/// The 5-hour session meter of Claude and Codex is stored as its own series beside the weekly one.
 let claudeSessionQuotaAgent = "claude-session"
+let codexSessionQuotaAgent = "codex-session"
+func sessionQuotaAgent(_ agent: String) -> String { agent + "-session" }
 
 enum QuotaCollector {
   /// launchd owns scheduling; this process performs one bounded collection and exits.
@@ -97,10 +99,14 @@ enum QuotaCollector {
               abs(reading.date.timeIntervalSinceNow) <= 90
             else { throw CLIError.invalidOutput }
             var readings = [reading]
-            if agent == "claude", let session = collected.sessionWindow, session.isValid {
+            // An untouched Codex session resets a full window from now at every reading: there is
+            // nothing to record until it is used, as in the Windows app (`recordReading`).
+            if let session = collected.sessionWindow, session.isValid,
+              session.usedPercent > 0 || session.elapsedPercent >= 1
+            {
               readings.append(
                 QuotaReading(
-                  agent: claudeSessionQuotaAgent, observedAt: collected.observedAt,
+                  agent: sessionQuotaAgent(agent), observedAt: collected.observedAt,
                   window: session))
             }
             let end = collected.signInEndsAt.flatMap { $0.isFinite ? SignInEnd(endsAt: $0) : nil }

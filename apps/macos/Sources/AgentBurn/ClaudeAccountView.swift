@@ -55,23 +55,25 @@ struct ClaudeScopedLimit: Codable, Sendable, Identifiable {
 
 /// Split Deck: a one-line verdict, then the 5-hour session and weekly limits side by
 /// side with their until-reset charts, then slim rows for model-scoped limits and extra usage.
+/// Codex gets the same deck from its readings, as on Windows; the account meters are Claude's.
 struct ClaudeAccountView: View {
   @Environment(UsageStore.self) private var store
   let account: ClaudeAccount?
-  let plan: SubscriptionAgent?
+  var agent = "claude"
   private var now: Date { store.quotaCheckDate }
-  private var tint: Color { BurnTheme.color(for: "claude") }
-  private var weekly: Forecast? { store.forecast(for: "claude") }
+  private var tint: Color { BurnTheme.color(for: agent) }
+  private var weekly: Forecast? { store.forecast(for: agent) }
   /// The newest saved session reading, kept after its window resets for the reset time.
-  private var lastSession: Forecast? { store.forecast(for: claudeSessionQuotaAgent) }
+  private var lastSession: Forecast? { store.forecast(for: sessionQuotaAgent(agent)) }
   private var session: Forecast? { lastSession.flatMap { $0.reset > now ? $0 : nil } }
   /// The report's status is only as new as the report; a live reading collected
   /// since then proves Claude Code renewed its sign-in.
   private var signInExpired: Bool {
-    store.summary?.claudeAccountStatus == "signInExpired"
+    agent == "claude" && store.summary?.claudeAccountStatus == "signInExpired"
       && !(weekly?.isFresh(at: now) ?? false)
   }
-  private var alert: SignInAlert? { store.signInAlert(for: "claude") }
+  private var alert: SignInAlert? { store.signInAlert(for: agent) }
+  private var resetsBanked: Int { store.reports[agent]?.resetCreditsAvailable ?? 0 }
   private var stale: Bool { signInExpired || alert?.state == .ended }
   private var sessionReset: Date? {
     [claudeDate(account?.sessionResetsAtMs), lastSession?.reset].compactMap { $0 }.max()
@@ -79,13 +81,18 @@ struct ClaudeAccountView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      CardHeader(
-        title: "Claude " + (plan?.plan ?? "account"), symbol: "rate",
-        tint: tint
-      ) {
+      // The plan and its price are in the subscription card, as on Windows.
+      CardHeader(title: harnessName(agent) + " quota", symbol: "rate", tint: tint) {
         HStack(spacing: 12) {
-          if let price = plan?.pricePerMonth {
-            Text(currency(price) + " / month").monospacedDigit()
+          if resetsBanked > 0 {
+            Label(
+              resetsBanked == 1 ? "1 reset banked" : "\(resetsBanked) resets banked",
+              systemImage: "arrow.counterclockwise"
+            )
+            .monospacedDigit()
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .overlay(Capsule().strokeBorder(BurnTheme.cardStroke))
+            .burnTip("Resets you can use to start the weekly quota again")
           }
           if let latest = weekly ?? session { freshness(latest) }
         }
@@ -101,21 +108,25 @@ struct ClaudeAccountView: View {
         HStack(alignment: .top, spacing: 14) {
           ClaudeLimitPanel(
             title: "5-hour session", forecast: session,
-            samples: store.samples(for: claudeSessionQuotaAgent, range: .rte, now: now),
+            samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
             now: now, tint: tint, used: account?.sessionUsedPercent,
-            resetsAt: sessionReset, stale: stale)
+            resetsAt: sessionReset, stale: stale,
+            cycles: store.pastCycles(for: sessionQuotaAgent(agent), before: session?.reset ?? now))
           ClaudeLimitPanel(
             title: "Weekly", forecast: weekly,
-            samples: store.samples(for: "claude", range: .rte, now: now),
+            samples: store.samples(for: agent, range: .rte, now: now),
             now: now, tint: tint, used: account?.weeklyUsedPercent,
-            resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: stale)
+            resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: stale,
+            cycles: store.pastCycles(for: agent, before: weekly?.reset ?? now))
         }
+        // Both panels as tall as the taller one: a closed cycle has a line of dates more.
+        .fixedSize(horizontal: false, vertical: true)
       }
       if let account, !account.scoped.isEmpty || showsExtra(account) {
         Divider()
         secondaryMeters(account)
       }
-      if account == nil && !stale {
+      if agent == "claude", account == nil, !stale {
         Text(
           "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters."
         )
@@ -126,7 +137,7 @@ struct ClaudeAccountView: View {
   }
 
   private func freshness(_ forecast: Forecast) -> some View {
-    let fresh = forecast.isFresh(at: now) && store.quotaError(for: "claude") == nil
+    let fresh = forecast.isFresh(at: now) && store.quotaError(for: agent) == nil
     return HStack(spacing: 6) {
       Circle().fill(fresh ? BurnTheme.ahead : .orange).frame(width: 7, height: 7)
       Text(forecast.observedAt.formatted(date: .omitted, time: .shortened)).monospacedDigit()
@@ -134,7 +145,7 @@ struct ClaudeAccountView: View {
     .burnTip(
       fresh
         ? "Live reading · updates every minute"
-        : store.quotaError(for: "claude") ?? "Showing the last known reading. Update pending."
+        : store.quotaError(for: agent) ?? "Showing the last known reading. Update pending."
     )
   }
 
@@ -234,6 +245,7 @@ struct ClaudeVerdictBanner: View {
 
 /// One limit: remaining share, pace delta, reset countdown and an until-reset chart.
 /// Without a collected reading it falls back to the account meter and a plain bar.
+/// ‹ › browse its closed cycles back to the oldest recorded, as the Windows window cards.
 struct ClaudeLimitPanel: View {
   let title: String
   let forecast: Forecast?
@@ -244,6 +256,18 @@ struct ClaudeLimitPanel: View {
   var resetsAt: Date? = nil
   /// The readings cannot update, so even a recent one is only the last known value.
   var stale = false
+  /// Closed cycles, newest first.
+  var cycles: [PastQuotaCycle] = []
+  /// The end of the closed cycle shown; `nil` for the cycle under way.
+  @State private var shownEnd: Date?
+
+  private var shown: PastQuotaCycle? { cycles.first { $0.end == shownEnd } }
+  private var older: PastQuotaCycle? {
+    cycles.first { cycle in shown.map { cycle.end < $0.end } ?? true }
+  }
+  private var newer: PastQuotaCycle? {
+    shown.flatMap { shown in cycles.last { $0.end > shown.end } }
+  }
 
   private var reset: Date? { forecast?.reset ?? resetsAt }
   private var hasReset: Bool { reset.map { $0 <= now } ?? false }
@@ -264,49 +288,112 @@ struct ClaudeLimitPanel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 6) {
-          Text(title.uppercased())
-            .font(.system(size: 11, weight: .semibold)).tracking(0.6)
-            .foregroundStyle(BurnTheme.muted)
-          if stale || forecast.map({ !$0.isFresh(at: now) }) == true {
-            Image(systemName: "clock.badge.exclamationmark")
-              .font(.system(size: 11)).foregroundStyle(.orange)
-              .burnTip("Showing the last known reading. Update pending.")
-              .accessibilityLabel("Last known reading; update pending")
-          }
-          Spacer(minLength: 8)
-          resetText
-        }
-        HStack(alignment: .center, spacing: 8) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(remaining.map(quotaPercentText) ?? "—")
-              .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
-              .contentTransition(.numericText()).animation(.snappy, value: remaining)
-            Text("left").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
-          }
-          .lineLimit(1).minimumScaleFactor(0.7)
-          .accessibilityElement(children: .combine)
-          .accessibilityLabel("\(title) remaining")
-          Spacer(minLength: 8)
-          if let paceDelta { ClaudePaceBadge(delta: paceDelta) }
-        }
-      }
-      if let forecast {
-        QuotaChart(
-          forecast: forecast, samples: samples, color: tint, range: .rte, now: now,
-          height: 150, idleBadge: false, minimal: true)
-      } else {
-        placeholder
-      }
+      if let shown { pastCycle(shown) } else { currentCycle }
     }
     .padding(16)
-    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(BurnTheme.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay(
       RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .strokeBorder(atRisk ? BurnTheme.behind.opacity(0.28) : BurnTheme.cardStroke)
+        .strokeBorder(
+          atRisk && shown == nil ? BurnTheme.behind.opacity(0.28) : BurnTheme.cardStroke)
     )
+  }
+
+  private func titleRow(stale: Bool, trailing: some View) -> some View {
+    HStack(spacing: 6) {
+      Text(title.uppercased())
+        .font(.system(size: 11, weight: .semibold)).tracking(0.6)
+        .foregroundStyle(BurnTheme.muted).lineLimit(1).fixedSize()
+      if stale {
+        Image(systemName: "clock.badge.exclamationmark")
+          .font(.system(size: 11)).foregroundStyle(.orange)
+          .burnTip("Showing the last known reading. Update pending.")
+          .accessibilityLabel("Last known reading; update pending")
+      }
+      navigation
+      Spacer(minLength: 8)
+      trailing
+    }
+  }
+
+  @ViewBuilder private var navigation: some View {
+    if !cycles.isEmpty {
+      HStack(spacing: 0) {
+        navigationButton("chevron.left", label: "Previous window", enabled: older != nil) {
+          shownEnd = older?.end
+        }
+        navigationButton("chevron.right", label: "Next window", enabled: shown != nil) {
+          shownEnd = newer?.end
+        }
+        if shown != nil {
+          Button("Current") { shownEnd = nil }
+            .buttonStyle(.borderless).font(.system(size: 11, weight: .semibold))
+            .padding(.leading, 4)
+        }
+      }
+    }
+  }
+
+  private func navigationButton(
+    _ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.system(size: 10, weight: .bold))
+        .frame(width: 18, height: 18).contentShape(Rectangle())
+    }
+    .buttonStyle(.borderless).disabled(!enabled)
+    .burnTip(label).accessibilityLabel(label)
+  }
+
+  /// A closed cycle as recorded: its dates, what was left at its last reading, and its curve.
+  @ViewBuilder private func pastCycle(_ cycle: PastQuotaCycle) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      // The dates on their own line: beside the title and the arrows they would not fit.
+      VStack(alignment: .leading, spacing: 4) {
+        titleRow(stale: false, trailing: EmptyView())
+        Text(pastCycleRangeText(cycle, now: now))
+          .font(.system(size: 12)).foregroundStyle(BurnTheme.muted).monospacedDigit()
+          .lineLimit(1).minimumScaleFactor(0.8)
+      }
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        Text(quotaPercentText(cycle.forecast.remaining))
+          .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+        Text("left at the last reading").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
+      }
+      .lineLimit(1).minimumScaleFactor(0.7)
+      .accessibilityElement(children: .combine)
+    }
+    QuotaChart(
+      forecast: cycle.forecast, samples: cycle.samples, color: tint, range: .rte, now: cycle.end,
+      height: 150, idleBadge: false, minimal: true, past: true)
+  }
+
+  @ViewBuilder private var currentCycle: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      titleRow(
+        stale: stale || forecast.map({ !$0.isFresh(at: now) }) == true, trailing: resetText)
+      HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(remaining.map(quotaPercentText) ?? "—")
+            .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+            .contentTransition(.numericText()).animation(.snappy, value: remaining)
+          Text("left").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title) remaining")
+        Spacer(minLength: 8)
+        if let paceDelta { ClaudePaceBadge(delta: paceDelta) }
+      }
+    }
+    if let forecast {
+      QuotaChart(
+        forecast: forecast, samples: samples, color: tint, range: .rte, now: now,
+        height: 150, idleBadge: false, minimal: true)
+    } else {
+      placeholder
+    }
   }
 
   @ViewBuilder private var resetText: some View {
@@ -424,4 +511,60 @@ func extraUsedPercent(_ account: ClaudeAccount) -> Double? {
 
 func extraRemaining(_ account: ClaudeAccount, used: Double) -> String {
   account.extraLimitUSD.map { currency(max(0, $0 - used)) + " left" } ?? currency(used) + " used"
+}
+
+/// A closed quota cycle as recorded: its window, its readings and its last reading.
+struct PastQuotaCycle: Identifiable {
+  let start: Date
+  let end: Date
+  let samples: [QuotaSample]
+  let last: QuotaReading
+  var id: Date { end }
+  /// The cycle as it stood at its last reading, for the chart and the remaining share.
+  var forecast: Forecast { Forecast(window: last.window, observedAt: last.date) }
+}
+
+/// The closed cycles of one window, newest first, as `pastCycles` in the Windows app: those that
+/// ended two minutes or more before `before` (the end of the cycle under way, or now without
+/// one), and that used something. Readings whose window starts within five minutes of the
+/// cycle's first one share it, as `cycleConsistentReadings` groups them.
+func pastQuotaCycles(_ readings: [QuotaReading], before: Date) -> [PastQuotaCycle] {
+  var groups: [[QuotaReading]] = []
+  for reading in readings {
+    if let first = groups.last?.first,
+      abs(reading.windowStart.timeIntervalSince(first.windowStart)) <= 300
+    {
+      groups[groups.count - 1].append(reading)
+    } else {
+      groups.append([reading])
+    }
+  }
+  return groups.reversed().compactMap { group in
+    guard let first = group.first, let last = group.last,
+      group.contains(where: { $0.window.usedPercent > 0 })
+    else { return nil }
+    let end = first.windowStart.addingTimeInterval(max(1, last.window.windowMinutes * 60))
+    guard end < before.addingTimeInterval(-120) else { return nil }
+    return PastQuotaCycle(
+      start: first.windowStart, end: end,
+      samples: group.map { QuotaSample(date: $0.date, remaining: 100 - $0.window.usedPercent) },
+      last: last)
+  }
+}
+
+/// "Mon 01/12, 09:00 → Mon 08/12, 09:00" for a week; "Mon 14:00 → 19:00" for a session, its day
+/// written twice when it ran past midnight, with the date once it is six days old, as Windows.
+func pastCycleRangeText(_ cycle: PastQuotaCycle, now: Date) -> String {
+  let clock = Date.FormatStyle.dateTime.hour().minute()
+  if cycle.end.timeIntervalSince(cycle.start) > 86_400 {
+    let style = clock.weekday(.abbreviated).day(.twoDigits).month(.twoDigits)
+    return cycle.start.formatted(style) + " → " + cycle.end.formatted(style)
+  }
+  func day(_ date: Date) -> String {
+    let style = clock.weekday(.abbreviated)
+    return abs(date.timeIntervalSince(now)) >= 6 * 86_400
+      ? date.formatted(style.day(.twoDigits).month(.twoDigits)) : date.formatted(style)
+  }
+  let sameDay = Calendar.current.isDate(cycle.start, inSameDayAs: cycle.end)
+  return day(cycle.start) + " → " + (sameDay ? cycle.end.formatted(clock) : day(cycle.end))
 }

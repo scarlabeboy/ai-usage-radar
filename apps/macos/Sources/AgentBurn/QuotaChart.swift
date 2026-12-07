@@ -19,6 +19,8 @@ struct QuotaChart: View {
   /// Split Deck style: no header or day bands, edge-only axis labels, and in-chart
   /// labels for now, even pace, the reset outcome and any lockout before reset.
   var minimal = false
+  /// A closed cycle: no forecast and no "Now", as the Windows chart of a past window.
+  var past = false
   @State private var selected: Date?
   private var muted: Color { compact || minimal ? BurnTheme.quotaMuted : BurnTheme.muted }
   private var showsBadge: Bool { selected != nil || (idleBadge ?? compact) }
@@ -30,7 +32,7 @@ struct QuotaChart: View {
   }
   private var runsOut: Bool { showsForecast && forecast.projectedEnd < forecast.reset }
   private var gridDates: [Date] { quotaChartGridDates(range: range, forecast: forecast, now: now) }
-  private var showsForecast: Bool { range == .rte && forecast.projectedUse != nil }
+  private var showsForecast: Bool { !past && range == .rte && forecast.projectedUse != nil }
   private var showsIdeal: Bool { range == .rte || range == .rtd }
   private var showsLatest: Bool { domain.contains(forecast.observedAt) }
   private var cursor: Date { selected ?? forecast.observedAt }
@@ -326,7 +328,8 @@ struct QuotaChart: View {
 
   @ChartContentBuilder private var cursorMarks: some ChartContent {
     if domain.contains(cursor) {
-      if minimal && selected == nil {
+      // A closed cycle has no now: its last reading alone marks where the record stops.
+      if minimal && selected == nil && !past {
         RuleMark(x: .value("Date", cursor), yStart: .value("Low", 0), yEnd: .value("High", 100))
           .foregroundStyle(color.opacity(0.5))
           .lineStyle(StrokeStyle(lineWidth: 1))
@@ -336,7 +339,7 @@ struct QuotaChart: View {
           ) {
             Text("Now").font(.system(size: 10, weight: .semibold)).foregroundStyle(color)
           }
-      } else {
+      } else if !past || selected != nil {
         RuleMark(x: .value("Date", cursor))
           .foregroundStyle(color.opacity(selected == nil ? 0.35 : 0.5))
           .lineStyle(StrokeStyle(lineWidth: 1))

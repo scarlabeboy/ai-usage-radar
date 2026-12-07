@@ -210,13 +210,10 @@ import Testing
       sessionUsedPercent: state.session.used, weeklyUsedPercent: state.weekly.used,
       scoped: [ClaudeScopedLimit(name: "Fable", usedPercent: 0, resetsAtMs: nil)],
       extraEnabled: false)
-    let plan = SubscriptionAgent(
-      agent: "claude", plan: "Max 20x", pricePerMonth: 200, periodUsage: 0, liveLimits: true,
-      shortWindow: nil)
     for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
       NSApplication.shared.appearance = NSAppearance(named: appearance)
       try render(
-        ClaudeAccountView(account: account, plan: plan).environment(store).padding(24)
+        ClaudeAccountView(account: account).environment(store).padding(24)
           .frame(width: 920, height: 540, alignment: .top).background(BurnTheme.background),
         size: NSSize(width: 920, height: 540),
         to: output.appendingPathComponent("claude-\(state.name)-\(name).png"))

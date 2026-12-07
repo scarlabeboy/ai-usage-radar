@@ -48,8 +48,8 @@ struct NativeUsageView: View {
   }
   private var planInAccountHeader: Bool {
     switch agent {
-    case "claude", "cursor": true
-    case "codex": store.forecast(for: "codex") != nil
+    // Claude and Codex have their subscription card, Cursor its plan in the account header.
+    case "claude", "codex", "cursor": true
     default: false
     }
   }
@@ -303,14 +303,19 @@ struct NativeUsageView: View {
         account: store.summary?.cursorAccount,
         plan: store.summary?.subscription?.agents.first { $0.agent == "cursor" })
     } else if agent == "claude" {
-      ClaudeAccountView(
-        account: store.summary?.claudeAccount,
-        plan: store.summary?.subscription?.agents.first { $0.agent == "claude" })
+      ClaudeAccountView(account: store.summary?.claudeAccount)
+      SubscriptionCard(agent: "claude")
       if let days = store.readingLimitDays(for: "claude") {
         ReadingLimitChart(days: days, color: BurnTheme.color(for: "claude")).burnCard()
       }
     } else if agent == "codex" {
-      quotaSection("codex")
+      // As on Windows: the 5-hour session and the week side by side once a quota was read.
+      if store.forecast(for: "codex") != nil {
+        ClaudeAccountView(account: nil, agent: "codex")
+      } else {
+        quotaSection("codex")
+      }
+      SubscriptionCard(agent: "codex")
       if let days = store.reports["codex"]?.limitUsageDaily,
         days.contains(where: { $0.usedPercent > 0 })
       {

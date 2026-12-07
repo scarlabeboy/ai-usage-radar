@@ -534,9 +534,11 @@ final class UsageStore {
     if let reading = quotaHistory.current(agent: agent, source: quotaSourceKey) {
       return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
     }
-    guard let window = reports[agent]?.window, window.isValid, let date = updated[agent] else {
-      return nil
-    }
+    // Before the collector's first reading, Codex's 5-hour window comes with its harness report.
+    let report = agent == codexSessionQuotaAgent ? "codex" : agent
+    let window =
+      agent == codexSessionQuotaAgent ? reports[report]?.sessionWindow : reports[report]?.window
+    guard let window, window.isValid, let date = updated[report] else { return nil }
     return Forecast(window: window, observedAt: date)
   }
 
@@ -605,6 +607,12 @@ final class UsageStore {
     let readings = quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey)
     guard !readings.isEmpty else { return nil }
     return limitDays(limitCycles(readings), now: .now)
+  }
+
+  /// The closed cycles of a quota series, newest first, for the ‹ › of its panel.
+  func pastCycles(for agent: String, before: Date) -> [PastQuotaCycle] {
+    pastQuotaCycles(
+      quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey), before: before)
   }
 
   /// Start of the weekly quota cycle, for Reset to date. As on Windows, only Claude and Codex

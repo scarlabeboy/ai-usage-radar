@@ -243,6 +243,7 @@ struct MetricTile: View {
   var symbol: String? = nil
   var tint: Color = BurnTheme.radar
   var compact = false
+  var detailLines = 1
   var body: some View {
     VStack(alignment: .leading, spacing: compact ? 6 : 8) {
       HStack(spacing: 7) {
@@ -257,7 +258,8 @@ struct MetricTile: View {
         .animation(.snappy, value: value)
       if !detail.isEmpty {
         Text(detail).font(.system(size: compact ? 10 : 11))
-          .foregroundStyle(compact ? BurnTheme.quotaMuted : BurnTheme.muted).lineLimit(1)
+          .foregroundStyle(compact ? BurnTheme.quotaMuted : BurnTheme.muted)
+          .lineLimit(detailLines).fixedSize(horizontal: false, vertical: detailLines > 1)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
