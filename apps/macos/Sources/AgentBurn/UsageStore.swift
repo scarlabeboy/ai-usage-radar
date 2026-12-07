@@ -372,12 +372,6 @@ final class UsageStore {
       errors["quotaConfig"] = nil
     } catch {
       errors["quotaConfig"] = "Background quota settings could not be saved."
-      // The old file must not keep the collector reading quotas that are now off: without it,
-      // nothing is collected.
-      if !quotasOn {
-        try? FileManager.default.removeItem(
-          at: cacheURL.deletingLastPathComponent().appendingPathComponent("quota-collector.json"))
-      }
     }
   }
 
@@ -456,17 +450,19 @@ final class UsageStore {
 
   private func refreshReports() async {
     await refresh()
-    var last = Date.now
+    // A clock that never goes back: setting the system time back does not put the reading off.
+    let clock = ContinuousClock()
+    var last = clock.now
     while !Task.isCancelled {
       // The choice is looked at again every minute, so a new one applies at once: Never stops
       // the regular reading (only at startup and with ⟳), a shorter one brings the next forward.
-      let next = refreshMinutes > 0 ? last.addingTimeInterval(Double(refreshMinutes * 60)) : nil
-      if let next, next <= .now {
+      let next = refreshMinutes > 0 ? last + .seconds(refreshMinutes * 60) : nil
+      if let next, next <= clock.now {
         await refresh()
-        last = .now
+        last = clock.now
         continue
       }
-      try? await Task.sleep(for: .seconds(min(60, next?.timeIntervalSinceNow ?? 60)))
+      try? await Task.sleep(for: min(.seconds(60), next.map { $0 - clock.now } ?? .seconds(60)))
     }
   }
 
@@ -847,7 +843,8 @@ final class UsageStore {
   }
 
   func resetStart(for agent: String) -> Date? {
-    guard agent != "cursor" else { return nil }
+    // Without quotas read there is no cycle to start from, the archived resets included.
+    guard agent != "cursor", quotasOn else { return nil }
     return forecast(for: agent)?.start ?? resets(for: agent).last?.date
   }
 

@@ -53,8 +53,7 @@ func signInEndedFailure(_ agent: String) -> String {
 let claudeSessionQuotaAgent = "claude-session"
 func sessionQuotaAgent(_ agent: String) -> String { agent + "-session" }
 
-/// Whether the app's settings leave the quotas unread (offline mode, or the quota switch off), for
-/// a collector file that does not say.
+/// Whether the app's settings leave the quotas unread (offline mode, or the quota switch off).
 func quotasPausedInSettings(_ settings: UserDefaults) -> Bool {
   settings.bool(forKey: "offline") || (settings.object(forKey: "quotas") as? Bool) == false
 }
@@ -84,8 +83,9 @@ enum QuotaCollector {
     let config = try JSONDecoder().decode(
       QuotaCollectorConfig.self,
       from: Data(contentsOf: directory.appendingPathComponent("quota-collector.json")))
-    // A file from before the pause existed says nothing about it: the app's settings do.
-    guard !(config.paused ?? quotasPausedInSettings(settings)) else { return }
+    // Paused when the file or the app's settings say so: a file from before the pause existed, or
+    // one the app could not update, cannot keep it reading quotas that are off.
+    guard config.paused != true, !quotasPausedInSettings(settings) else { return }
     let file = QuotaHistoryFile(directory: directory)
     let environment = ["CODEX_HOME": config.codexHomes, "AI_USAGE_RADAR_QUOTA_ONLY": "1"].merging(
       force ? ["AI_USAGE_RADAR_FORCE_REFRESH": "1"] : [:]
