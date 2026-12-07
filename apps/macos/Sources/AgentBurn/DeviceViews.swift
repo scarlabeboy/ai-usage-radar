@@ -89,8 +89,6 @@ struct DeviceSettings: View {
       .font(.caption).foregroundStyle(.secondary)
     }
     .onAppear { ownName = store.thisDeviceName ?? "" }
-    // Any change to the form drops the check under way: it was of what was filled in before.
-    .onChange(of: draft) { checking = nil }
   }
 
   @ViewBuilder private func form(_ current: DeviceDraft) -> some View {
@@ -112,6 +110,8 @@ struct DeviceSettings: View {
         set: { name in
           draft?.name = name
           problem = nil
+          // The check under way was of what was filled in before.
+          checking = nil
         }),
       prompt: Text(current.kind.placeholder))
     LabeledContent {
@@ -163,6 +163,7 @@ struct DeviceSettings: View {
     guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
     draft?.folder = path
     problem = nil
+    checking = nil
   }
 
   /// What refuses the name or the folder before the folder itself is checked.

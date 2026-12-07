@@ -54,7 +54,6 @@ struct MenuPopover: View {
         RefreshFooter(source: ["codex", "claude"].contains(tab) ? tab : "summary", compact: true)
         HStack(spacing: 8) {
           Button {
-            store.selection = tab
             openWindow(id: "overview")
             NSApp.activate(ignoringOtherApps: true)
           } label: {

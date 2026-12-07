@@ -179,7 +179,11 @@ func checkDeviceFolder(kind: DeviceKind, folder: String, own: URL) throws(Device
   guard FileManager.default.fileExists(atPath: file, isDirectory: &directory),
     !directory.boolValue
   else { throw .notFound }
-  if isInside(file, own: own) { throw .ownData }
+  // Its files too, as each read checks them.
+  for name in [deviceDailyFile, deviceReportFile]
+  where isInside((folder as NSString).appendingPathComponent(name), own: own) {
+    throw .ownData
+  }
 }
 
 /// The two files of another AI Usage Radar, as they are, and the date of the latest one.

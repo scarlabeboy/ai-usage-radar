@@ -107,6 +107,14 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     at: linked.appendingPathComponent("daily-metrics.json"),
     withDestinationURL: own.appendingPathComponent("daily-metrics.json"))
   #expect(refusal(linked.path) == .ownData)
+  // Its report file as well, beside a copy of its own.
+  let report = try pcFolder(reports: nil)
+  defer { try? FileManager.default.removeItem(at: report) }
+  try Data("{}".utf8).write(to: own.appendingPathComponent("report-cache.json"))
+  try FileManager.default.createSymbolicLink(
+    at: report.appendingPathComponent("report-cache.json"),
+    withDestinationURL: own.appendingPathComponent("report-cache.json"))
+  #expect(refusal(report.path) == .ownData)
   #expect(throws: DeviceError.ownData) { try readDeviceFiles(folder: linked.path, own: own) }
 }
 
