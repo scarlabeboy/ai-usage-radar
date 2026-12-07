@@ -55,3 +55,15 @@ private func end(in seconds: TimeInterval, ended: Bool = false) -> SignInEnd {
     QuotaHistory.self, from: Data(#"{"version":1,"readings":{},"failures":{}}"#.utf8))
   #expect(history.signIn(agent: "claude", source: "s") == nil)
 }
+
+@Test func signInWarnsInYellowUntilTheQuotaIsLost() {
+  // As Windows: yellow (warning) before, red once the quota read is refused.
+  for (agent, state) in [("claude", SignInState.soon), ("claude", .over), ("codex", .soon)] {
+    let alert = SignInAlert(agent: agent, endsAt: now.addingTimeInterval(3_600), state: state)
+    #expect(signInVerdict(alert, now: now).warning)
+  }
+  for agent in ["claude", "codex"] {
+    let alert = SignInAlert(agent: agent, endsAt: now, state: .ended)
+    #expect(!signInVerdict(alert, now: now).warning)
+  }
+}

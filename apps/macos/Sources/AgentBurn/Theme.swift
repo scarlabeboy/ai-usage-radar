@@ -35,6 +35,10 @@ enum BurnTheme {
   // Pace status: recorded remaining above the ideal line is ahead, below is behind.
   static let ahead = Color.green
   static let behind = Color.red
+  /// A warning before something is lost, as `--pill-mid-text` in the Windows app (`notice warn`).
+  static let warn = adaptiveQuotaColor(
+    light: NSColor(red: 0x7a / 255, green: 0x45 / 255, blue: 0, alpha: 1),
+    dark: NSColor(red: 0xf4 / 255, green: 0xb7 / 255, blue: 0x40 / 255, alpha: 1))
 
   // Compact quota text and chart strokes must stay legible on menu material in both appearances.
   static let quotaMuted = adaptiveQuotaColor(

@@ -29,7 +29,8 @@ func signInAlert(agent: String, end: SignInEnd?, now: Date) -> SignInAlert? {
   return agent == "claude" ? SignInAlert(agent: agent, endsAt: date, state: .over) : nil
 }
 
-/// The verdict and what to do, in the Windows app's words.
+/// The verdict and what to do, in the Windows app's words: yellow before the quota is lost, red
+/// once it is, as Windows' notices.
 func signInVerdict(_ alert: SignInAlert, now: Date) -> ClaudeVerdict {
   let date = alert.endsAt.formatted(
     .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
@@ -45,8 +46,8 @@ func signInVerdict(_ alert: SignInAlert, now: Date) -> ClaudeVerdict {
     return ClaudeVerdict(
       atRisk: true, headline: "Codex sign-in expiring soon.",
       detail:
-        "It expires in \(left) (\(date)) unless Codex is started by then. Run codex in Terminal to renew it."
-    )
+        "It expires in \(left) (\(date)) unless Codex is started by then. Run codex in Terminal to renew it.",
+      warning: true)
   }
   switch alert.state {
   case .ended:
@@ -59,12 +60,13 @@ func signInVerdict(_ alert: SignInAlert, now: Date) -> ClaudeVerdict {
     return ClaudeVerdict(
       atRisk: true, headline: "Claude Code sign-in expiring soon.",
       detail:
-        "It stopped being renewable on \(date): the quota will stop within a few hours. Run claude, then /login in Terminal."
-    )
+        "It stopped being renewable on \(date): the quota will stop within a few hours. Run claude, then /login in Terminal.",
+      warning: true)
   case .soon:
     return ClaudeVerdict(
       atRisk: true, headline: "Claude Code sign-in expiring soon.",
       detail:
-        "It expires in \(left) (\(date)). Run claude, then /login in Terminal to extend it.")
+        "It expires in \(left) (\(date)). Run claude, then /login in Terminal to extend it.",
+      warning: true)
   }
 }

@@ -212,6 +212,8 @@ struct ClaudeVerdict: Equatable {
   let detail: String
   /// The reading is no longer live: a grey banner, the figures and forecast may be out of date.
   var stale = false
+  /// Something will be lost but is not yet: a yellow banner with a clock, as Windows' warnings.
+  var warning = false
 }
 
 /// The grey banner of the Windows app when the quota is no longer live: when it was read, then
@@ -289,10 +291,12 @@ private func quotaRateText(_ value: Double) -> String {
 struct ClaudeVerdictBanner: View {
   let verdict: ClaudeVerdict
   private var tone: Color {
-    verdict.stale ? BurnTheme.muted : verdict.atRisk ? BurnTheme.behind : BurnTheme.ahead
+    verdict.stale
+      ? BurnTheme.muted
+      : verdict.warning ? BurnTheme.warn : verdict.atRisk ? BurnTheme.behind : BurnTheme.ahead
   }
   private var symbol: String {
-    verdict.stale
+    verdict.stale || verdict.warning
       ? "clock" : verdict.atRisk ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
   }
 

@@ -311,7 +311,7 @@ private struct DashboardSidebar: View {
       let verdict = signInVerdict(alert, now: store.quotaCheckDate)
       Image(nsImage: glyph).renderingMode(.template).resizable()
         .frame(width: 13, height: 13)
-        .foregroundStyle(alert.state == .ended ? BurnTheme.behind : .orange)
+        .foregroundStyle(alert.state == .ended ? BurnTheme.behind : BurnTheme.warn)
         .burnTip(verdict.headline + " " + verdict.detail)
         .accessibilityLabel(verdict.headline)
     }
