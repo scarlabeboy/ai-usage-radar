@@ -47,7 +47,8 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: weekly,
       now: now))
-  let reset = quotaChartEdgeLabel(weekly.reset, isStart: false, forecast: weekly)
+  // Under six days away: the weekday alone, written here without the function under test.
+  let reset = weekly.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
   #expect(!verdict.atRisk)
   #expect(verdict.headline == "On track.")
   // 12% by the reset; 97% left over the remaining 5.25 days.
@@ -234,7 +235,59 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: nil, weekly: claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now),
       now: now, monthly: true))
-  #expect(verdict.headline.hasPrefix("The monthly limit will be reached ≈ "))
+  let monthly = claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now)
+  // Runs out four days from now, the weekday alone; resets in 24 days, with its date as Windows.
+  let empty = monthly.projectedEnd.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+  let reset = monthly.reset.formatted(
+    .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
+  #expect(verdict.headline == "The monthly limit will be reached ≈ \(empty).")
+  // 40% left over 24 days.
+  #expect(
+    verdict.detail
+      == "Stay under \((40.0 / 24).formatted(.number.precision(.fractionLength(1))))%/day to last until the reset (\(reset))."
+  )
+}
+
+/// With less than a day to the reset, the pace is the whole remaining share, as on Windows.
+@Test func theLastDayGivesTheRemainingShare() throws {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 90% of a week passed: 16.8 hours left.
+  let late = claudeForecast(minutes: 10080, elapsed: 90, used: 95, at: now)
+  let verdict = try #require(claudeVerdict(session: nil, weekly: late, now: now))
+  let reset = late.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+  #expect(verdict.detail == "5% left to last until the reset (\(reset)).")
+  // On track on the last day: no daily pace to offer.
+  let calm = claudeForecast(minutes: 10080, elapsed: 90, used: 50, at: now)
+  #expect(
+    claudeVerdict(session: nil, weekly: calm, now: now)?.detail
+      == "At the current pace, ≈ 44% will be left at the reset (\(reset)).")
+}
+
+@Test func bannerDatesAreDatedSixDaysAway() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let near = now.addingTimeInterval(5 * 86_400)
+  let far = now.addingTimeInterval(6 * 86_400)
+  #expect(
+    quotaBannerDay(near, now: now)
+      == near.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+  #expect(
+    quotaBannerDay(far, now: now)
+      == far.formatted(
+        .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute()))
+}
+
+/// A meter use without a reset says a session is under way only while it can be the current one.
+@Test func anOldSessionMeterSaysNothing() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  func meter(hoursAgo: Double, reset: Double? = nil) -> ClaudeAccount {
+    ClaudeAccount(
+      sessionUsedPercent: 40, sessionResetsAtMs: reset,
+      observedAtMs: (now.timeIntervalSince1970 - hoursAgo * 3_600) * 1000)
+  }
+  #expect(sessionMeterUse(meter(hoursAgo: 1), now: now) == 40)
+  #expect(sessionMeterUse(meter(hoursAgo: 6), now: now) == nil)
+  #expect(sessionMeterUse(meter(hoursAgo: 1, reset: 1), now: now) == nil)
+  #expect(sessionMeterUse(nil, now: now) == nil)
 }
 
 /// The cases of Windows' quota.test.ts for the session layout, and what the Mac adds: a reading

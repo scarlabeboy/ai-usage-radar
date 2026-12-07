@@ -84,8 +84,7 @@ struct ClaudeAccountView: View {
     let plan = store.knownPlan(for: agent)
     return quotaSessionLayout(
       session: session, sessionReset: sessionReset,
-      // A meter without a reset still says a session is under way.
-      meterUse: account?.sessionResetsAtMs == nil ? account?.sessionUsedPercent : nil,
+      meterUse: sessionMeterUse(account, now: now),
       live: !stale && weekly?.isFresh(at: now) == true, monthly: monthly,
       noSession: planProfile(agent: agent, plan: plan?.plan, price: plan?.pricePerMonth)?.noSession
         ?? false, now: now)
@@ -111,7 +110,7 @@ struct ClaudeAccountView: View {
       }
       // As Windows' notices: a sign-in about to end is said above the usual verdict; once ended,
       // the quota is no longer read and that alone is said.
-      if let alert, alert.state != .ended {
+      if let alert, alert.state != .ended, !signInExpired {
         ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
       }
       if let alert, alert.state == .ended {
@@ -275,7 +274,7 @@ func claudeVerdict(
     return verdict
   }
   guard let weekly else { return nil }
-  let reset = quotaChartEdgeLabel(weekly.reset, isStart: false, forecast: weekly)
+  let reset = quotaBannerDay(weekly.reset, now: now)
   if weekly.remaining <= 0 {
     return ClaudeVerdict(
       atRisk: true, headline: "\(monthly ? "Monthly" : "Weekly") limit reached.",
@@ -284,7 +283,7 @@ func claudeVerdict(
   let pace = advisedPace(weekly)
   let perDay = pace.percent.formatted(.number.precision(.fractionLength(1))) + "%/day"
   if weekly.projectedEnd < weekly.reset {
-    let empty = quotaChartEdgeLabel(weekly.projectedEnd, isStart: false, forecast: weekly)
+    let empty = quotaBannerDay(weekly.projectedEnd, now: now)
     return ClaudeVerdict(
       atRisk: true,
       headline: "The \(monthly ? "monthly" : "weekly") limit will be reached ≈ \(empty).",
@@ -300,6 +299,23 @@ func claudeVerdict(
     detail:
       "At the current pace, ≈ \(wholePercent(weekly.projectedRemaining)) will be left at the reset (\(reset))."
       + (pace.perDay ? " You can use up to \(perDay)." : ""))
+}
+
+/// As `formatDay` in the Windows app: six days away or more, a weekday alone would read as the
+/// coming one, so the date is added.
+func quotaBannerDay(_ date: Date, now: Date) -> String {
+  let style = Date.FormatStyle.dateTime.weekday(.abbreviated).hour().minute()
+  return date.formatted(
+    abs(date.timeIntervalSince(now)) >= 6 * 86_400 ? style.day(.twoDigits).month(.twoDigits) : style)
+}
+
+/// The account meter's session use when it has no reset, which still says a session is under
+/// way. A session lasts five hours, so an older meter says nothing of the current one.
+func sessionMeterUse(_ account: ClaudeAccount?, now: Date) -> Double? {
+  guard let account, account.sessionResetsAtMs == nil,
+    let observed = claudeDate(account.observedAtMs), now.timeIntervalSince(observed) < 5 * 3_600
+  else { return nil }
+  return account.sessionUsedPercent
 }
 
 private func wholePercent(_ value: Double) -> String {
