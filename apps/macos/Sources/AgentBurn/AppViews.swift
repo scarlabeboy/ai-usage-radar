@@ -351,34 +351,16 @@ private struct DashboardSidebar: View {
   /// long window on the right, the label between; grey when the reading is not live. Claude and
   /// Codex only, whose quota is read.
   @ViewBuilder private func quotaLine(_ agent: String) -> some View {
-    if agent == "claude" || agent == "codex", let weekly = store.forecast(for: agent) {
-      let now = store.quotaCheckDate
-      let quota = sidebarQuota(
-        weekly: weekly, session: store.forecast(for: sessionQuotaAgent(agent)), now: now)
-      let selected = store.selection == agent
-      let lastReading = quota.stale || quota.sessionStale
-      HStack(spacing: 6) {
-        if let session = quota.session {
-          QuotaPill(remaining: session, stale: quota.sessionStale, selected: selected)
-          Spacer(minLength: 4)
-        }
-        Text(quota.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-          .padding(.leading, quota.session == nil ? 29 : 0)
-        Spacer(minLength: 4)
-        QuotaPill(remaining: quota.weekly, stale: quota.stale, selected: selected)
-      }
-      .burnTip(lastReading ? "Last reading" : "")
-      .accessibilityElement(children: .combine)
-      .accessibilityValue(lastReading ? "Last reading" : "")
+    if let quota = store.quotaPills(for: agent) {
+      QuotaPillsRow(quota: quota, selected: store.selection == agent, labelIndent: 29)
     }
   }
 }
 
-/// What the quota line of the side bar shows, as `QuotaPills` of the Windows app: the 5-hour
-/// session while one runs, its share left grey once its own reading is not live; the long window
-/// and its label. A monthly quota (Codex Free) has no session: one left from a paid plan is not
-/// shown beside it.
-struct SidebarQuota: Equatable {
+/// What the quota pills show, as `QuotaPills` of the Windows app: the 5-hour session while one
+/// runs, its share left grey once its own reading is not live; the long window and its label. A
+/// monthly quota (Codex Free) has no session: one left from a paid plan is not shown beside it.
+struct QuotaPillsState: Equatable {
   let session: Double?
   let sessionStale: Bool
   let weekly: Double
@@ -386,15 +368,41 @@ struct SidebarQuota: Equatable {
   let label: String
 }
 
-func sidebarQuota(weekly: Forecast, session: Forecast?, now: Date) -> SidebarQuota {
+func quotaPillsState(weekly: Forecast, session: Forecast?, now: Date) -> QuotaPillsState {
   let monthly = isMonthlyQuota(weekly.window.windowMinutes)
   let session = monthly ? nil : session.flatMap { $0.reset > now ? $0 : nil }
   let stale = !weekly.isFresh(at: now)
-  return SidebarQuota(
+  return QuotaPillsState(
     session: session?.remaining,
     sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false,
     weekly: weekly.remaining, stale: stale,
     label: session != nil ? "5h · Quota · 7d" : monthly ? "30d quota" : "7d quota")
+}
+
+/// `QuotaPills` of the Windows app, shared as there by the side bar and the overview's harness
+/// list: the session pill, the label, the long-window pill, spread over the whole line. Without a
+/// session the side bar lines the label up with the harness name.
+struct QuotaPillsRow: View {
+  let quota: QuotaPillsState
+  var selected = false
+  var labelIndent: CGFloat = 0
+
+  var body: some View {
+    let lastReading = quota.stale || quota.sessionStale
+    HStack(spacing: 6) {
+      if let session = quota.session {
+        QuotaPill(remaining: session, stale: quota.sessionStale, selected: selected)
+        Spacer(minLength: 4)
+      }
+      Text(quota.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        .padding(.leading, quota.session == nil ? labelIndent : 0)
+      Spacer(minLength: 4)
+      QuotaPill(remaining: quota.weekly, stale: quota.stale, selected: selected)
+    }
+    .burnTip(lastReading ? "Last reading" : "")
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(lastReading ? "Last reading" : "")
+  }
 }
 
 /// One quota pill of the Windows side bar: the share left, coloured by `quotaPillTone`; solid,

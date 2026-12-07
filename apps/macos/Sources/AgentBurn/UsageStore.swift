@@ -662,6 +662,16 @@ final class UsageStore {
     return forecast(for: agent)?.start ?? resets(for: agent).last?.date
   }
 
+  /// The quota pills of Claude and Codex, the harnesses whose quota is read, as Windows'
+  /// `QUOTA_HARNESSES`; the side bar and the overview show the same.
+  func quotaPills(for agent: String) -> QuotaPillsState? {
+    guard agent == "claude" || agent == "codex", let weekly = forecast(for: agent) else {
+      return nil
+    }
+    return quotaPillsState(
+      weekly: weekly, session: forecast(for: sessionQuotaAgent(agent)), now: quotaCheckDate)
+  }
+
   /// The spend beside a page in the side bar, as on Windows: the period's; under Reset to date,
   /// each subscription from its own reset day and the rest over all time, whatever page is open.
   func sidebarSpend(for agent: String?) -> Double? {

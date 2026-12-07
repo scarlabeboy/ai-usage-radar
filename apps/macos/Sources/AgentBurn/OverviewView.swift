@@ -93,7 +93,8 @@ struct OverviewView: View {
   }
 
   private func quotaTile(_ source: QuotaSource, remaining: Double) -> some View {
-    let tone: Color = remaining < 15 ? BurnTheme.behind : remaining < 35 ? .orange : .green
+    // The thresholds and colours of the quota pills (side bar, overview).
+    let tone = BurnTheme.pill(quotaPillTone(remaining: remaining, stale: false)).solid
     return Button {
       withAnimation(.snappy) { store.selection = source.rawValue }
     } label: {

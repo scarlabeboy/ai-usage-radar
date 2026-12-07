@@ -281,6 +281,10 @@ struct NativeUsageView: View {
                     height: 4)
                   Text(tokens(usage.totalTokens) + " tokens").font(.system(size: 10))
                     .foregroundStyle(.secondary)
+                  // The side bar's quota pills, repeated beside the spend as on Windows.
+                  if let quota = store.quotaPills(for: usage.agent) {
+                    QuotaPillsRow(quota: quota).padding(.top, 1)
+                  }
                 }
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                   .foregroundStyle(.tertiary)

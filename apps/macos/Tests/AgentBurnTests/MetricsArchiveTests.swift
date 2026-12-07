@@ -393,24 +393,24 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   let weekly = reading(minutes: 10_080, used: 30, elapsed: 40, age: 10)
   let session = reading(minutes: 300, used: 60, elapsed: 50, age: 10)
   #expect(
-    sidebarQuota(weekly: weekly, session: session, now: now)
-      == SidebarQuota(
+    quotaPillsState(weekly: weekly, session: session, now: now)
+      == QuotaPillsState(
         session: 40, sessionStale: false, weekly: 70, stale: false, label: "5h · Quota · 7d"))
   let oldSession = reading(minutes: 300, used: 60, elapsed: 50, age: 600)
-  #expect(sidebarQuota(weekly: weekly, session: oldSession, now: now).sessionStale)
-  #expect(!sidebarQuota(weekly: weekly, session: oldSession, now: now).stale)
+  #expect(quotaPillsState(weekly: weekly, session: oldSession, now: now).sessionStale)
+  #expect(!quotaPillsState(weekly: weekly, session: oldSession, now: now).stale)
   let ended = reading(minutes: 300, used: 60, elapsed: 99, age: 600)
   #expect(
-    sidebarQuota(weekly: weekly, session: ended, now: now)
-      == SidebarQuota(
+    quotaPillsState(weekly: weekly, session: ended, now: now)
+      == QuotaPillsState(
         session: nil, sessionStale: false, weekly: 70, stale: false, label: "7d quota"))
   let monthly = reading(minutes: 43_200, used: 10, elapsed: 20, age: 10)
   #expect(
-    sidebarQuota(weekly: monthly, session: session, now: now)
-      == SidebarQuota(
+    quotaPillsState(weekly: monthly, session: session, now: now)
+      == QuotaPillsState(
         session: nil, sessionStale: false, weekly: 90, stale: false, label: "30d quota"))
   let oldWeekly = reading(minutes: 10_080, used: 30, elapsed: 40, age: 600)
-  let both = sidebarQuota(weekly: oldWeekly, session: session, now: now)
+  let both = quotaPillsState(weekly: oldWeekly, session: session, now: now)
   #expect(both.stale && both.sessionStale)
 }
 
