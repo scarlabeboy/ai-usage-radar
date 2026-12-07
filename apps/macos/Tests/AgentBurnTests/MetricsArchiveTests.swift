@@ -222,6 +222,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   day.locale = Locale(identifier: "en_US_POSIX")
   day.dateFormat = "yyyy-MM-dd"
   let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let between = day.string(from: .now.addingTimeInterval(-4 * 86_400))
   let today = day.string(from: .now)
   var archive = MetricsArchive()
   archive.agents["codex"] = [
@@ -281,6 +282,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   day.locale = Locale(identifier: "en_US_POSIX")
   day.dateFormat = "yyyy-MM-dd"
   let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let between = day.string(from: .now.addingTimeInterval(-4 * 86_400))
   let today = day.string(from: .now)
   var archive = MetricsArchive()
   archive.agents["codex"] = [
@@ -413,8 +415,9 @@ private func snapshot(_ days: String) throws -> SummaryReport {
 }
 
 /// Under Reset to date the side bar counts each subscription from its own reset day and the other
-/// pages over all time, as on Windows, whatever page is open; nothing spent reads 0, as Windows'
-/// `filterReport` keeps every harness. Other periods give the period's spend.
+/// pages over all time, as on Windows, whatever page is open. Other periods give the period's
+/// spend: 0 for a harness used before, as Windows' `filterReport` keeps it, nothing for one never
+/// used.
 @Test @MainActor func theSideBarCountsEachSubscriptionFromItsReset() throws {
   let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: folder) }
@@ -422,6 +425,7 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   day.locale = Locale(identifier: "en_US_POSIX")
   day.dateFormat = "yyyy-MM-dd"
   let old = day.string(from: .now.addingTimeInterval(-10 * 86_400))
+  let between = day.string(from: .now.addingTimeInterval(-4 * 86_400))
   let today = day.string(from: .now)
   var archive = MetricsArchive()
   for agent in ["codex", "hermes"] {
@@ -430,7 +434,12 @@ private func snapshot(_ days: String) throws -> SummaryReport {
       today: DailyUsage(date: today, cost: 10, tokens: 100),
     ]
   }
-  archive.agents["claude"] = [old: DailyUsage(date: old, cost: 5, tokens: 50)]
+  // Between Claude's reset (5 days ago) and Codex's (3 days ago).
+  archive.agents["codex"]?[between] = DailyUsage(date: between, cost: 3, tokens: 30)
+  archive.agents["claude"] = [
+    old: DailyUsage(date: old, cost: 5, tokens: 50),
+    between: DailyUsage(date: between, cost: 7, tokens: 70),
+  ]
   try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
   let suite = "AgentBurn.sidebar.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
@@ -456,12 +465,17 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   for page in ["summary", "claude"] {
     store.selection = page
     #expect(store.sidebarSpend(for: "codex") == 10)
-    #expect(store.sidebarSpend(for: "claude") == 0)
+    #expect(store.sidebarSpend(for: "claude") == 7)
     #expect(store.sidebarSpend(for: "hermes") == 30)
-    #expect(store.sidebarSpend(for: nil) == 65)
+    #expect(store.sidebarSpend(for: nil) == 75)
   }
   let allTime = UsageStore(defaults: defaults, period: .all, storageDirectory: folder)
-  #expect(allTime.sidebarSpend(for: "codex") == 30)
-  #expect(allTime.sidebarSpend(for: "claude") == 5)
-  #expect(allTime.sidebarSpend(for: nil) == 65)
+  #expect(allTime.sidebarSpend(for: "codex") == 33)
+  #expect(allTime.sidebarSpend(for: "claude") == 12)
+  #expect(allTime.sidebarSpend(for: nil) == 75)
+  let todayOnly = UsageStore(defaults: defaults, period: .today, storageDirectory: folder)
+  #expect(todayOnly.sidebarSpend(for: "codex") == 10)
+  #expect(todayOnly.sidebarSpend(for: "claude") == 0)
+  #expect(todayOnly.sidebarSpend(for: "cursor") == nil)
+  #expect(todayOnly.sidebarSpend(for: nil) == 20)
 }
