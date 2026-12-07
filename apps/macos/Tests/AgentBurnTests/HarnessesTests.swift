@@ -151,11 +151,31 @@ private func quotaReading(
   #expect(store.menuBarFigure == nil)
   store.menuBarIcon = .claude
   #expect(store.menuBarFigure == nil)
-  // A session not fresh is dimmed even when the weekly reading is.
-  #expect(
-    menuBarFigure(
-      [MenuBarReading(weekly: 70, session: 30, stale: false, sessionStale: true)],
-      window: .tightest) == MenuBarFigure(value: 30, stale: true))
+}
+
+/// A session is dimmed by its own reading, and leaves once its read has failed for five minutes.
+@Test @MainActor func theMenuBarJudgesTheSessionByItsOwnReading() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let store = try quotaStore(
+    [
+      quotaReading("claude", minutes: 10_080, used: 20),
+      quotaReading("claude-session", minutes: 300, used: 70, ago: 200),
+    ], folder: folder, suite: suite)
+  #expect(store.menuBarFigure == MenuBarFigure(value: 30, stale: true))
+  let failedFolder = FileManager.default.temporaryDirectory.appendingPathComponent(
+    UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: failedFolder) }
+  let failedSuite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: failedSuite)?.removePersistentDomain(forName: failedSuite) }
+  let failed = try quotaStore(
+    [
+      quotaReading("claude", minutes: 10_080, used: 20, ago: 60),
+      quotaReading("claude-session", minutes: 300, used: 70, ago: 400),
+    ], failures: ["claude": "Sign in again"], folder: failedFolder, suite: failedSuite)
+  #expect(failed.menuBarFigure == MenuBarFigure(value: 80, stale: true))
 }
 
 /// Without a harness chosen, the popover header takes the first one with a quota read.
@@ -164,8 +184,13 @@ private func quotaReading(
   defer { try? FileManager.default.removeItem(at: folder) }
   let suite = "AgentBurn.menubar.\(UUID().uuidString)"
   defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  // Codex's read has failed for ten minutes: the menu bar leaves it out, and so does the header.
   let store = try quotaStore(
-    [quotaReading("claude", minutes: 10_080, used: 40)], folder: folder, suite: suite)
+    [
+      quotaReading("codex", minutes: 10_080, used: 10, ago: 600),
+      quotaReading("claude", minutes: 10_080, used: 40),
+    ], failures: ["codex": "Sign in again"], folder: folder, suite: suite)
+  #expect(store.menuBarFigure == MenuBarFigure(value: 60, stale: false))
   #expect(store.shownQuotaSource == .claude && store.remainingPercent == 60)
   store.menuBarIcon = .logo
   #expect(store.shownQuotaSource == .claude)

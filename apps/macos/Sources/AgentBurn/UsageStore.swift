@@ -98,8 +98,8 @@ final class UsageStore {
     }
   }
   /// The quota of the popover header and of the overview's Reset to date: the menu bar's harness
-  /// when one is chosen and on, otherwise the first one left on with a quota read (the first one
-  /// left on while none is); none when Codex, Claude Code and Cursor are all off.
+  /// when one is chosen and on, otherwise the first one left on that the menu bar would show (the
+  /// first one left on while none is); none when Codex, Claude Code and Cursor are all off.
   var shownQuotaSource: QuotaSource? {
     if let chosen = QuotaSource(rawValue: menuBarIcon.rawValue),
       !disabledHarnesses.contains(chosen.rawValue)
@@ -107,11 +107,7 @@ final class UsageStore {
       return chosen
     }
     let on = QuotaSource.allCases.filter { !disabledHarnesses.contains($0.rawValue) }
-    return on.first { source in
-      remainingQuota(
-        for: source, forecast: forecast(for: source.rawValue),
-        cursorAccount: summary?.cursorAccount, claudeAccount: summary?.claudeAccount) != nil
-    } ?? on.first
+    return on.first { menuBarReading(for: $0, at: quotaCheckDate) != nil } ?? on.first
   }
   var quotaChartRange: QuotaChartRange {
     didSet { defaults.set(quotaChartRange.rawValue, forKey: "quotaChartRange") }
