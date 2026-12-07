@@ -3,8 +3,16 @@ import Foundation
 struct SummaryQuery: Equatable {
   let period: UsagePeriod
   let agent: String?
-  var cacheKey: String { period.rawValue + (agent.map { ":" + $0 } ?? "") }
-  var arguments: [String] { period.arguments + (agent.map { ["--agents", $0] } ?? []) }
+  /// The first day read (`yyyyMMdd`), for Reset to date: the CLI reads from the reset day, as the
+  /// Windows app does (`rangeFor("rtd")`).
+  var since: String? = nil
+  /// The report's key without the harness: an all-harness report can serve a focused request.
+  var periodKey: String { since.map { "rtd@" + $0 } ?? period.rawValue }
+  var cacheKey: String { periodKey + (agent.map { ":" + $0 } ?? "") }
+  var arguments: [String] {
+    (since.map { ["summary", "--since", $0, "--value"] } ?? period.arguments)
+      + (agent.map { ["--agents", $0] } ?? [])
+  }
 }
 
 enum SourcePaths {

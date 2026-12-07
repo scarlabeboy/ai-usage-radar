@@ -35,13 +35,16 @@ final class UsageStore {
   private var pendingHistory: SummaryQuery?
   private var summaryErrors: [String: String] = [:]
   private var currentQuery: SummaryQuery {
-    SummaryQuery(
-      period: period == .rtd ? .all : period,
-      agent: selection == "summary" ? nil : selection)
+    let agent = selection == "summary" ? nil : selection
+    // Reset to date on a subscription page reads from its reset day; elsewhere it is all time.
+    guard effectivePeriod == .rtd,
+      let since = UsagePeriod.rtd.dateBounds(now: .now, resetStart: resetStartDate).0
+    else { return SummaryQuery(period: period == .rtd ? .all : period, agent: agent) }
+    return SummaryQuery(
+      period: .rtd, agent: agent, since: since.replacingOccurrences(of: "-", with: ""))
   }
-  /// Models and token splits for the period. Reset to date has none: it is read from the all-time
-  /// report, whose models and splits cover more than the reset window.
-  var hasPeriodDetails: Bool { effectivePeriod != .rtd && savedSummary(for: currentQuery) != nil }
+  /// Models and token splits for the period, once its report has been read.
+  var hasPeriodDetails: Bool { savedSummary(for: currentQuery) != nil }
   /// As on Windows, Reset to date needs a quota cycle: it applies to the pages of subscriptions
   /// whose quota is read, and the overview and the other pages show all time.
   var effectivePeriod: UsagePeriod {
@@ -383,7 +386,7 @@ final class UsageStore {
   private func savedSummary(for query: SummaryQuery) -> CachedReport<SummaryReport>? {
     guard cache?.source == sourceKey else { return nil }
     // An all-harness report can satisfy a focused request, never the reverse.
-    return [cache?.summaries[query.cacheKey], cache?.summaries[query.period.rawValue]]
+    return [cache?.summaries[query.cacheKey], cache?.summaries[query.periodKey]]
       .compactMap { $0 }.max { $0.date < $1.date }
   }
 
@@ -415,7 +418,8 @@ final class UsageStore {
     let rates =
       cache?.summaries.values.sorted { $0.date > $1.date }.compactMap(\.report.pricing) ?? []
     summary?.pricing =
-      rates.isEmpty ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
+      rates.isEmpty
+      ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
     updated["summary"] = saved?.date
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
   }
@@ -461,6 +465,15 @@ final class UsageStore {
         SummaryReport.self, executable: executable,
         arguments: query.arguments, offline: offline, environment: ["CODEX_HOME": codexHomes])
       guard source == sourceKey else { return }
+      // A new reset day replaces the report of the previous one.
+      if query.since != nil {
+        for key in cache?.summaries.keys ?? [:].keys
+        where key.hasPrefix("rtd@") && key != query.cacheKey
+          && key.hasSuffix(query.agent.map { ":" + $0 } ?? "")
+        {
+          cache?.summaries[key] = nil
+        }
+      }
       cache?.summaries[query.cacheKey] = CachedReport(report: report, date: .now)
       saveCache()
       rememberClaudeAccount(report.claudeAccount)
@@ -503,7 +516,11 @@ final class UsageStore {
   /// A first quota reading, a harness report or a new reset moves the Reset to date window:
   /// totals follow it.
   private func republishIfResetMoved() {
-    if period == .rtd, resetStartDate != publishedResetStart { publishSummary() }
+    guard period == .rtd, resetStartDate != publishedResetStart else { return }
+    publishSummary()
+    // A new reset day, or the first one, needs its own report; before the store starts, its
+    // first refresh reads it.
+    if started { queueSummary() }
   }
 
   func changePeriod() {

@@ -311,3 +311,59 @@ private func snapshot(_ days: String) throws -> SummaryReport {
   #expect(!store.resets(for: "codex").isEmpty)
   #expect(store.summary?.totals.totalCost == 10)
 }
+
+/// As on Windows, Reset to date reads its own report from the reset day: the page has its models.
+@Test func resetToDateReadsFromTheResetDay() {
+  let query = SummaryQuery(period: .rtd, agent: "codex", since: "20261206")
+  #expect(query.arguments == ["summary", "--since", "20261206", "--value", "--agents", "codex"])
+  #expect(query.cacheKey == "rtd@20261206:codex")
+}
+
+@Test @MainActor func resetToDateShowsTheModelsOfItsPeriod() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.rtd.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  // The week started three days ago: its report is read from that day.
+  let compact = DateFormatter()
+  compact.locale = Locale(identifier: "en_US_POSIX")
+  compact.dateFormat = "yyyyMMdd"
+  let since = compact.string(from: .now.addingTimeInterval(-3 * 86_400))
+  let day = DateFormatter()
+  day.locale = Locale(identifier: "en_US_POSIX")
+  day.dateFormat = "yyyy-MM-dd"
+  let today = day.string(from: .now)
+  let report = SummaryReport(
+    totals: Totals(totalCost: 4, totalTokens: 40),
+    agents: [
+      AgentUsage(
+        agent: "codex", totalCost: 4, totalTokens: 40,
+        models: [ModelUsage(model: "gpt-test", totalCost: 4, totalTokens: 40)],
+        daily: [DailyUsage(date: today, cost: 4, tokens: 40)], tokenBreakdown: nil)
+    ], models: [], daily: nil, subscription: nil)
+  try ReportCacheFile(directory: folder).save(
+    ReportCache(
+      source: "/usr/bin/false|/fixture|true",
+      summaries: ["rtd@\(since):codex": CachedReport(report: report, date: .now)],
+      harnesses: [:]))
+  try QuotaHistoryFile(directory: folder).commit(
+    [
+      QuotaReading(
+        agent: "codex", observedAt: Date.now.timeIntervalSince1970 * 1000,
+        window: QuotaWindow(
+          windowMinutes: 10_080, usedPercent: 20, elapsedPercent: 3.0 / 7 * 100,
+          apiEquivalentSpent: 10))
+    ], source: "/usr/bin/false|/fixture")
+  let store = UsageStore(defaults: defaults, period: .rtd, storageDirectory: folder)
+  // The overview shows all time, without the report of a reset day.
+  #expect(!store.hasPeriodDetails)
+  store.selection = "codex"
+  #expect(store.effectivePeriod == .rtd)
+  #expect(store.hasPeriodDetails)
+  #expect(
+    store.summary?.agents.first { $0.agent == "codex" }?.models?.map(\.model) == ["gpt-test"])
+}
