@@ -22,6 +22,16 @@ struct NativeUsageView: View {
   private var tokenCount: UInt64 {
     agent == nil ? store.summary?.totals.totalTokens ?? 0 : own?.totalTokens ?? 0
   }
+  /// The detected plans: on the overview, Codex and Claude Code when used in the period (the
+  /// CLI lists only harnesses with usage); on a harness page, its own.
+  private var subscriptionRows: [(agent: String, plan: PlanProfile)] {
+    (store.summary?.subscription?.agents ?? []).compactMap { entry in
+      guard agent == nil ? ["codex", "claude"].contains(entry.agent) : entry.agent == agent,
+        let plan = planProfile(agent: entry.agent, plan: entry.plan, price: entry.pricePerMonth)
+      else { return nil }
+      return (entry.agent, plan)
+    }
+  }
   private var planInAccountHeader: Bool {
     switch agent {
     case "claude", "cursor": true
@@ -89,26 +99,22 @@ struct NativeUsageView: View {
           }
           .burnCard()
         }
-        if !planInAccountHeader,
-          let subscriptions = store.summary?.subscription?.agents.filter({
-            agent == nil || $0.agent == agent
-          }), !subscriptions.isEmpty
-        {
+        if !planInAccountHeader, !subscriptionRows.isEmpty {
           VStack(alignment: .leading, spacing: 12) {
             CardHeader(title: "Subscriptions", symbol: "subscription", tint: BurnTheme.subscription) {
               Text("Monthly plan prices")
             }
             HStack(spacing: 10) {
-              ForEach(subscriptions) { subscription in
+              ForEach(subscriptionRows, id: \.agent) { row in
                 HStack(spacing: 10) {
-                  HarnessIcon(agent: subscription.agent, size: 24)
+                  HarnessIcon(agent: row.agent, size: 24)
                   VStack(alignment: .leading, spacing: 2) {
-                    Text(harnessName(subscription.agent)).font(.system(size: 12, weight: .medium))
-                    Text(subscription.plan ?? "Unknown plan").font(.system(size: 11))
+                    Text(harnessName(row.agent)).font(.system(size: 12, weight: .medium))
+                    Text(row.plan.label).font(.system(size: 11))
                       .foregroundStyle(.secondary)
                   }
                   Spacer(minLength: 8)
-                  Text((subscription.pricePerMonth.map(currency) ?? "—") + "/mo")
+                  Text((row.plan.price.map(currency) ?? "—") + "/mo")
                     .font(.system(size: 12, weight: .semibold)).monospacedDigit()
                 }
                 .padding(10)

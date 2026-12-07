@@ -78,6 +78,50 @@ struct SubscriptionAgent: Codable, Identifiable, Sendable {
   var id: String { agent }
 }
 
+/// A plan's name and monthly price as the Windows app shows them (`plans.ts`), whatever name
+/// the CLI gives it.
+struct PlanProfile: Equatable {
+  let label: String
+  /// US dollars per month; nil when unknown.
+  let price: Double?
+}
+
+// Keys are names without case, spaces or signs: the CLI's labels ("Max 20×" gives "max20"), the
+// server's plan types ("prolite") and the names shown here ("Pro 100").
+private let codexPlans: [String: PlanProfile] = [
+  "free": PlanProfile(label: "Free", price: 0),
+  "go": PlanProfile(label: "Go", price: 8),
+  "plus": PlanProfile(label: "Plus", price: 20),
+  // Codex names them "Pro", "Pro (More)" and "Pro (Max)": the 100, 200 and 500 $ plans.
+  "prolite": PlanProfile(label: "Pro 100", price: 100),
+  "pro100": PlanProfile(label: "Pro 100", price: 100),
+  "pro": PlanProfile(label: "Pro 200", price: 200),
+  "promore": PlanProfile(label: "Pro 200", price: 200),
+  "pro200": PlanProfile(label: "Pro 200", price: 200),
+  "promax": PlanProfile(label: "Pro 500", price: 500),
+  "pro500": PlanProfile(label: "Pro 500", price: 500),
+]
+
+private let claudePlans: [String: PlanProfile] = [
+  "pro": PlanProfile(label: "Pro", price: 20),
+  "max": PlanProfile(label: "Max", price: 100),
+  "max5": PlanProfile(label: "Max", price: 100),
+  "max5x": PlanProfile(label: "Max", price: 100),
+  // Max 20× became Ultra on 30/10/2026.
+  "max20": PlanProfile(label: "Ultra", price: 200),
+  "max20x": PlanProfile(label: "Ultra", price: 200),
+  "ultra": PlanProfile(label: "Ultra", price: 200),
+]
+
+/// The profile of a harness's plan, from the CLI's name and price. Unknown plans keep both;
+/// nil when no plan was detected.
+func planProfile(agent: String, plan: String?, price: Double?) -> PlanProfile? {
+  guard let plan, !plan.isEmpty else { return nil }
+  let key = String(plan.lowercased().unicodeScalars.filter { $0.isASCII && CharacterSet.alphanumerics.contains($0) })
+  let table = agent == "codex" ? codexPlans : agent == "claude" ? claudePlans : [:]
+  return table[key] ?? PlanProfile(label: plan, price: price)
+}
+
 struct ShortWindow: Codable, Sendable {
   let label: String
   let usedPercent: Double

@@ -490,3 +490,15 @@ private func spendTestCalendar() -> Calendar {
       == ["input": 12, "output": 5, "cacheWrite": 4, "cacheRead": 21])
   #expect(sumTokenBreakdowns([hermes]) == nil)
 }
+
+@Test func plansUseTheWindowsNamesAndPrices() {
+  #expect(planProfile(agent: "codex", plan: "Plus", price: 20) == PlanProfile(label: "Plus", price: 20))
+  #expect(planProfile(agent: "codex", plan: "prolite", price: nil) == PlanProfile(label: "Pro 100", price: 100))
+  #expect(planProfile(agent: "codex", plan: "Pro", price: 200) == PlanProfile(label: "Pro 200", price: 200))
+  #expect(planProfile(agent: "claude", plan: "Pro", price: 20) == PlanProfile(label: "Pro", price: 20))
+  #expect(planProfile(agent: "claude", plan: "Max 5×", price: 100) == PlanProfile(label: "Max", price: 100))
+  #expect(planProfile(agent: "claude", plan: "Max 20×", price: 200) == PlanProfile(label: "Ultra", price: 200))
+  #expect(planProfile(agent: "codex", plan: "Enterprise", price: nil) == PlanProfile(label: "Enterprise", price: nil))
+  #expect(planProfile(agent: "claude", plan: nil, price: nil) == nil)
+  #expect(planProfile(agent: "claude", plan: "", price: nil) == nil)
+}
