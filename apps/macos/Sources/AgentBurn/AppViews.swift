@@ -153,10 +153,11 @@ private struct PopoverPill: View {
 struct DashboardView: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
-    NavigationSplitView(columnVisibility: .constant(.all)) {
+    NavigationSplitView {
       DashboardSidebar()
         .navigationSplitViewColumnWidth(224)
         .toolbar(removing: .sidebarToggle)
+        .background(SidebarLock(width: 224))
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -188,6 +189,49 @@ struct DashboardView: View {
         .burnTip(refreshHelp)
         SettingsLink { Label("Settings", systemImage: "gearshape") }.burnTip("Settings")
       }
+    }
+  }
+}
+
+/// Fixes the side bar width: on macOS 27 NavigationSplitView ignores its column bounds, so a drag
+/// could hide the side bar for good or stretch it past its content. AppKit's split view item still
+/// honors its own limits.
+private struct SidebarLock: NSViewRepresentable {
+  let width: CGFloat
+  func makeNSView(context: Context) -> NSView { LockView(width: width) }
+  func updateNSView(_ nsView: NSView, context: Context) {}
+
+  final class LockView: NSView {
+    let width: CGFloat
+    init(width: CGFloat) {
+      self.width = width
+      super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      DispatchQueue.main.async { [weak self] in self?.lock() }
+    }
+
+    /// The split view may not exist yet when this view joins the window, so try again after each
+    /// layout of the side bar (never during one) until the lock is in place.
+    override func layout() {
+      super.layout()
+      DispatchQueue.main.async { [weak self] in self?.lock() }
+    }
+
+    private func lock() {
+      var view = superview
+      while let current = view, !(current is NSSplitView) { view = current.superview }
+      guard let split = view as? NSSplitView,
+        let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first,
+        item.canCollapse || item.minimumThickness != width || item.maximumThickness != width
+      else { return }
+      item.canCollapse = false
+      item.minimumThickness = width
+      item.maximumThickness = width
+      split.setPosition(width, ofDividerAt: 0)
     }
   }
 }
