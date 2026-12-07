@@ -173,6 +173,15 @@ struct DashboardView: View {
       .background(BurnTheme.background)
       .navigationTitle(store.selection == "summary" ? "Overview" : harnessName(store.selection))
       .navigationSubtitle(store.periodSubtitle)
+      .toolbar {
+        // As in the Windows app's top bar: the page's logo before its title, without the glass
+        // capsule macOS 26 gives toolbar items.
+        if #available(macOS 26, *) {
+          ToolbarItem(placement: .navigation) { titleLogo }.sharedBackgroundVisibility(.hidden)
+        } else {
+          ToolbarItem(placement: .navigation) { titleLogo }
+        }
+      }
     }
     .frame(minWidth: 980, minHeight: 650)
     .tint(BurnTheme.radar)
@@ -190,6 +199,20 @@ struct DashboardView: View {
         SettingsLink { Label("Settings", systemImage: "gearshape") }.burnTip("Settings")
       }
     }
+  }
+}
+
+extension DashboardView {
+  fileprivate var titleLogo: some View {
+    Group {
+      if store.selection == "summary" {
+        OverviewIcon(size: 22)
+      } else {
+        HarnessIcon(agent: store.selection, size: 22)
+      }
+    }
+    .frame(width: 22, height: 22)
+    .accessibilityHidden(true)
   }
 }
 
@@ -419,8 +442,10 @@ private struct DataSettings: View {
     @Bindable var store = store
     Form {
       Section("Data source") {
-        TextField("CLI executable", text: $store.customPath, prompt: Text("Bundled ai-usage-radar-cli"))
-          .burnTip("Absolute path to the native ai-usage-radar-cli executable")
+        TextField(
+          "CLI executable", text: $store.customPath, prompt: Text("Bundled ai-usage-radar-cli")
+        )
+        .burnTip("Absolute path to the native ai-usage-radar-cli executable")
         Button("Choose executable…") {
           let panel = NSOpenPanel()
           panel.canChooseDirectories = false
