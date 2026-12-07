@@ -36,11 +36,12 @@ enum MenuBarWindow: String, CaseIterable, Identifiable {
   }
 }
 
-/// What is left of one harness now, for the menu bar.
+/// What is left of one harness now, for the menu bar, and whether each reading is old.
 struct MenuBarReading: Equatable {
   let weekly: Double
   let session: Double
   let stale: Bool
+  var sessionStale: Bool? = nil
 }
 
 /// The figure beside the logo, and whether its reading is old.
@@ -62,16 +63,18 @@ func remainingNow(_ forecast: Forecast?, at now: Date) -> Double {
 func menuBarFigure(_ readings: [MenuBarReading], window: MenuBarWindow) -> MenuBarFigure? {
   var shown: (value: Double, stale: Bool)?
   for reading in readings {
-    let value =
+    let session = (reading.session, reading.sessionStale ?? reading.stale)
+    let weekly = (reading.weekly, reading.stale)
+    let (value, stale) =
       switch window {
-      case .session: reading.session
-      case .weekly: reading.weekly
-      case .tightest: min(reading.session, reading.weekly)
+      case .session: session
+      case .weekly: weekly
+      case .tightest: reading.session < reading.weekly ? session : weekly
       }
-    if let current = shown, value > current.value || (value == current.value && reading.stale) {
+    if let current = shown, value > current.value || (value == current.value && stale) {
       continue
     }
-    shown = (value, reading.stale)
+    shown = (value, stale)
   }
   guard let shown else { return nil }
   let value = Int(shown.value.rounded())
@@ -95,17 +98,29 @@ extension UsageStore {
 
   func menuBarReading(for source: QuotaSource, at now: Date) -> MenuBarReading? {
     let forecast = forecast(for: source.rawValue)
+    // As on Windows, a reading whose read keeps failing goes after five minutes, so it cannot
+    // hold the lowest figure until its cycle ends.
+    if quotaError(for: source.rawValue) != nil,
+      forecast.map({ now.timeIntervalSince($0.observedAt) >= 300 }) ?? true
+    {
+      return nil
+    }
     guard
       let weekly = forecast.map({ remainingNow($0, at: now) })
         ?? remainingQuota(
           for: source, forecast: nil, cursorAccount: summary?.cursorAccount,
           claudeAccount: summary?.claudeAccount)
     else { return nil }
+    let stale = quotaIsStale(source, at: now)
     // Cursor has no session: its own quota stands for both.
-    let session =
-      source == .cursor
-      ? weekly : remainingNow(self.forecast(for: sessionQuotaAgent(source.rawValue)), at: now)
-    return MenuBarReading(weekly: weekly, session: session, stale: quotaIsStale(source, at: now))
+    guard source != .cursor else { return MenuBarReading(weekly: weekly, session: weekly, stale: stale) }
+    // As the quota pills: no session beside a monthly quota, and the session's own reading says
+    // whether it is old.
+    let monthly = forecast.map { isMonthlyQuota($0.window.windowMinutes) } ?? false
+    let session = monthly ? nil : self.forecast(for: sessionQuotaAgent(source.rawValue))
+    return MenuBarReading(
+      weekly: weekly, session: remainingNow(session, at: now), stale: stale,
+      sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false)
   }
 }
 

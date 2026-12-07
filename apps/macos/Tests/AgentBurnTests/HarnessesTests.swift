@@ -109,3 +109,66 @@ import Testing
   store.disabledHarnesses = ["claude", "codex", "cursor"]
   #expect(store.shownQuotaSource == nil && store.remainingPercent == nil)
 }
+
+/// A store reading the quotas given, in a folder of its own.
+@MainActor private func quotaStore(
+  _ readings: [QuotaReading], failures: [String: String?] = [:], folder: URL, suite: String
+) throws -> UsageStore {
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defaults.set("/usr/bin/false", forKey: "cliPath")
+  defaults.set("/fixture", forKey: "codexHomes")
+  defaults.set(true, forKey: "offline")
+  try QuotaHistoryFile(directory: folder).commit(
+    readings, source: "/usr/bin/false|/fixture", failures: failures)
+  return UsageStore(defaults: defaults, period: .today, storageDirectory: folder)
+}
+
+private func quotaReading(
+  _ agent: String, minutes: Double, used: Double, ago: TimeInterval = 0
+) -> QuotaReading {
+  QuotaReading(
+    agent: agent, observedAt: (Date.now.timeIntervalSince1970 - ago) * 1000,
+    window: QuotaWindow(
+      windowMinutes: minutes, usedPercent: used, elapsedPercent: 50, apiEquivalentSpent: 0))
+}
+
+/// The menu bar leaves out a session beside a monthly quota, as the quota pills, and a reading
+/// whose read has failed for five minutes, as Windows drops it.
+@Test @MainActor func theMenuBarLeavesOutOldSessionsAndFailedReads() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let store = try quotaStore(
+    [
+      quotaReading("codex", minutes: 43_200, used: 30),
+      quotaReading("codex-session", minutes: 300, used: 88),
+      quotaReading("claude", minutes: 10_080, used: 95, ago: 600),
+    ], failures: ["claude": "Sign in again"], folder: folder, suite: suite)
+  #expect(store.menuBarIcon == .all)
+  #expect(store.menuBarFigure == MenuBarFigure(value: 70, stale: false))
+  store.menuBarWindow = .session
+  #expect(store.menuBarFigure == nil)
+  store.menuBarIcon = .claude
+  #expect(store.menuBarFigure == nil)
+  // A session not fresh is dimmed even when the weekly reading is.
+  #expect(
+    menuBarFigure(
+      [MenuBarReading(weekly: 70, session: 30, stale: false, sessionStale: true)],
+      window: .tightest) == MenuBarFigure(value: 30, stale: true))
+}
+
+/// Without a harness chosen, the popover header takes the first one with a quota read.
+@Test @MainActor func thePopoverHeaderTakesAHarnessWithAQuota() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let store = try quotaStore(
+    [quotaReading("claude", minutes: 10_080, used: 40)], folder: folder, suite: suite)
+  #expect(store.shownQuotaSource == .claude && store.remainingPercent == 60)
+  store.menuBarIcon = .logo
+  #expect(store.shownQuotaSource == .claude)
+  store.menuBarIcon = .codex
+  #expect(store.shownQuotaSource == .codex)
+}
