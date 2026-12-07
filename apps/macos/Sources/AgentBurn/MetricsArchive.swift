@@ -97,12 +97,14 @@ struct MetricsArchive: Codable {
       // gives only its days inside this one.
       let read = (current?.daily ?? []).filter { inPeriod($0.date) }
       let known = Set(read.map(\.date))
-      let added = (agents[name] ?? [:]).values.filter {
-        inPeriod($0.date) && !known.contains($0.date)
-      }
-      let days = (read + added).sorted { $0.date < $1.date }
-      // A harness reported without its days keeps the totals it was given.
+      // A harness reported without its days keeps the totals it was given, and nothing is added
+      // to them: its archived days may already be in them.
       let undated = current != nil && current?.daily == nil
+      let added =
+        undated
+        ? []
+        : (agents[name] ?? [:]).values.filter { inPeriod($0.date) && !known.contains($0.date) }
+      let days = (read + added).sorted { $0.date < $1.date }
       guard !days.isEmpty || undated else { return nil }
       return AgentUsage(
         agent: name,
@@ -172,12 +174,24 @@ struct MetricsArchiveFile {
   }
 
   private func loadLegacy() throws -> MetricsArchive? {
-    guard let legacy, FileManager.default.fileExists(atPath: legacy.path) else { return nil }
-    let old = try JSONDecoder().decode(LegacyArchive.self, from: Data(contentsOf: legacy))
-    guard old.version == 1 else { throw CocoaError(.fileReadCorruptFile) }
-    var archive = MetricsArchive()
-    archive.agents = old.agents
-    return archive
+    guard let legacy else { return nil }
+    func decode(_ file: URL) throws -> MetricsArchive {
+      let old = try JSONDecoder().decode(LegacyArchive.self, from: Data(contentsOf: file))
+      guard old.version == 1 else { throw CocoaError(.fileReadCorruptFile) }
+      var archive = MetricsArchive()
+      archive.agents = old.agents
+      return archive
+    }
+    // Its own recovery copy too, as the old file was read.
+    let backup = legacy.appendingPathExtension("bak")
+    let manager = FileManager.default
+    guard manager.fileExists(atPath: legacy.path) else {
+      return manager.fileExists(atPath: backup.path) ? try decode(backup) : nil
+    }
+    do { return try decode(legacy) } catch {
+      guard manager.fileExists(atPath: backup.path) else { throw error }
+      return try decode(backup)
+    }
   }
 
   func load() throws -> MetricsArchive? {

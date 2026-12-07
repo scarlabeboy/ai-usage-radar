@@ -163,3 +163,124 @@ private func scan(cost: Int, day: String) -> String {
     !FileManager.default.fileExists(atPath: folder.appendingPathComponent("report-cache.json").path)
   )
 }
+
+/// The old file's recovery copy is read too when the old file is missing or damaged.
+@Test func theOldMetricsBackupIsReadToo() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let legacy = folder.appendingPathComponent("metrics-history.json")
+  try Data(
+    """
+    {"version":1,"agents":{"claude":{"2026-09-01":{"date":"2026-09-01","cost":3,"tokens":30}}}}
+    """.utf8
+  ).write(to: legacy.appendingPathExtension("bak"))
+  let file = MetricsArchiveFile(
+    url: folder.appendingPathComponent("daily-metrics.json"), legacy: legacy)
+  #expect(try file.load()?.agents["claude"]?["2026-09-01"]?.cost == 3)
+  try Data("{".utf8).write(to: legacy)
+  #expect(try file.load()?.agents["claude"]?["2026-09-01"]?.cost == 3)
+}
+
+/// A harness reported without its days keeps its total: its archived days are not added to it.
+@Test func aReportWithoutDaysIsNotCountedTwice() throws {
+  var archive = MetricsArchive()
+  archive.agents["codex"] = ["2026-09-05": DailyUsage(date: "2026-09-05", cost: 10, tokens: 100)]
+  let live = try JSONDecoder().decode(
+    SummaryReport.self,
+    from: Data(
+      """
+      {"totals":{"totalCost":10,"totalTokens":100},"agents":[{"agent":"codex","totalCost":10,"totalTokens":100}],"models":[]}
+      """.utf8))
+  let now = try Date("2026-09-05T12:00:00Z", strategy: .iso8601)
+  #expect(archive.report(period: .all, live: live, now: now).totals.totalCost == 10)
+}
+
+/// The journal keeps only full scans of the overview: a period's report restored as `all` would
+/// replace the days kept.
+@Test func theJournalKeepsOnlyFullScans() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let report = try JSONDecoder().decode(
+    SummaryReport.self,
+    from: Data(#"{"totals":{"totalCost":1,"totalTokens":1},"agents":[],"models":[]}"#.utf8))
+  let journal = UsageJournal(directory: folder)
+  try journal.record(
+    ReportCache(
+      source: "s", summaries: ["today": CachedReport(report: report, date: .now)], harnesses: [:]))
+  #expect(try journal.latest(source: "s") == nil)
+  try journal.record(
+    ReportCache(
+      source: "s", summaries: ["all~amp": CachedReport(report: report, date: .now)],
+      harnesses: [:]))
+  #expect(try journal.latest(source: "s")?.summaries["all"] != nil)
+}
+
+/// This app's old `report-cache.json` becomes `period-cache.json` and is set aside, so a copy of
+/// the folder holds only Windows' file under that name.
+@Test func theOldReportCacheIsSetAside() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let report = try JSONDecoder().decode(
+    SummaryReport.self,
+    from: Data(#"{"totals":{"totalCost":4,"totalTokens":4},"agents":[],"models":[]}"#.utf8))
+  try JSONEncoder().encode(
+    ReportCache(
+      source: "s", summaries: ["today": CachedReport(report: report, date: .now)], harnesses: [:])
+  ).write(to: folder.appendingPathComponent("report-cache.json"))
+  let cache = try ReportCacheFile(directory: folder).load(source: "s")
+  #expect(cache?.summaries["today"]?.report.totals.totalCost == 4)
+  let manager = FileManager.default
+  #expect(!manager.fileExists(atPath: folder.appendingPathComponent("report-cache.json").path))
+  #expect(manager.fileExists(atPath: folder.appendingPathComponent("period-cache.json").path))
+  #expect(
+    manager.fileExists(atPath: folder.appendingPathComponent("report-cache.mac-old.json").path))
+  #expect(try ReportCacheFile(directory: folder).load(source: "s")?.summaries["today"] != nil)
+}
+
+/// The shared report has every list and figure Windows checks, even when the CLI left one out.
+@Test func theSharedReportHasWhatWindowsChecks() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let file = SharedReportFile(directory: folder)
+  try file.save(
+    output: Data(
+      #"{"totals":{"totalCost":2,"totalTokens":2},"agents":[{"agent":"codex","totalCost":2,"totalTokens":2,"tokenBreakdown":{"input":2}}],"models":[],"daily":[{"date":"2026-09-01","cost":2}]}"#
+        .utf8), loadedAt: .now)
+  let saved = try object(file.url)
+  let report = try #require(
+    ((saved["sources"] as? [String: Any])?["mac"] as? [String: Any])?["report"] as? [String: Any])
+  let agent = try #require((report["agents"] as? [[String: Any]])?.first)
+  #expect(
+    (agent["daily"] as? [Any])?.isEmpty == true && (agent["models"] as? [Any])?.isEmpty == true)
+  #expect(
+    agent["tokenBreakdown"] as? [String: Int] == [
+      "input": 2, "output": 0, "cacheRead": 0, "cacheWrite": 0,
+    ])
+  #expect((report["daily"] as? [[String: Any]])?.first?["tokens"] as? Int == 0)
+}
+
+/// From a harness page too, a refresh is a full scan of every harness, shared with other devices;
+/// a launch that changes nothing leaves the days file as it was.
+@Test @MainActor func aRefreshFromAHarnessPageSharesTheFullScan() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.shared.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  let first = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
+  first.selection = "codex"
+  first.period = .today
+  await first.refresh()
+  let shared = folder.appendingPathComponent("report-cache.json")
+  #expect(FileManager.default.fileExists(atPath: shared.path))
+  let days = folder.appendingPathComponent("daily-metrics.json")
+  let written = try days.resourceValues(forKeys: [.contentModificationDateKey])
+    .contentModificationDate
+  try await Task.sleep(for: .milliseconds(1100))
+  _ = try store(output: scan(cost: 3, day: today), folder: folder, suite: suite)
+  #expect(
+    try days.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+      == written)
+}

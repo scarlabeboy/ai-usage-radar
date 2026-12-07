@@ -94,7 +94,10 @@ struct UsageJournal {
   }
 
   private static func snapshot(from cache: ReportCache) -> UsageSnapshot? {
-    let saved = cache.summaries["all"] ?? cache.summaries.values.max { $0.date < $1.date }
+    // Only a full scan of the overview (`all`, or `all~` with harnesses turned off): restored as
+    // `all`, it goes back to the days kept, which a period's report must never replace.
+    let saved = cache.summaries.filter { !$0.key.contains(":") && metricsRecordsDays(for: $0.key) }
+      .values.max { $0.date < $1.date }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     guard let saved, let payload = try? encoder.encode(saved.report) else { return nil }
@@ -120,7 +123,25 @@ struct ReportCacheFile {
   private var legacy: URL { directory.appendingPathComponent("report-cache.json") }
   private var journal: UsageJournal { UsageJournal(directory: directory) }
 
+  /// This app's old `report-cache.json` becomes `period-cache.json`, and is set aside under
+  /// another name: Windows would refuse a copy of this folder with it in place of its own file.
+  private func migrateLegacy() {
+    let manager = FileManager.default
+    guard let data = try? Data(contentsOf: legacy),
+      (try? JSONDecoder().decode(ReportCache.self, from: data)) != nil
+    else { return }
+    if !manager.fileExists(atPath: url.path) {
+      try? manager.createDirectory(
+        at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+    }
+    let aside = directory.appendingPathComponent("report-cache.mac-old.json")
+    try? manager.removeItem(at: aside)
+    try? manager.moveItem(at: legacy, to: aside)
+  }
+
   func load(source: String) throws -> ReportCache? {
+    migrateLegacy()
     let saved =
       FileManager.default.fileExists(atPath: url.path)
         || FileManager.default.fileExists(atPath: backup.path)
@@ -161,6 +182,26 @@ struct SharedReportFile {
     // Windows keeps the rates in memory only (`useUsageReports`).
     report["pricing"] = nil
     report["pricingFallback"] = nil
+    // Every list and figure Windows checks in another computer's report (`validRows`), even when
+    // the CLI left one out.
+    func days(_ value: Any?) -> [[String: Any]] {
+      ((value as? [[String: Any]]) ?? []).map { day in
+        var day = day
+        day["tokens"] = day["tokens"] ?? 0
+        return day
+      }
+    }
+    report["agents"] = ((report["agents"] as? [[String: Any]]) ?? []).map { agent in
+      var agent = agent
+      agent["daily"] = days(agent["daily"])
+      agent["models"] = agent["models"] ?? [Any]()
+      var split = (agent["tokenBreakdown"] as? [String: Any]) ?? [:]
+      for key in ["input", "output", "cacheRead", "cacheWrite"] { split[key] = split[key] ?? 0 }
+      agent["tokenBreakdown"] = split
+      return agent
+    }
+    report["daily"] = days(report["daily"])
+    report["models"] = report["models"] ?? [Any]()
     let store: [String: Any] = [
       "version": 1,
       "sources": [

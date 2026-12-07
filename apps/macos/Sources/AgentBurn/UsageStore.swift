@@ -35,7 +35,7 @@ final class UsageStore {
   private var isRefreshing = false
   private var summaryTask: Task<Void, Never>?
   private var pendingSummary: (query: SummaryQuery, force: Bool)?
-  private var pendingHistory: SummaryQuery?
+  private var pendingHistory: (query: SummaryQuery, force: Bool)?
   private var summaryErrors: [String: String] = [:]
   private var currentQuery: SummaryQuery {
     let agent = selection == "summary" ? nil : selection
@@ -280,6 +280,9 @@ final class UsageStore {
       latestClaudeAccount(cache?.summaries.values.compactMap(\.report.claudeAccount) ?? []))
     do {
       archive = try archiveFile.load() ?? MetricsArchive()
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = .sortedKeys
+      let loaded = try? encoder.encode(archive)
       // The saved full scans, read online: the cache is that of the current mode.
       for (key, saved) in (cache?.summaries ?? [:]).sorted(by: { lhs, rhs in
         metricsIngestOrder((lhs.key, lhs.value.date), (rhs.key, rhs.value.date))
@@ -287,7 +290,13 @@ final class UsageStore {
         archive.ingest(saved.report)
       }
       if !archive.agents.isEmpty {
-        try archiveFile.save(archive)
+        // Written only when something changed, or the first time: another computer dates its
+        // copy by this file, so a launch alone must not make an old copy look new.
+        if !FileManager.default.fileExists(atPath: archiveURL.path)
+          || (try? encoder.encode(archive)) != loaded
+        {
+          try archiveFile.save(archive)
+        }
         summary = archive.report(
           period: effectivePeriod, live: summary, resetStart: resetStartDate)
       }
@@ -597,19 +606,16 @@ final class UsageStore {
     }
     let query = currentQuery
     pendingSummary = force || !isFresh(query) ? (query, force) : nil
-    // A history read waiting with another harness list (one just turned off), or still asking for
-    // the quotas once their reading is off, is dropped.
-    if pendingHistory?.agent != query.agent || pendingHistory?.agents != query.agents
-      || pendingHistory?.value != query.value
-    {
-      pendingHistory = nil
-    }
-    if includeHistory, query.period != .all {
-      let history = SummaryQuery(
-        period: .all, agent: query.agent, agents: query.agents, value: query.value)
-      // As on Windows, each refresh reads all time too, so the days kept stay those of the last
-      // full scan; a picker change does not ask for it.
-      if !isFresh(history) { pendingHistory = history }
+    // As on Windows, each refresh is also a full scan of every harness read, whatever the page:
+    // the days kept and the last scan shared with other devices (`report-cache.json`) are those
+    // of the last one. A picker change does not ask for it.
+    let history = SummaryQuery(
+      period: .all, agent: nil, agents: scannedHarnesses, value: quotasOn)
+    // One waiting with another harness list (one just turned off), or still asking for the
+    // quotas once their reading is off, is dropped.
+    if pendingHistory?.query != history { pendingHistory = nil }
+    if includeHistory, query != history, force || !isFresh(history) {
+      pendingHistory = (history, force)
     }
     guard summaryTask == nil, pendingSummary != nil || pendingHistory != nil else { return }
     summaryTask = Task {
@@ -622,7 +628,7 @@ final class UsageStore {
           if pending.force || !isFresh(pending.query) { await loadSummary(pending.query) }
         } else if let history = pendingHistory {
           pendingHistory = nil
-          if !isFresh(history) { await loadSummary(history) }
+          if history.force || !isFresh(history.query) { await loadSummary(history.query) }
         }
       }
     }
