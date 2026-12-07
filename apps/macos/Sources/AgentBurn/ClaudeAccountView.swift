@@ -88,7 +88,6 @@ struct ClaudeAccountView: View {
             Text(currency(price) + " / month").monospacedDigit()
           }
           if let latest = weekly ?? session { freshness(latest) }
-          QuotaCheckButton(label: true)
         }
       }
       if let alert {

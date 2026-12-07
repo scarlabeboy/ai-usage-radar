@@ -153,9 +153,10 @@ private struct PopoverPill: View {
 struct DashboardView: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
-    NavigationSplitView {
+    NavigationSplitView(columnVisibility: .constant(.all)) {
       DashboardSidebar()
-        .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 300)
+        .navigationSplitViewColumnWidth(224)
+        .toolbar(removing: .sidebarToggle)
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -175,28 +176,16 @@ struct DashboardView: View {
     .frame(minWidth: 980, minHeight: 650)
     .tint(BurnTheme.radar)
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        QuotaSourceMenu()
-      }
       ToolbarItem(placement: .primaryAction) {
         PeriodPicker(width: 130).help("Spend period")
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Button {
-          Task { await store.refreshAll() }
+          Task { await store.refreshAll(hard: true) }
         } label: {
           Label("Refresh", systemImage: "arrow.clockwise")
         }
-        .help("Refresh usage and live quotas (⌘R)")
-        Button {
-          Task { await store.refreshAll(hard: true) }
-        } label: {
-          Label("Check live usage now", systemImage: "gauge.with.dots.needle.67percent")
-        }
-        .disabled(store.isCheckingQuotas)
-        .help(
-          "Check live usage now (⇧⌘R). Bypasses saved readings and checks every quota live; renews an expired Claude sign-in only if Settings allow it."
-        )
+        .help(refreshHelp)
         SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
       }
     }
@@ -299,46 +288,6 @@ private struct DashboardSidebar: View {
         .background(tone.opacity(0.14), in: Capsule())
         .help("\(source.label) quota remaining")
     }
-  }
-}
-
-struct QuotaSourceMenu: View {
-  @Environment(UsageStore.self) private var store
-  var body: some View {
-    @Bindable var store = store
-    Menu {
-      ForEach(QuotaSource.allCases) { source in
-        Button {
-          store.quotaSource = source
-        } label: {
-          HStack {
-            Text(source.label)
-            Spacer()
-            if let remaining = remainingQuota(
-              for: source, forecast: store.forecast(for: source.rawValue),
-              cursorAccount: store.summary?.cursorAccount,
-              claudeAccount: store.summary?.claudeAccount)
-            {
-              Text(menuBarQuotaText(remaining))
-            }
-          }
-        }
-      }
-    } label: {
-      Text(
-        menuBarQuotaText(
-          store.remainingPercent, stale: store.quotaIsStale(at: store.quotaCheckDate))
-      )
-      .monospacedDigit()
-      .fontWeight(.medium)
-      .fixedSize()
-    }
-    .menuIndicator(.visible)
-    .fixedSize()
-    .id(store.remainingPercent ?? -1)
-    .help("Quota shown in the menu bar")
-    .accessibilityLabel(
-      "\(store.quotaSource.label) \(menuBarQuotaText(store.remainingPercent))")
   }
 }
 

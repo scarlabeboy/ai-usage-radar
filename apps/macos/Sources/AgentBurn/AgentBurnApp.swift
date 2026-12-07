@@ -52,9 +52,9 @@ struct UsageCommands: Commands {
 
   var body: some Commands {
     CommandMenu("Usage") {
-      Button("Refresh") { Task { await store.refreshAll() } }
+      Button("Refresh") { Task { await store.refreshAll(hard: true) } }
         .keyboardShortcut("r")
-      Button("Check Live Usage Now") { Task { await store.refreshAll(hard: true) } }
+      Button("Refresh Quotas Only") { Task { await store.collectQuotasNow(force: true) } }
         .keyboardShortcut("r", modifiers: [.command, .shift])
     }
   }

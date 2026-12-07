@@ -264,8 +264,6 @@ final class UsageStore {
     }
   }
 
-  var isCheckingQuotas: Bool { isCollectingQuotas }
-
   /// `force` is a hard refresh. One requested during a running collection runs
   /// right after it rather than being dropped.
   func collectQuotasNow(force: Bool = false) async {
