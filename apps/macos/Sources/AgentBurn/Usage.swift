@@ -1101,8 +1101,8 @@ private func cursorGrantUsedPercent(_ account: CursorAccount) -> Double? {
   return max(0, min(100, (total - remaining) / total * 100))
 }
 
-func menuBarQuotaText(_ remaining: Double?, stale: Bool = false) -> String {
-  remaining.map { "\(Int($0))%" + (stale ? " · stale" : "") } ?? "Burn"
+func menuBarQuotaText(_ remaining: Double?) -> String {
+  remaining.map { "\(Int($0))%" } ?? "Burn"
 }
 
 func appVersionText(short: String, build: String = "") -> String {

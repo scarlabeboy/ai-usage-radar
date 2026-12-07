@@ -39,8 +39,7 @@ struct AgentBurnApp: App {
       MenuPopover().environment(store)
     } label: {
       // TimelineView in a MenuBarExtra label can continuously invalidate the status item.
-      MenuBarLabel(
-        remaining: store.remainingPercent, stale: store.quotaIsStale(at: store.quotaCheckDate))
+      MenuBarLabel(figure: store.menuBarFigure)
     }
     .menuBarExtraStyle(.window)
     Settings { SettingsView().environment(store) }
@@ -57,20 +56,5 @@ struct UsageCommands: Commands {
       Button("Refresh Quotas Only") { Task { await store.collectQuotasNow(force: true) } }
         .keyboardShortcut("r", modifiers: [.command, .shift])
     }
-  }
-}
-
-struct MenuBarLabel: View {
-  let remaining: Double?
-  var stale = false
-  var body: some View {
-    HStack(spacing: 4) {
-      Image(nsImage: AppLogo.menuBar)
-        .resizable()
-        .renderingMode(.original)
-        .frame(width: 18, height: 18)
-      Text(menuBarQuotaText(remaining, stale: stale)).monospacedDigit()
-    }
-    .accessibilityLabel("AI Usage Radar \(menuBarQuotaText(remaining, stale: stale))")
   }
 }

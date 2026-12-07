@@ -17,10 +17,30 @@ import Testing
     ])
 }
 
-@Test func menuQuotaMarksStaleValuesWithoutChangingTheirAmount() {
-  #expect(menuBarQuotaText(86, stale: true) == "86% · stale")
-  #expect(menuBarQuotaText(75, stale: false) == "75%")
-  #expect(menuBarQuotaText(nil, stale: true) == "Burn")
+/// The menu bar follows `trayPercent` on Windows: the lowest quota for the window chosen, the
+/// logo alone when nothing is read or all of it is left, and the reading's age with the figure.
+@Test func theMenuBarShowsTheLowestQuotaLikeWindows() {
+  let claude = MenuBarReading(weekly: 70, session: 30, stale: false)
+  let codex = MenuBarReading(weekly: 40, session: 100, stale: true)
+  #expect(menuBarFigure([claude, codex], window: .tightest) == MenuBarFigure(value: 30, stale: false))
+  #expect(menuBarFigure([claude, codex], window: .weekly) == MenuBarFigure(value: 40, stale: true))
+  #expect(menuBarFigure([claude, codex], window: .session) == MenuBarFigure(value: 30, stale: false))
+  #expect(menuBarFigure([codex], window: .session) == nil)
+  #expect(menuBarFigure([], window: .tightest) == nil)
+  #expect(menuBarFigure([MenuBarReading(weekly: 99.6, session: 100, stale: false)], window: .weekly) == nil)
+  #expect(menuBarFigure([MenuBarReading(weekly: 42.4, session: 100, stale: false)], window: .weekly)?.value == 42)
+  // Of equal ones, the fresh reading.
+  let fresh = MenuBarReading(weekly: 40, session: 100, stale: false)
+  #expect(menuBarFigure([codex, fresh], window: .weekly)?.stale == false)
+  #expect(menuBarFigure([fresh, codex], window: .weekly)?.stale == false)
+  // A window reset since its reading, or no session under way, has all of its quota.
+  let date = Date(timeIntervalSince1970: 1_800_000_000)
+  let session = Forecast(
+    window: QuotaWindow(windowMinutes: 300, usedPercent: 60, elapsedPercent: 50, apiEquivalentSpent: 0),
+    observedAt: date, isLive: true)
+  #expect(remainingNow(session, at: date.addingTimeInterval(60)) == 40)
+  #expect(remainingNow(session, at: date.addingTimeInterval(151 * 60)) == 100)
+  #expect(remainingNow(nil, at: date) == 100)
 }
 
 @Test func liveQuotaBecomesStaleWhenMinuteRefreshStops() {

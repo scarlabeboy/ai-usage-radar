@@ -76,8 +76,12 @@ final class UsageStore {
   var codexHomes: String { didSet { defaults.set(codexHomes, forKey: "codexHomes") } }
   var offline: Bool { didSet { defaults.set(offline, forKey: "offline") } }
   var refreshMinutes: Int { didSet { defaults.set(refreshMinutes, forKey: "refreshMinutes") } }
-  var quotaSource: QuotaSource {
-    didSet { defaults.set(quotaSource.rawValue, forKey: "quotaSource") }
+  /// What the menu bar shows beside the logo, as the notification-area icon on Windows.
+  var menuBarIcon: MenuBarIcon {
+    didSet { defaults.set(menuBarIcon.rawValue, forKey: "menuBarIcon") }
+  }
+  var menuBarWindow: MenuBarWindow {
+    didSet { defaults.set(menuBarWindow.rawValue, forKey: "menuBarWindow") }
   }
   /// Harnesses turned off in the settings: not read, and out of the totals and quotas, as in the
   /// Windows app (`harnessStates`).
@@ -93,10 +97,15 @@ final class UsageStore {
       if started { queueSummary(force: true, includeHistory: true) }
     }
   }
-  /// The menu bar's quota: the one chosen, or the first one left on while it is disabled; none
-  /// when Codex, Claude Code and Cursor are all off.
+  /// The quota of the popover header and of the overview's Reset to date: the menu bar's harness
+  /// when one is chosen and on, otherwise the first one left on; none when Codex, Claude Code and
+  /// Cursor are all off.
   var shownQuotaSource: QuotaSource? {
-    guard disabledHarnesses.contains(quotaSource.rawValue) else { return quotaSource }
+    if let chosen = QuotaSource(rawValue: menuBarIcon.rawValue),
+      !disabledHarnesses.contains(chosen.rawValue)
+    {
+      return chosen
+    }
     return QuotaSource.allCases.first { !disabledHarnesses.contains($0.rawValue) }
   }
   var quotaChartRange: QuotaChartRange {
@@ -174,7 +183,13 @@ final class UsageStore {
     refreshMinutes =
       defaults.object(forKey: "refreshMinutes") == nil
       ? 15 : max(1, defaults.integer(forKey: "refreshMinutes"))
-    quotaSource = QuotaSource(rawValue: defaults.string(forKey: "quotaSource") ?? "") ?? .codex
+    // The harness chosen before these settings existed is kept; a new install shows the lowest
+    // quota of every harness.
+    menuBarIcon =
+      MenuBarIcon(rawValue: defaults.string(forKey: "menuBarIcon") ?? "")
+      ?? MenuBarIcon(rawValue: defaults.string(forKey: "quotaSource") ?? "") ?? .all
+    menuBarWindow =
+      MenuBarWindow(rawValue: defaults.string(forKey: "menuBarWindow") ?? "") ?? .tightest
     quotaChartRange =
       QuotaChartRange(rawValue: defaults.string(forKey: "quotaChartRange") ?? "") ?? .rte
     cursorQuotaChartRange = .rtd

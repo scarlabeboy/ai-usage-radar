@@ -88,6 +88,8 @@ import Testing
   #expect(store.shownSubscriptions == ["codex"])
   #expect(store.knownAgents == ["codex", "hermes"])
   #expect(store.summary?.totals.totalCost == 15)
+  store.menuBarIcon = .all
+  #expect(store.menuBarFigure == MenuBarFigure(value: 80, stale: false))
   store.selection = "codex"
   store.disabledHarnesses = ["codex"]
   #expect(store.selection == "summary")
@@ -97,6 +99,7 @@ import Testing
   #expect(store.sidebarSpend(for: nil) == 5)
   #expect(store.forecast(for: "codex") == nil && store.quotaPills(for: "codex") == nil)
   #expect(store.shownQuotaSource == .claude)
+  #expect(store.menuBarFigure == nil)
   #expect(store.harnessGroups.disabled == ["codex"])
   #expect(defaults.stringArray(forKey: "disabledHarnesses") == ["codex"])
   store.disabledHarnesses = []

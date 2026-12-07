@@ -430,46 +430,21 @@ struct QuotaPill: View {
   }
 }
 
-struct QuotaSourceSettings: View {
-  @Environment(UsageStore.self) private var store
-  var body: some View {
-    @Bindable var store = store
-    Section("Menu bar quota") {
-      // A disabled harness's quota is not read: the picker offers the others, and shows the one
-      // the menu bar falls back to.
-      if let shown = store.shownQuotaSource {
-        Picker(
-          "Show remaining", selection: Binding(get: { shown }, set: { store.quotaSource = $0 })
-        ) {
-          ForEach(QuotaSource.allCases.filter { !store.disabledHarnesses.contains($0.rawValue) }) {
-            source in
-            Text(source.label).tag(source)
-          }
-        }
-      } else {
-        LabeledContent("Show remaining", value: "None")
-      }
-      Text(
-        "The menu bar and the window toolbar show this remaining percentage. Codex uses the live weekly account meter, Claude uses its weekly limit, and Cursor uses promotional credits while those remain, otherwise the included allowance."
-      )
-      .font(.caption).foregroundStyle(.secondary)
-    }
-  }
-}
-
 struct SettingsView: View {
   var body: some View {
     TabView {
       Form {
         LoginItemSettings()
         AppearanceSettings()
-        QuotaSourceSettings()
       }
       .formStyle(.grouped)
       .tabItem { Label("General", systemImage: "gearshape") }
       DataSettings()
         .tabItem { Label("Data", systemImage: "externaldrive") }
-      Form { QuotaCollectionSettings() }
+      Form {
+        QuotaCollectionSettings()
+        MenuBarSettings()
+      }
         .formStyle(.grouped)
         .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
       Form { UpdateSettings() }

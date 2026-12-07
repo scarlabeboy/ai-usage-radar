@@ -220,7 +220,7 @@ import Testing
   #expect(store.remainingPercent == 10)
 }
 
-@Test @MainActor func quotaSourcePersistsAcrossRelaunch() throws {
+@Test @MainActor func menuBarSettingsPersistAcrossRelaunch() throws {
   let suite = "AgentBurn.quota.\(UUID().uuidString)"
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
@@ -228,10 +228,20 @@ import Testing
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
   defer { try? FileManager.default.removeItem(at: directory) }
   let store = UsageStore(defaults: defaults, period: .all, storageDirectory: directory)
-  #expect(store.quotaSource == .codex)
-  store.quotaSource = .claude
+  // A new install shows the lowest quota of every harness.
+  #expect(store.menuBarIcon == .all && store.menuBarWindow == .tightest)
+  #expect(store.shownQuotaSource == .codex)
+  store.menuBarIcon = .claude
+  store.menuBarWindow = .session
+  let relaunched = UsageStore(defaults: defaults, period: .all, storageDirectory: directory)
+  #expect(relaunched.menuBarIcon == .claude && relaunched.menuBarWindow == .session)
+  #expect(relaunched.shownQuotaSource == .claude)
+  // The harness chosen before these settings existed is kept.
+  defaults.removeObject(forKey: "menuBarIcon")
+  defaults.set("cursor", forKey: "quotaSource")
   #expect(
-    UsageStore(defaults: defaults, period: .all, storageDirectory: directory).quotaSource == .claude)
+    UsageStore(defaults: defaults, period: .all, storageDirectory: directory).menuBarIcon == .cursor
+  )
 }
 
 @Test @MainActor func menuBarLogoIsAvailableImmediately() {
