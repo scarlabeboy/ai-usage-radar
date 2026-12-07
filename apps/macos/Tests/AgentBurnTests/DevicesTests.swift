@@ -149,6 +149,15 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   #expect(problem(days: pcDays, reports: "not json") == .unreadable)
   #expect(problem(days: #"{"version":true,"sources":{}}"#) == .unknownFormat)
   #expect(problem(days: #"{"version":2,"sources":{}}"#) == .unknownFormat)
+  #expect(problem(days: #"{"version":1.5,"sources":{}}"#) == .unknownFormat)
+  // Token counts that would overflow once added up: one too large, or days too many.
+  #expect(
+    problem(days: #"{"version":1,"sources":{"windows":{"codex":{"2026-02-01":{"tokens":1e19,"cost":1}}}}}"#)
+      == .unknownFormat)
+  #expect(
+    problem(
+      days: #"{"version":1,"sources":{"windows":{"codex":{"2026-02-01":{"tokens":5000000000000000,"cost":1},"2026-02-02":{"tokens":5000000000000000,"cost":1}}}}}"#
+    ) == .unknownFormat)
   #expect(
     problem(days: #"{"version":1,"sources":{"windows":{"codex":{"2026-02-30":{"tokens":1,"cost":1}}}}}"#)
       == .unknownFormat)
@@ -167,6 +176,14 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     with: #""other":1"#)
   #expect(problem(days: pcDays, reports: broken) == .unknownFormat)
   #expect(problem(days: pcDays, reports: nil) == nil)
+  // A file linked from elsewhere is read where it is.
+  let linked = try pcFolder()
+  defer { try? FileManager.default.removeItem(at: linked) }
+  try? FileManager.default.removeItem(at: folder.appendingPathComponent("daily-metrics.json"))
+  try FileManager.default.createSymbolicLink(
+    at: folder.appendingPathComponent("daily-metrics.json"),
+    withDestinationURL: linked.appendingPathComponent("daily-metrics.json"))
+  #expect(try readDeviceSources(deviceId: "bcdefghi", files: readDeviceFiles(folder: folder.path)).count == 2)
   let large = try FileHandle(forWritingTo: folder.appendingPathComponent("daily-metrics.json"))
   try large.truncate(atOffset: UInt64(maxDeviceFileBytes) + 1)
   try large.close()
@@ -197,6 +214,31 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   #expect(deviceReport(sources[0], period: .all, disabled: ["codex"], now: now)?.agents.isEmpty == true)
   // The WSL source has only days.
   #expect(deviceReport(sources[1], period: .all, disabled: [], now: now)?.totals.totalCost == 4)
+}
+
+/// As `sourceReport` on Windows: all time keeps the scan's totals, a harness without days
+/// included, and a day dated ahead counts in a period that has no end.
+@Test func aDevicePeriodIsCountedAsOnWindows() throws {
+  let days = """
+    {"version":1,"sources":{"windows":{"codex":{"2026-09-04":{"tokens":5,"cost":5}}}}}
+    """
+  let reports = """
+    {"version":1,"sources":{"windows":{"loadedAt":1788000000000,"report":{
+      "totals":{"totalCost":9,"totalTokens":90},
+      "agents":[{"agent":"claude","totalCost":9,"totalTokens":90,"daily":[],"models":[],
+        "tokenBreakdown":{"input":90,"output":0,"cacheRead":0,"cacheWrite":0}}],
+      "daily":[],"models":[]}}}}
+    """
+  let folder = try pcFolder(days: days, reports: reports)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let source = try #require(
+    readDeviceSources(deviceId: "bcdefghi", files: readDeviceFiles(folder: folder.path)).first)
+  let now = try Date("2026-09-03T12:00:00Z", strategy: .iso8601)
+  let all = try #require(deviceReport(source, period: .all, disabled: [], now: now))
+  #expect(all.totals.totalCost == 14)
+  #expect(all.agents.map(\.agent) == ["claude", "codex"])
+  #expect(deviceReport(source, period: .week, disabled: [], now: now)?.totals.totalCost == 5)
+  #expect(deviceReport(source, period: .today, disabled: [], now: now)?.totals.totalCost == 0)
 }
 
 /// Sources are added up by harness, model and day.
@@ -277,17 +319,11 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   reloaded.storedDeviceChoice = .others
   #expect(reloaded.summary?.totals.totalCost == 7)
   #expect(reloaded.pageAgents == ["claude", "codex"])
-  reloaded.ownReports["codex"] = try JSONDecoder().decode(
-    HarnessReport.self,
-    from: Data(
-      #"{"agent":"codex","plan":"Plus","liveLimits":false,"apiEquivalentPerMonth":0,"daily":[],"topModels":[]}"#
-        .utf8))
-  #expect(reloaded.reports.isEmpty)
+  // The menu bar's panel shows this Mac whatever device is chosen.
+  #expect(reloaded.ownSummary?.totals.totalCost == 10)
   reloaded.storedDeviceChoice = .device("bcdefghi", part: .wsl)
   #expect(reloaded.summary?.totals.totalCost == 4)
   #expect(reloaded.periodSubtitle.hasPrefix("PC · WSL · All time"))
-  reloaded.storedDeviceChoice = .this
-  #expect(reloaded.reports["codex"] != nil)
   // A device removed takes its figures with it; the choice falls back to this Mac.
   reloaded.storedDeviceChoice = .others
   reloaded.devices = []

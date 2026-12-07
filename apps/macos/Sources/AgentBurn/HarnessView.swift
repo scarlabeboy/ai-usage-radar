@@ -76,7 +76,7 @@ struct HarnessView: View {
           }.padding(.vertical, 10)
         }
         resetDetails(forecast)
-        if let short = store.summary?.subscription?.agents.first(where: { $0.agent == agent })?
+        if let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
           .shortWindow
         {
           HStack {

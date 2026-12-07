@@ -92,7 +92,9 @@ struct NativeUsageView: View {
           .font(.caption).foregroundStyle(.secondary)
         }
         if store.hasPeriodDetails { modelSection }
-        if agent == "cursor", store.effectivePeriod == .all, let recovered = store.recoveredCursor,
+        // The model history recovered from this Mac's Cursor account, not another device's.
+        if agent == "cursor", store.effectivePeriod == .all, !store.deviceChoice.deviceOnly,
+          let recovered = store.recoveredCursor,
           let models = recovered.models
         {
           DisclosureGroup("Recovered model history · \(models.count) models") {
@@ -295,7 +297,7 @@ struct NativeUsageView: View {
                   Text(tokens(usage.totalTokens) + " tokens").font(.system(size: 10))
                     .foregroundStyle(.secondary)
                   // The side bar's quota pills, repeated beside the spend as on Windows.
-                  if let quota = store.quotaPills(for: usage.agent) {
+                  if !store.deviceChoice.deviceOnly, let quota = store.quotaPills(for: usage.agent) {
                     QuotaPillsRow(quota: quota).padding(.top, 1)
                   }
                 }

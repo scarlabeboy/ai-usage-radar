@@ -30,7 +30,9 @@ struct DeviceSettings: View {
   @FocusState private var ownNameFocused: Bool
   @State private var draft: DeviceDraft?
   @State private var problem: String?
-  @State private var checking = false
+  /// The folder check under way, numbered: Cancel drops it, and one that ends late is not used.
+  @State private var checking: Int?
+  @State private var checks = 0
 
   var body: some View {
     Section("Other devices") {
@@ -126,9 +128,10 @@ struct DeviceSettings: View {
       Button("Cancel") {
         draft = nil
         problem = nil
+        checking = nil
       }
       Button(current.id == nil ? "Add" : "Save", action: submit)
-        .buttonStyle(.borderedProminent).disabled(checking)
+        .buttonStyle(.borderedProminent).disabled(checking != nil)
     }
   }
 
@@ -146,6 +149,7 @@ struct DeviceSettings: View {
   private func start(_ next: DeviceDraft) {
     draft = next
     problem = nil
+    checking = nil
   }
 
   private func browse() {
@@ -160,7 +164,7 @@ struct DeviceSettings: View {
   }
 
   private func submit() {
-    guard let submitted = draft, !checking else { return }
+    guard let submitted = draft, checking == nil else { return }
     if let refused = deviceNameProblem(
       submitted.name, devices: store.devices, thisName: store.thisName, except: submitted.id)
     {
@@ -175,7 +179,9 @@ struct DeviceSettings: View {
       problem = "This folder is already another device's."
       return
     }
-    checking = true
+    checks += 1
+    let check = checks
+    checking = check
     let own = store.dataDirectory
     Task {
       // Off the main thread: a folder on a share that does not answer must not freeze the window.
@@ -187,8 +193,9 @@ struct DeviceSettings: View {
           return error as? DeviceError ?? .unreadable
         }
       }.value
-      checking = false
       // The form as it is now: a check that ends after Cancel or a change is not used.
+      guard checking == check else { return }
+      checking = nil
       guard draft == submitted else { return }
       if let refused {
         problem = refused.refusal
@@ -207,8 +214,28 @@ struct DeviceSettings: View {
   }
 }
 
+/// The logo of a WSL distribution from its name, with its brand color, as `distroLogoId` on
+/// Windows; Tux, in the text color, for a distribution without one.
+private func distroLogo(_ name: String) -> (glyph: String, color: Color?) {
+  func rgb(_ hex: Int) -> Color {
+    Color(
+      red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255,
+      blue: Double(hex & 0xff) / 255)
+  }
+  let lower = name.lowercased()
+  if lower.contains("ubuntu") { return ("distro-ubuntu", rgb(0xE95420)) }
+  if lower.contains("debian") { return ("distro-debian", rgb(0xCE0056)) }
+  if lower.contains("kali") { return ("distro-kali", rgb(0x557C94)) }
+  // openSUSE only: SUSE Linux Enterprise has a logo of its own.
+  if lower.contains("opensuse") { return ("distro-opensuse", rgb(0x73BA25)) }
+  if lower.hasPrefix("arch") { return ("distro-arch", rgb(0x1793D1)) }
+  return ("distro-tux", nil)
+}
+
 /// The devices of the side bar, as on Windows: every device, the other devices in a card of
-/// their own (each apart, with its two parts while it is chosen), then this Mac.
+/// their own (each apart, with its two parts while it is chosen), then this Mac in a frame tinted
+/// with the accent. A card that holds the choice is outlined in the accent; the line chosen is
+/// filled with it.
 struct SidebarDevices: View {
   @Environment(UsageStore.self) private var store
   @AppStorage("sidebarDevicesFolded") private var folded = false
@@ -216,61 +243,132 @@ struct SidebarDevices: View {
   var body: some View {
     let choice = store.deviceChoice
     Section("Devices") {
-      row(
-        title: "All devices", glyph: "devices", spend: allSpend, chosen: choice == .all
-      ) { store.storedDeviceChoice = .all }
-      HStack(spacing: 4) {
-        row(
-          title: "Other devices",
-          detail: store.devices.count == 1 ? "1 device" : "\(store.devices.count) devices",
-          glyph: nil, flag: folded ? firstIssue : nil,
-          spend: store.devices.reduce(0) { $0 + store.deviceSpend($1.id) },
-          chosen: choice == .others
-        ) { store.storedDeviceChoice = .others }
-        Button {
-          folded.toggle()
-          // A device chosen in the list would be hidden: the other devices together are chosen.
-          if folded, case .device = choice { store.storedDeviceChoice = .others }
-        } label: {
-          Image(systemName: folded ? "chevron.right" : "chevron.down")
-            .font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 18)
-        }
-        .buttonStyle(.plain)
-        .help(folded ? "Show the devices" : "Hide the devices")
-        .accessibilityLabel(folded ? "Show the devices" : "Hide the devices")
+      row(title: "All devices", glyph: "devices", spend: allSpend, chosen: choice == .all) {
+        store.storedDeviceChoice = .all
       }
-      if !folded {
-        ForEach(store.devices) { device in
-          let here: DevicePart?? = {
-            if case .device(let id, let part) = choice, id == device.id { return part }
-            return nil
-          }()
-          row(
-            title: device.name, glyph: "monitor",
-            flag: issue(device.id),
-            spend: store.deviceSpend(device.id), chosen: here == .some(nil)
-          ) { store.storedDeviceChoice = .device(device.id, part: nil) }
-          .padding(.leading, 8)
-          // Its two parts only while it is chosen: the list stays short.
-          if here != nil, hasWsl(device.id) {
-            HStack(spacing: 6) {
-              ForEach([DevicePart.windows, .wsl], id: \.self) { part in
-                partButton(device.id, part: part, chosen: here == .some(part))
-              }
-            }
-            .padding(.leading, 22)
-          }
-        }
-      }
-      row(
-        title: store.thisName, detail: "Current device", glyph: "monitor",
-        spend: store.ownSidebarSpend, chosen: choice == .this
-      ) { store.storedDeviceChoice = .this }
+      othersCard(choice)
+      currentFrame(choice)
     }
   }
 
   private var allSpend: Double {
     (store.ownSidebarSpend ?? 0) + store.devices.reduce(0) { $0 + store.deviceSpend($1.id) }
+  }
+
+  private func othersCard(_ choice: DeviceChoice) -> some View {
+    let holds: Bool
+    switch choice {
+    case .others, .device: holds = true
+    default: holds = false
+    }
+    return VStack(alignment: .leading, spacing: 2) {
+      othersHeader(chosen: choice == .others)
+      // Each device apart, under a rule, with its two parts when it is chosen.
+      if !folded {
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(Array(store.devices.enumerated()), id: \.element.id) { index, device in
+            if index > 0 { Divider() }
+            deviceItem(device, choice: choice)
+          }
+        }
+        .padding(.top, 4)
+        .overlay(alignment: .top) { Divider() }
+      }
+    }
+    .padding(4)
+    .background(BurnTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(holds ? BurnTheme.radar : BurnTheme.cardStroke))
+  }
+
+  /// "Other devices", how many there are under it, and the chevron that folds them.
+  private func othersHeader(chosen: Bool) -> some View {
+    HStack(alignment: .top, spacing: 8) {
+      Button {
+        folded.toggle()
+        // A device chosen in the list would be hidden: the other devices together are chosen.
+        if folded, case .device = store.deviceChoice { store.storedDeviceChoice = .others }
+      } label: {
+        Image(systemName: "chevron.down")
+          .font(.system(size: 10, weight: .bold))
+          .rotationEffect(.degrees(folded ? -90 : 0))
+          .frame(width: 22, height: 22)
+          .foregroundStyle(chosen ? Color.white : BurnTheme.radar)
+          .background(
+            chosen ? Color.black.opacity(0.22) : BurnTheme.radar.opacity(0.18),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .help(folded ? "Show the devices" : "Hide the devices")
+      .accessibilityLabel(folded ? "Show the devices" : "Hide the devices")
+      Button {
+        store.storedDeviceChoice = .others
+      } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text("Other devices").lineLimit(1)
+            HStack(spacing: 5) {
+              Text(store.devices.count == 1 ? "1 device" : "\(store.devices.count) devices")
+                .font(.system(size: 10))
+                .foregroundStyle(chosen ? Color.white.opacity(0.85) : .secondary)
+              // Folded, the card says that one of its devices needs a look.
+              if folded, let flag = firstIssue { clockFlag(flag) }
+            }
+          }
+          Spacer(minLength: 6)
+          spendText(store.devices.reduce(0) { $0 + store.deviceSpend($1.id) }, chosen: chosen)
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+    .padding(.vertical, 4).padding(.horizontal, 6)
+    .foregroundStyle(chosen ? Color.white : .primary)
+    .background(
+      chosen ? BurnTheme.radar : Color.clear,
+      in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+  }
+
+  private func deviceItem(_ device: Device, choice: DeviceChoice) -> some View {
+    let here: DevicePart?? = {
+      if case .device(let id, let part) = choice, id == device.id { return part }
+      return nil
+    }()
+    return VStack(alignment: .leading, spacing: 2) {
+      row(
+        title: device.name, glyph: "monitor", flag: issue(device.id),
+        spend: store.deviceSpend(device.id), chosen: here == .some(nil), indent: 16
+      ) { store.storedDeviceChoice = .device(device.id, part: nil) }
+      // Its two parts only while it is chosen: the list stays short.
+      if here != nil, let distro = wslName(device.id) {
+        HStack(spacing: 4) {
+          partButton(device.id, part: .windows, logo: ("windows", nil), chosen: here == .some(.windows))
+          partButton(device.id, part: .wsl, logo: distroLogo(distro), chosen: here == .some(.wsl))
+        }
+      }
+    }
+  }
+
+  /// This Mac, the device in use: tinted with the accent, titled in it, its name bolder.
+  private func currentFrame(_ choice: DeviceChoice) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("Current device").textCase(.uppercase)
+        .font(.system(size: 10, weight: .semibold)).tracking(0.6)
+        .foregroundStyle(BurnTheme.radar)
+        .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 2)
+      row(
+        title: store.thisName, glyph: "monitor", bold: true, spend: store.ownSidebarSpend,
+        chosen: choice == .this
+      ) { store.storedDeviceChoice = .this }
+    }
+    .padding(4)
+    .background(
+      BurnTheme.radar.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(choice == .this ? BurnTheme.radar : BurnTheme.radar.opacity(0.45)))
   }
 
   private var firstIssue: String? {
@@ -288,52 +386,67 @@ struct SidebarDevices: View {
     return copyIssueText(name: device.name, issue: issue)
   }
 
-  private func hasWsl(_ id: String) -> Bool {
-    (store.deviceSources[id] ?? []).contains { DevicePart.wsl.contains($0.own) }
+  /// The WSL distribution of a device, for the logo of its WSL part; nil without one.
+  private func wslName(_ id: String) -> String? {
+    (store.deviceSources[id] ?? []).first { DevicePart.wsl.contains($0.own) }
+      .map { String($0.own.dropFirst(4)) }
   }
 
-  private func partButton(_ id: String, part: DevicePart, chosen: Bool) -> some View {
-    Button(part.label) { store.storedDeviceChoice = .device(id, part: part) }
-      .buttonStyle(.plain)
-      .font(.system(size: 11, weight: chosen ? .semibold : .regular))
-      .padding(.horizontal, 10).padding(.vertical, 4)
+  private func clockFlag(_ text: String) -> some View {
+    GlyphImage(name: "clock", size: 13).foregroundStyle(BurnTheme.warn)
+      .help(text).accessibilityLabel(text)
+  }
+
+  private func spendText(_ value: Double?, chosen: Bool) -> some View {
+    Text(value.map(currency) ?? "").font(.system(size: 11)).monospacedDigit()
+      .foregroundStyle(chosen ? Color.white : .secondary).fixedSize()
+  }
+
+  /// Windows or WSL, side by side, each on its own ground; a logo in its color turns white with
+  /// the text on the accent.
+  private func partButton(
+    _ id: String, part: DevicePart, logo: (glyph: String, color: Color?), chosen: Bool
+  ) -> some View {
+    Button {
+      store.storedDeviceChoice = .device(id, part: part)
+    } label: {
+      HStack(spacing: 6) {
+        GlyphImage(name: logo.glyph, size: 14)
+          .foregroundStyle(chosen ? Color.white : logo.color ?? .secondary)
+        Text(part.label).font(.system(size: 11, weight: chosen ? .semibold : .regular))
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 5)
+      .foregroundStyle(chosen ? Color.white : .primary)
       .background(
-        chosen ? BurnTheme.radar.opacity(0.22) : BurnTheme.hover,
-        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        chosen ? BurnTheme.radar : BurnTheme.hover,
+        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
   }
 
   private func row(
-    title: String, detail: String? = nil, glyph: String?, flag: String? = nil, spend: Double?,
-    chosen: Bool, action: @escaping () -> Void
+    title: String, glyph: String, bold: Bool = false, flag: String? = nil, spend: Double?,
+    chosen: Bool, indent: CGFloat = 0, action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
       HStack(spacing: 7) {
-        // The other devices together have no icon of their own, as on Windows: the room goes to
-        // their name.
-        if let glyph { GlyphImage(name: glyph).frame(width: 18, height: 18) }
-        VStack(alignment: .leading, spacing: 1) {
-          HStack(spacing: 6) {
-            Text(title).lineLimit(1)
-            if let flag {
-              GlyphImage(name: "clock", size: 13).foregroundStyle(BurnTheme.warn)
-                .help(flag).accessibilityLabel(flag)
-            }
-          }
-          if let detail {
-            Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
-          }
-        }
+        GlyphImage(name: glyph, size: 16).frame(width: 18, height: 18)
+          .foregroundStyle(chosen ? Color.white : .secondary)
+        Text(title).fontWeight(bold ? .semibold : .regular).lineLimit(1)
+        // Beside the name, outside it: a long name is cut, never its clock.
+        if let flag { clockFlag(flag) }
         Spacer(minLength: 6)
-        if let spend {
-          Text(currency(spend)).font(.system(size: 11)).monospacedDigit()
-            .foregroundStyle(.secondary).fixedSize()
-        }
+        spendText(spend, chosen: chosen)
       }
-      .padding(.vertical, 3).padding(.horizontal, 6)
+      .padding(.vertical, 4).padding(.leading, 6 + indent).padding(.trailing, 6)
+      .foregroundStyle(chosen ? Color.white : .primary)
       .contentShape(Rectangle())
       .background(
-        chosen ? BurnTheme.radar.opacity(0.22) : Color.clear,
-        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        chosen ? BurnTheme.radar : Color.clear,
+        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(chosen ? .isSelected : [])

@@ -14,6 +14,8 @@ enum BurnTheme {
   static let radar = adaptiveQuotaColor(
     light: NSColor(red: 0.039, green: 0.498, blue: 0.553, alpha: 1),
     dark: NSColor(red: 0.122, green: 0.690, blue: 0.753, alpha: 1))
+  /// The page chosen in the side bar: Aquamarine's darker shade (`--nav-selected` on Windows).
+  static let navSelected = Color(red: 0x2f / 255, green: 0x6d / 255, blue: 0xde / 255)
   /// The tints of the Windows app's card pictograms (`TONES` in apps/windows/src/TitleIcons.tsx).
   static let tokens = Color(red: 0x4f / 255, green: 0x7c / 255, blue: 0xff / 255)
   static let rate = Color(red: 0x2e / 255, green: 0xd5 / 255, blue: 0x73 / 255)

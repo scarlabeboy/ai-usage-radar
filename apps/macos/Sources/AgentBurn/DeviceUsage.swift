@@ -174,8 +174,10 @@ extension UsageStore {
     deviceCopies = deviceCopies.filter { kept.contains($0.key) }
     for device in devices {
       let key = device.kind.rawValue + "|" + device.folder
-      if pendingDeviceReads[device.id] == key { continue }
-      pendingDeviceReads[device.id] = key
+      if pendingDeviceReads[device.id]?.key == key { continue }
+      deviceReadCount += 1
+      let number = deviceReadCount
+      pendingDeviceReads[device.id] = (key, number)
       let id = device.id
       let folder = device.folder
       Task {
@@ -188,10 +190,9 @@ extension UsageStore {
             return .failure(error as? DeviceError ?? .unreadable)
           }
         }.value
-        if pendingDeviceReads[id] == key { pendingDeviceReads[id] = nil }
-        guard let current = devices.first(where: { $0.id == id }),
-          current.kind.rawValue + "|" + current.folder == key
-        else { return }
+        guard pendingDeviceReads[id]?.read == number else { return }
+        pendingDeviceReads[id] = nil
+        guard devices.contains(where: { $0.id == id }) else { return }
         switch read {
         case .success(let (sources, copiedAt)):
           deviceSources[id] = sources

@@ -187,7 +187,8 @@ struct DeviceFiles {
 func readDeviceFiles(folder: String) throws(DeviceError) -> DeviceFiles {
   let base = URL(fileURLWithPath: folder)
   func read(_ name: String) throws(DeviceError) -> (Any, Date?)? {
-    let url = base.appendingPathComponent(name)
+    // A file linked from elsewhere is read where it is, as the folder check found it.
+    let url = base.appendingPathComponent(name).resolvingSymlinksInPath()
     let values: URLResourceValues
     do {
       values = try url.resourceValues(forKeys: [
@@ -241,6 +242,21 @@ private func finite(_ value: Any?) -> Bool {
   return number.doubleValue.isFinite
 }
 
+/// The most tokens one figure, or a source's days added up, may hold: beyond, adding the devices
+/// up would overflow. Far above what a computer spends.
+private let maxDeviceTokens: Double = 9_007_199_254_740_992
+
+/// A token count: a whole number from 0 up to `maxDeviceTokens`.
+private func tokenCount(_ value: Any?) -> Bool {
+  guard finite(value), let number = (value as? NSNumber)?.doubleValue else { return false }
+  return number >= 0 && number <= maxDeviceTokens && number.rounded() == number
+}
+
+/// A version 1 file, not 1.5 nor `true`.
+private func versionOne(_ value: Any?) -> Bool {
+  finite(value) && (value as? NSNumber)?.doubleValue == 1
+}
+
 /// A day of the calendar written "2026-12-05": the charts compute weeks from it.
 func isCalendarDay(_ value: Any?) -> Bool {
   guard let text = value as? String, text.count == 10,
@@ -256,9 +272,13 @@ func isCalendarDay(_ value: Any?) -> Bool {
 
 private func validDays(_ rows: Any?) -> Bool {
   guard let rows = rows as? [Any] else { return false }
+  var tokens: Double = 0
   return rows.allSatisfy { row in
-    guard let row = row as? [String: Any] else { return false }
-    return isCalendarDay(row["date"]) && finite(row["tokens"]) && finite(row["cost"])
+    guard let row = row as? [String: Any], isCalendarDay(row["date"]), tokenCount(row["tokens"]),
+      finite(row["cost"])
+    else { return false }
+    tokens += (row["tokens"] as! NSNumber).doubleValue
+    return tokens <= maxDeviceTokens
   }
 }
 
@@ -266,7 +286,7 @@ private func validModels(_ rows: Any?) -> Bool {
   guard let rows = rows as? [Any] else { return false }
   return rows.allSatisfy { row in
     guard let row = row as? [String: Any] else { return false }
-    return row["model"] is String && finite(row["totalCost"]) && finite(row["totalTokens"])
+    return row["model"] is String && finite(row["totalCost"]) && tokenCount(row["totalTokens"])
   }
 }
 
@@ -276,17 +296,17 @@ private func validDeviceReport(_ cached: Any) -> Bool {
   guard let cached = cached as? [String: Any], finite(cached["loadedAt"]),
     let report = cached["report"] as? [String: Any],
     let totals = report["totals"] as? [String: Any],
-    finite(totals["totalCost"]), finite(totals["totalTokens"]),
+    finite(totals["totalCost"]), tokenCount(totals["totalTokens"]),
     validDays(report["daily"]), validModels(report["models"]),
     let agents = report["agents"] as? [Any]
   else { return false }
   return agents.allSatisfy { agent in
     guard let agent = agent as? [String: Any], agent["agent"] is String,
-      finite(agent["totalCost"]), finite(agent["totalTokens"]),
+      finite(agent["totalCost"]), tokenCount(agent["totalTokens"]),
       validDays(agent["daily"]), validModels(agent["models"]),
       let breakdown = agent["tokenBreakdown"] as? [String: Any]
     else { return false }
-    return ["input", "output", "cacheRead", "cacheWrite"].allSatisfy { finite(breakdown[$0]) }
+    return ["input", "output", "cacheRead", "cacheWrite"].allSatisfy { tokenCount(breakdown[$0]) }
   }
 }
 
@@ -294,21 +314,22 @@ private func validDeviceReport(_ cached: Any) -> Bool {
 /// (`deviceData`), one source per source of that computer. Throws `unknownFormat` for a version
 /// or a content it cannot read.
 func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError) -> [DeviceSource] {
-  guard let daily = files.daily as? [String: Any], finite(daily["version"]),
-    (daily["version"] as? NSNumber)?.intValue == 1,
+  guard let daily = files.daily as? [String: Any], versionOne(daily["version"]),
     let dailySources = daily["sources"] as? [String: Any]
   else { throw .unknownFormat }
   var days: [String: [String: [String: DailyUsage]]] = [:]
   for (key, value) in dailySources where isOwnDeviceSource(key) {
     guard let harnesses = value as? [String: Any] else { throw .unknownFormat }
     var kept: [String: [String: DailyUsage]] = [:]
+    var sum: Double = 0
     for (harness, value) in harnesses {
       guard let dates = value as? [String: Any] else { throw .unknownFormat }
       for (date, value) in dates {
-        guard isCalendarDay(date), let day = value as? [String: Any], finite(day["tokens"]),
-          finite(day["cost"]), let tokens = (day["tokens"] as? NSNumber)?.doubleValue,
-          tokens >= 0, tokens < Double(UInt64.max)
+        guard isCalendarDay(date), let day = value as? [String: Any], tokenCount(day["tokens"]),
+          finite(day["cost"]), let tokens = (day["tokens"] as? NSNumber)?.doubleValue
         else { throw .unknownFormat }
+        sum += tokens
+        guard sum <= maxDeviceTokens else { throw .unknownFormat }
         kept[harness, default: [:]][date] = DailyUsage(
           date: date, cost: (day["cost"] as! NSNumber).doubleValue, tokens: UInt64(tokens))
       }
@@ -319,8 +340,7 @@ func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError)
 
   var reports: [String: (SummaryReport, Date)] = [:]
   if let cache = files.reports, !(cache is NSNull) {
-    guard let cache = cache as? [String: Any], finite(cache["version"]),
-      (cache["version"] as? NSNumber)?.intValue == 1,
+    guard let cache = cache as? [String: Any], versionOne(cache["version"]),
       let sources = cache["sources"] as? [String: Any]
     else { throw .unknownFormat }
     for (key, value) in sources where isOwnDeviceSource(key) {
@@ -423,31 +443,85 @@ func resolvedDeviceChoice(
   }
 }
 
+/// The days of a period as Windows counts them (`rangeFor`): none for all time, nor for Reset to
+/// date without a reset day; an end only for today and yesterday, so a day dated ahead counts.
+private func deviceRange(
+  _ period: UsagePeriod, resetStart: Date?, now: Date
+) -> (since: String, until: String?)? {
+  guard period != .all, period != .rtd || resetStart != nil else { return nil }
+  let bounds = period.dateBounds(now: now, resetStart: resetStart)
+  guard let since = bounds.0 else { return nil }
+  return (since, period == .today || period == .yesterday ? bounds.1 : nil)
+}
+
 /// A report of another device for a period, as `sourceReport` on Windows: its last full scan
-/// cut to the period by its days, with the days it kept and the scan no longer has. Its copy
-/// only holds that full scan: a period has no per-model or token-type detail.
+/// without the harnesses turned off, cut to the period by its days (`filterReport`), with the
+/// days it kept and the scan no longer has (`withArchive`). Its copy only holds that full scan: a
+/// period has no per-model or token-type detail.
 func deviceReport(
   _ source: DeviceSource, period: UsagePeriod, resetStart: Date? = nil, disabled: [String],
   now: Date = .now
 ) -> SummaryReport? {
   guard source.report != nil || !source.days.isEmpty else { return nil }
-  var live = source.report
-  if period != .all, let report = live {
-    live = SummaryReport(
-      totals: report.totals,
-      agents: report.agents.map {
-        AgentUsage(
-          agent: $0.agent, totalCost: $0.totalCost, totalTokens: $0.totalTokens, models: [],
-          daily: $0.daily ?? [], tokenBreakdown: nil)
-      }, models: [], daily: report.daily, subscription: nil)
+  let range = deviceRange(period, resetStart: resetStart, now: now)
+  func inRange(_ date: String) -> Bool {
+    guard let range else { return true }
+    return date >= range.since && range.until.map { date <= $0 } ?? true
   }
-  var archive = MetricsArchive()
-  archive.agents = source.days
-  let report = archive.report(period: period, live: live, now: now, resetStart: resetStart)
-  return withoutHarnesses(
-    SummaryReport(
-      totals: report.totals, agents: report.agents, models: report.models, daily: report.daily,
-      subscription: nil), disabled)
+  let base = source.report.map { withoutHarnesses($0, disabled) }
+  var agents = base?.agents ?? []
+  var daily = base?.daily ?? []
+  var models = base?.models ?? []
+  var totalCost = base?.totals.totalCost ?? 0
+  var totalTokens = base?.totals.totalTokens ?? 0
+  if range != nil {
+    agents = agents.map { agent in
+      let days = (agent.daily ?? []).filter { inRange($0.date) }
+      return AgentUsage(
+        agent: agent.agent, totalCost: days.reduce(0) { $0 + $1.cost },
+        totalTokens: days.reduce(0) { $0 + ($1.tokens ?? 0) }, models: [], daily: days,
+        tokenBreakdown: nil)
+    }
+    daily = daily.filter { inRange($0.date) }
+    models = []
+    totalCost = daily.reduce(0) { $0 + $1.cost }
+    totalTokens = daily.reduce(0) { $0 + ($1.tokens ?? 0) }
+  }
+  var overall = Dictionary(daily.map { ($0.date, $0) }) { first, _ in first }
+  var added = false
+  for (name, days) in source.days.sorted(by: { $0.key < $1.key }) where !disabled.contains(name) {
+    let index = agents.firstIndex { $0.agent == name }
+    let known = Set(index.map { agents[$0].daily ?? [] }?.map(\.date) ?? [])
+    let missing = days.values.filter { !known.contains($0.date) && inRange($0.date) }
+    guard !missing.isEmpty else { continue }
+    added = true
+    let current = index.map { agents[$0] }
+    let cost = missing.reduce(0) { $0 + $1.cost }
+    let tokens = missing.reduce(0) { $0 + ($1.tokens ?? 0) }
+    let agent = AgentUsage(
+      agent: name, totalCost: (current?.totalCost ?? 0) + cost,
+      totalTokens: (current?.totalTokens ?? 0) + tokens, models: current?.models ?? [],
+      daily: ((current?.daily ?? []) + missing).sorted { $0.date < $1.date },
+      tokenBreakdown: current?.tokenBreakdown)
+    if let index { agents[index] = agent } else { agents.append(agent) }
+    for day in missing {
+      let total = overall[day.date]
+      overall[day.date] = DailyUsage(
+        date: day.date, cost: (total?.cost ?? 0) + day.cost,
+        tokens: (total?.tokens ?? 0) + (day.tokens ?? 0))
+    }
+    totalCost += cost
+    totalTokens += tokens
+  }
+  if added {
+    agents.sort {
+      $0.totalCost != $1.totalCost ? $0.totalCost > $1.totalCost : $0.totalTokens > $1.totalTokens
+    }
+    daily = overall.values.sorted { $0.date < $1.date }
+  }
+  return SummaryReport(
+    totals: Totals(totalCost: totalCost, totalTokens: totalTokens), agents: agents,
+    models: models, daily: daily, subscription: nil)
 }
 
 /// Distinct sources added up, as `mergeReports` on Windows: each reads its own data, so adding

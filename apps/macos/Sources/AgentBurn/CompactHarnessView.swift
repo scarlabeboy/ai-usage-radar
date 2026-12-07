@@ -31,7 +31,7 @@ struct CompactHarnessView: View {
           color: BurnTheme.quotaColor(for: agent), compact: true,
           range: range, now: store.quotaCheckDate)
 
-          if let short = store.summary?.subscription?.agents.first(where: { $0.agent == agent })?
+          if let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
             .shortWindow
           {
             detail(

@@ -409,9 +409,9 @@ struct SourceUsageView: View {
   let agent: String
   var compact = false
   @State private var cursorScope = CursorModelScope.allModels
-  private var usage: AgentUsage? { store.summary?.agents.first { $0.agent == agent } }
+  private var usage: AgentUsage? { store.ownSummary?.agents.first { $0.agent == agent } }
   private var subscription: SubscriptionAgent? {
-    store.summary?.subscription?.agents.first { $0.agent == agent }
+    store.ownSummary?.subscription?.agents.first { $0.agent == agent }
   }
 
   var body: some View {
@@ -429,7 +429,7 @@ struct SourceUsageView: View {
       .padding(.horizontal, 4)
       if let error = store.errors["summary"] { ReportNotice(message: error) }
       if let usage {
-        if agent == "cursor", cursorHasPromotionalCredits(store.summary?.cursorAccount),
+        if agent == "cursor", cursorHasPromotionalCredits(store.ownSummary?.cursorAccount),
           let forecast = store.forecast(for: "cursor")
         {
           VStack(alignment: .leading, spacing: 14) {
@@ -456,9 +456,9 @@ struct SourceUsageView: View {
           }
           .burnCard(padding: 14, radius: 12)
         } else if agent == "cursor" {
-          CursorAccountView(account: store.summary?.cursorAccount, plan: subscription)
+          CursorAccountView(account: store.ownSummary?.cursorAccount, plan: subscription)
         } else if agent == "claude" {
-          ClaudeAccountView(account: store.summary?.claudeAccount)
+          ClaudeAccountView(account: store.ownSummary?.claudeAccount)
         }
         HStack(spacing: 10) {
           MetricTile(
@@ -481,22 +481,22 @@ struct SourceUsageView: View {
           }
         }
         if let daily = usage.daily, !daily.isEmpty,
-          !(compact && cursorHasPromotionalCredits(store.summary?.cursorAccount))
+          !(compact && cursorHasPromotionalCredits(store.ownSummary?.cursorAccount))
         {
           DailySpendChart(
             title: "Daily usage",
-            days: agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            days: agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? dailyUsage(daily, scope: cursorScope) : daily,
             color: BurnTheme.color(for: agent),
-            scope: agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            scope: agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? $cursorScope : nil,
-            domain: store.chartDomain
+            domain: store.ownChartDomain
           )
           .burnCard(padding: 14, radius: 12)
         }
         if let models = usage.models, !models.isEmpty {
           let shown =
-            agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
             ? modelUsage(models, scope: cursorScope) : models
           VStack(alignment: .leading, spacing: 14) {
             SectionLabel(title: "Model breakdown", detail: store.effectivePeriod.label)

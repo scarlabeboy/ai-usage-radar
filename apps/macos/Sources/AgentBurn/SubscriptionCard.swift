@@ -28,7 +28,7 @@ struct SubscriptionCard: View {
   let agent: String
   private var now: Date { store.quotaCheckDate }
   private var plan: SubscriptionAgent? {
-    store.summary?.subscription?.agents.first { $0.agent == agent }
+    store.ownSummary?.subscription?.agents.first { $0.agent == agent }
   }
   private var forecast: Forecast? { store.forecast(for: agent) }
   /// The projection and pace come from the quota reading: once it is no longer live they are the

@@ -12,7 +12,7 @@ struct OverviewView: View {
       }
       .padding(.horizontal, 4)
       if let error = store.errors["summary"] { ReportNotice(message: error) }
-      if let report = store.summary {
+      if let report = store.ownSummary {
         HStack(spacing: 10) {
           MetricTile(
             title: "Spend", value: currency(report.totals.totalCost),
@@ -75,8 +75,8 @@ struct OverviewView: View {
     let quotas = QuotaSource.allCases.compactMap { source -> (QuotaSource, Double)? in
       remainingQuota(
         for: source, forecast: store.forecast(for: source.rawValue),
-        cursorAccount: store.summary?.cursorAccount,
-        claudeAccount: store.summary?.claudeAccount
+        cursorAccount: store.ownSummary?.cursorAccount,
+        claudeAccount: store.ownSummary?.claudeAccount
       ).map { (source, $0) }
     }
     if !quotas.isEmpty {

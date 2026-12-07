@@ -31,13 +31,8 @@ final class UsageStore {
   var summary: SummaryReport?
   /// This Mac's own report, which its quotas and the menu bar read whatever device is shown.
   private(set) var ownSummary: SummaryReport?
-  /// This Mac's harness reports, behind its quotas.
-  var ownReports: [String: HarnessReport] = [:]
-  /// The harness reports shown: none while another device alone is, as its quotas are not read.
-  var reports: [String: HarnessReport] {
-    get { deviceChoice.deviceOnly ? [:] : ownReports }
-    set { ownReports = newValue }
-  }
+  /// This Mac's harness reports, behind its quotas: the pages of another device alone show none.
+  var reports: [String: HarnessReport] = [:]
   /// Other devices (Settings › Other devices), read from the folders where their copies go.
   var devices: [Device] {
     didSet {
@@ -70,8 +65,10 @@ final class UsageStore {
   var deviceSources: [String: [DeviceSource]] = [:]
   var deviceCopies: [String: DeviceCopy] = [:]
   /// The read under way for each device: a folder on a share that does not answer would
-  /// otherwise start one more read at each refresh while the first ones still wait.
-  var pendingDeviceReads: [String: String] = [:]
+  /// otherwise start one more read at each refresh while the first ones still wait. Numbered:
+  /// only the latest read of a device counts, an older one of a folder chosen before ends late.
+  var pendingDeviceReads: [String: (key: String, read: Int)] = [:]
+  var deviceReadCount = 0
   var updated: [String: Date] = [:]
   var errors: [String: String] = [:]
   var isLoading: Bool { isRefreshing || summaryTask != nil }
@@ -250,11 +247,17 @@ final class UsageStore {
     AgentBurn.harnessGroups(seen: seenHarnesses, disabled: disabledHarnesses)
   }
   /// The subscriptions of the side bar, as on Windows: those with data or a quota read (Cursor's
-  /// account, which only the Mac reads, included).
+  /// account, which only the Mac reads, included); another device alone has no quota read.
   var shownSubscriptions: [String] {
+    subscriptions(agents: pageAgents, quotas: !deviceChoice.deviceOnly)
+  }
+  /// The subscriptions of the menu bar's panel, which shows this Mac whatever device is chosen.
+  var ownSubscriptions: [String] { subscriptions(agents: knownAgents, quotas: true) }
+  private func subscriptions(agents: [String], quotas: Bool) -> [String] {
     subscriptionHarnesses.filter { id in
-      pageAgents.contains(id) || forecast(for: id) != nil
-        || (id == "cursor" && summary?.cursorAccount != nil)
+      agents.contains(id)
+        || (quotas
+          && (forecast(for: id) != nil || (id == "cursor" && ownSummary?.cursorAccount != nil)))
     }
   }
   private var scannedHarnesses: [String]? {
@@ -326,7 +329,7 @@ final class UsageStore {
         decoded.summaries[period.rawValue]?.date
         ?? decoded.summaries["all"]?.date
       for (agent, saved) in decoded.harnesses {
-        ownReports[agent] = saved.report
+        reports[agent] = saved.report
         updated[agent] = saved.date
       }
     }
@@ -554,7 +557,7 @@ final class UsageStore {
 
   /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.
   func signInAlert(for agent: String) -> SignInAlert? {
-    guard quotasOn, !disabledHarnesses.contains(agent), !deviceChoice.deviceOnly else { return nil }
+    guard quotasOn, !disabledHarnesses.contains(agent) else { return nil }
     return AgentBurn.signInAlert(
       agent: agent, end: quotaHistory.signIn(agent: agent, source: quotaSourceKey),
       now: quotaCheckDate)
@@ -784,7 +787,7 @@ final class UsageStore {
       let date = Date.now
       cache?.harnesses[agent] = CachedReport(report: report, date: date)
       saveCache()
-      ownReports[agent] = report
+      reports[agent] = report
       updated[agent] = date
       errors[agent] = nil
       republishIfResetMoved()
@@ -816,8 +819,13 @@ final class UsageStore {
   }
 
   var chartDomain: ClosedRange<Date>? {
-    var dates = Set(summary?.daily?.map(\.date) ?? [])
-    for name in knownAgents where !deviceChoice.deviceOnly {
+    chartDomain(of: summary, ownDays: !deviceChoice.deviceOnly)
+  }
+  /// The chart range of the menu bar's panel, which shows this Mac whatever device is chosen.
+  var ownChartDomain: ClosedRange<Date>? { chartDomain(of: ownSummary, ownDays: true) }
+  private func chartDomain(of report: SummaryReport?, ownDays: Bool) -> ClosedRange<Date>? {
+    var dates = Set(report?.daily?.map(\.date) ?? [])
+    for name in knownAgents where ownDays {
       dates.formUnion(archivedDaily(for: name).map(\.date))
     }
     return activityChartDomain(
@@ -827,7 +835,7 @@ final class UsageStore {
   var remainingPercent: Double? {
     guard let shownQuotaSource else { return nil }
     return remainingQuota(
-      for: shownQuotaSource, forecast: ownForecast(for: shownQuotaSource.rawValue),
+      for: shownQuotaSource, forecast: forecast(for: shownQuotaSource.rawValue),
       cursorAccount: ownSummary?.cursorAccount, claudeAccount: ownSummary?.claudeAccount)
   }
 
@@ -852,16 +860,11 @@ final class UsageStore {
   func blendRates(for agent: String) -> QuotaBlendRates? {
     guard let forecast = forecast(for: agent) else { return nil }
     return quotaBlendRates(
-      forecast: forecast, report: ownReports[agent], daily: archivedDaily(for: agent))
+      forecast: forecast, report: reports[agent], daily: archivedDaily(for: agent))
   }
 
-  /// A quota as shown on the pages: none while another device alone is, as its quotas are not
-  /// read; the menu bar reads this Mac's own (`ownForecast`) whatever device is shown.
+  /// This Mac's quota: the pages of another device alone show none, the menu bar always does.
   func forecast(for agent: String) -> Forecast? {
-    deviceChoice.deviceOnly ? nil : ownForecast(for: agent)
-  }
-
-  func ownForecast(for agent: String) -> Forecast? {
     // A disabled harness's quota is neither read nor shown, its session included; no quota is
     // while quotas are not read, their history kept for when they come back.
     guard quotasOn,
@@ -873,7 +876,7 @@ final class UsageStore {
     if let reading = quotaHistory.current(agent: agent, source: quotaSourceKey) {
       return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
     }
-    guard let window = ownReports[agent]?.window, window.isValid, let date = updated[agent] else {
+    guard let window = reports[agent]?.window, window.isValid, let date = updated[agent] else {
       return nil
     }
     return Forecast(window: window, observedAt: date)
@@ -942,7 +945,7 @@ final class UsageStore {
   /// daily figures); `nil` while no weekly quota was ever read.
   func readingLimitDays(for agent: String) -> [LimitDay]? {
     // Quotas not read are not shown, their history included.
-    guard quotasOn, !deviceChoice.deviceOnly else { return nil }
+    guard quotasOn else { return nil }
     let readings = quotaHistory.cycleConsistentReadings(agent: agent, source: quotaSourceKey)
     guard !readings.isEmpty else { return nil }
     return limitDays(limitCycles(readings), now: .now)

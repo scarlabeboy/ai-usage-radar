@@ -24,7 +24,7 @@ struct MenuPopover: View {
           ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
         }
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
-      PopoverTabs(selection: $store.selection, shown: store.shownSubscriptions)
+      PopoverTabs(selection: $store.selection, shown: store.ownSubscriptions)
         .padding(.horizontal, 14).padding(.bottom, 14)
       ScrollView {
         Group {
@@ -161,9 +161,9 @@ struct DashboardView: View {
   var body: some View {
     NavigationSplitView {
       DashboardSidebar()
-        .navigationSplitViewColumnWidth(244)
+        .navigationSplitViewColumnWidth(272)
         .toolbar(removing: .sidebarToggle)
-        .background(SidebarLock(width: 244))
+        .background(SidebarLock(width: 272))
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -265,6 +265,21 @@ private struct SidebarLock: NSViewRepresentable {
   }
 }
 
+private extension View {
+  /// The page chosen, as on Windows: a pill filled with a darker shade of the accent, its text
+  /// white.
+  func pagePill(_ chosen: Bool) -> some View {
+    foregroundStyle(chosen ? Color.white : Color.primary)
+      .listRowBackground(
+        Group {
+          if chosen {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BurnTheme.navSelected)
+              .padding(.horizontal, 10)
+          }
+        })
+  }
+}
+
 private struct DashboardSidebar: View {
   @Environment(UsageStore.self) private var store
   private var others: [String] {
@@ -281,8 +296,9 @@ private struct DashboardSidebar: View {
         row(id: "summary", title: "Overview") {
           OverviewIcon(size: 20)
         } trailing: {
-          spend(store.sidebarSpend(for: nil))
+          spend(store.sidebarSpend(for: nil), chosen: store.selection == "summary")
         }
+        .pagePill(store.selection == "summary")
       }
       if !store.shownSubscriptions.isEmpty {
         Section("Subscriptions") {
@@ -294,11 +310,12 @@ private struct DashboardSidebar: View {
               } flag: {
                 signInFlag(agent)
               } trailing: {
-                spend(store.sidebarSpend(for: agent))
+                spend(store.sidebarSpend(for: agent), chosen: store.selection == agent)
               }
               quotaLine(agent)
             }
             .tag(agent)
+            .pagePill(store.selection == agent)
           }
         }
       }
@@ -308,8 +325,9 @@ private struct DashboardSidebar: View {
             row(id: agent, title: harnessName(agent)) {
               HarnessIcon(agent: agent, size: 20)
             } trailing: {
-              spend(store.sidebarSpend(for: agent))
+              spend(store.sidebarSpend(for: agent), chosen: store.selection == agent)
             }
+            .pagePill(store.selection == agent)
           }
         }
       }
@@ -335,15 +353,17 @@ private struct DashboardSidebar: View {
     .tag(id)
   }
 
-  @ViewBuilder private func spend(_ value: Double?) -> some View {
+  @ViewBuilder private func spend(_ value: Double?, chosen: Bool = false) -> some View {
     if let value {
-      Text(currency(value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+      Text(currency(value)).font(.system(size: 11)).monospacedDigit()
+        .foregroundStyle(chosen ? Color.white : .secondary)
     }
   }
 
   /// As in the Windows side bar: an alert when the sign-in has ended, a clock when it ends soon.
   @ViewBuilder private func signInFlag(_ agent: String) -> some View {
-    if let alert = store.signInAlert(for: agent),
+    // Another device alone has no sign-in read, as no quota.
+    if !store.deviceChoice.deviceOnly, let alert = store.signInAlert(for: agent),
       let glyph = TitleGlyphs.images[alert.state == .ended ? "alert" : "clock"]
     {
       let verdict = signInVerdict(alert, now: store.quotaCheckDate)
@@ -359,7 +379,7 @@ private struct DashboardSidebar: View {
   /// long window on the right, the label between; grey when the reading is not live. Claude and
   /// Codex only, whose quota is read.
   @ViewBuilder private func quotaLine(_ agent: String) -> some View {
-    if let quota = store.quotaPills(for: agent) {
+    if !store.deviceChoice.deviceOnly, let quota = store.quotaPills(for: agent) {
       QuotaPillsRow(quota: quota, selected: store.selection == agent, labelIndent: 29)
     }
   }
