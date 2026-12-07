@@ -13,8 +13,11 @@ struct MenuPopover: View {
           .frame(width: 26, height: 26).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
-          Text(store.shownQuotaSource.label + " " + menuBarQuotaText(store.remainingPercent))
-            .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
+          Text(
+            store.shownQuotaSource.map { $0.label + " " + menuBarQuotaText(store.remainingPercent) }
+              ?? "No quota read"
+          )
+          .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
         }
         Spacer()
         if store.isLoading {
@@ -434,14 +437,17 @@ struct QuotaSourceSettings: View {
     Section("Menu bar quota") {
       // A disabled harness's quota is not read: the picker offers the others, and shows the one
       // the menu bar falls back to.
-      Picker(
-        "Show remaining",
-        selection: Binding(get: { store.shownQuotaSource }, set: { store.quotaSource = $0 })
-      ) {
-        ForEach(QuotaSource.allCases.filter { !store.disabledHarnesses.contains($0.rawValue) }) {
-          source in
-          Text(source.label).tag(source)
+      if let shown = store.shownQuotaSource {
+        Picker(
+          "Show remaining", selection: Binding(get: { shown }, set: { store.quotaSource = $0 })
+        ) {
+          ForEach(QuotaSource.allCases.filter { !store.disabledHarnesses.contains($0.rawValue) }) {
+            source in
+            Text(source.label).tag(source)
+          }
         }
+      } else {
+        LabeledContent("Show remaining", value: "None")
       }
       Text(
         "The menu bar and the window toolbar show this remaining percentage. Codex uses the live weekly account meter, Claude uses its weekly limit, and Cursor uses promotional credits while those remain, otherwise the included allowance."

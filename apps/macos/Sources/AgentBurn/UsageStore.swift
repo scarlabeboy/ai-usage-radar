@@ -88,13 +88,16 @@ final class UsageStore {
       if disabledHarnesses.contains(selection) { selection = "summary" }
       configureQuotaCollector()
       publishSummary()
-      if started { queueSummary(force: true) }
+      // The reports read without a harness turned back on are kept apart: the period and its
+      // history are read again with it.
+      if started { queueSummary(force: true, includeHistory: true) }
     }
   }
-  /// The menu bar's quota: the one chosen, or the first one left on while it is disabled.
-  var shownQuotaSource: QuotaSource {
+  /// The menu bar's quota: the one chosen, or the first one left on while it is disabled; none
+  /// when Codex, Claude Code and Cursor are all off.
+  var shownQuotaSource: QuotaSource? {
     guard disabledHarnesses.contains(quotaSource.rawValue) else { return quotaSource }
-    return QuotaSource.allCases.first { !disabledHarnesses.contains($0.rawValue) } ?? quotaSource
+    return QuotaSource.allCases.first { !disabledHarnesses.contains($0.rawValue) }
   }
   var quotaChartRange: QuotaChartRange {
     didSet { defaults.set(quotaChartRange.rawValue, forKey: "quotaChartRange") }
@@ -141,11 +144,10 @@ final class UsageStore {
   var harnessGroups: HarnessGroups {
     AgentBurn.harnessGroups(seen: seenHarnesses, disabled: disabledHarnesses)
   }
-  /// The subscriptions of the side bar, as on Windows: those with data or a quota read.
+  /// The subscriptions of the side bar, as on Windows: those with data or a quota read (Cursor's
+  /// account allowance included, which only the Mac reads).
   var shownSubscriptions: [String] {
-    subscriptionHarnesses.filter { id in
-      knownAgents.contains(id) || (id != "cursor" && forecast(for: id) != nil)
-    }
+    subscriptionHarnesses.filter { knownAgents.contains($0) || forecast(for: $0) != nil }
   }
   private var scannedHarnesses: [String]? {
     scanAgents(disabled: disabledHarnesses, seen: seenHarnesses)
@@ -479,7 +481,10 @@ final class UsageStore {
     }
     let query = currentQuery
     pendingSummary = force || !isFresh(query) ? (query, force) : nil
-    if pendingHistory?.agent != query.agent { pendingHistory = nil }
+    // A history read waiting with another harness list (one just turned off) is dropped.
+    if pendingHistory?.agent != query.agent || pendingHistory?.agents != query.agents {
+      pendingHistory = nil
+    }
     if includeHistory, query.period != .all {
       let history = SummaryQuery(period: .all, agent: query.agent, agents: query.agents)
       // Historic days need a daily backfill, not a rescan on every picker change.
@@ -592,7 +597,8 @@ final class UsageStore {
   }
 
   var remainingPercent: Double? {
-    remainingQuota(
+    guard let shownQuotaSource else { return nil }
+    return remainingQuota(
       for: shownQuotaSource, forecast: forecast(for: shownQuotaSource.rawValue),
       cursorAccount: summary?.cursorAccount, claudeAccount: summary?.claudeAccount)
   }
@@ -703,7 +709,7 @@ final class UsageStore {
   /// have one (Cursor's credit window is not a reset cycle), and it is the start of the current
   /// window: a detected reset is dated when it was seen, and a cycle that stays at 0% leaves none.
   var resetStartDate: Date? {
-    resetStart(for: selection == "summary" ? shownQuotaSource.rawValue : selection)
+    resetStart(for: selection == "summary" ? shownQuotaSource?.rawValue ?? "" : selection)
   }
 
   func resetStart(for agent: String) -> Date? {

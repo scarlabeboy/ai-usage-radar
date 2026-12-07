@@ -245,6 +245,35 @@ private func reading(
   #expect(saved.samples(agent: "claude", source: config.source).isEmpty)
 }
 
+/// A disabled harness's quota is not read by the background collector; a config written before
+/// the setting existed reads everything.
+@Test func theCollectorSkipsDisabledHarnesses() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  let executable = directory.appendingPathComponent("quota fixture")
+  let json = String(decoding: try JSONEncoder().encode(reading()), as: UTF8.self)
+  try Data(
+    """
+    #!/bin/sh
+    [ "$2" = codex ] || exit 4
+    printf '%s' '\(json)'
+    """.utf8
+  ).write(to: executable)
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+  let config = QuotaCollectorConfig(
+    customPath: executable.path, codexHomes: "/test", disabled: ["claude", "cursor"])
+  try config.save(directory: directory)
+  try await QuotaCollector.collect(directory: directory)
+  let saved = try #require(try QuotaHistoryFile(directory: directory).load())
+  #expect(saved.latest(agent: "codex", source: config.source) != nil)
+  #expect(saved.failures[config.source]?.keys.contains("claude") != true)
+  #expect(saved.failures[config.source]?.keys.contains("cursor") != true)
+  let old = try JSONDecoder().decode(
+    QuotaCollectorConfig.self, from: Data(#"{"customPath":"","codexHomes":"/x"}"#.utf8))
+  #expect(old.disabled == nil)
+}
+
 /// What the collector stores from one `harness codex` reading that carries the given session.
 private func collectedSession(used: Double, elapsed: Double) async throws -> (
   history: QuotaHistory, source: String

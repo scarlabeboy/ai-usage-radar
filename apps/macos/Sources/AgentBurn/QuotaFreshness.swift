@@ -2,7 +2,7 @@ import Foundation
 
 extension UsageStore {
   func quotaIsStale(at date: Date) -> Bool {
-    guard remainingPercent != nil else { return false }
+    guard remainingPercent != nil, let shownQuotaSource else { return false }
     if shownQuotaSource == .cursor {
       if let forecast = forecast(for: "cursor"), forecast.isLive {
         return !forecast.isFresh(at: date) || quotaError(for: "cursor") != nil

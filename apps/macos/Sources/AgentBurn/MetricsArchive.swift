@@ -10,9 +10,10 @@ enum MetricsIngestPolicy: Equatable {
 }
 
 func metricsIngestPolicy(for cacheKey: String) -> MetricsIngestPolicy {
+  // The period before the harness (":") and the list of harnesses read ("~").
   let period =
     cacheKey.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-    .first.map(String.init) ?? cacheKey
+    .first.map { $0.split(separator: "~", maxSplits: 1).first.map(String.init) ?? "" } ?? cacheKey
   return period == "all" ? .replaceReportedDays : .fillMissingDays
 }
 

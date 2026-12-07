@@ -22,7 +22,11 @@ import Testing
   #expect(scan?.contains("amp") == true)
   let query = SummaryQuery(period: .all, agent: nil, agents: ["amp", "claude"])
   #expect(query.arguments == ["summary", "--value", "--agents", "amp,claude"])
-  #expect(query.cacheKey == "all")
+  // Kept apart from the full report, and still all time for the archive.
+  #expect(query.cacheKey == "all~amp,claude")
+  #expect(SummaryQuery(period: .all, agent: nil).cacheKey == "all")
+  #expect(metricsIngestPolicy(for: query.cacheKey) == .replaceReportedDays)
+  #expect(metricsIngestPolicy(for: "mtd~amp,claude") == .fillMissingDays)
 }
 
 /// A disabled harness leaves the totals, days, models, subscription and meters, as
@@ -98,4 +102,7 @@ import Testing
   store.disabledHarnesses = []
   #expect(store.summary?.totals.totalCost == 15)
   #expect(store.shownQuotaSource == .codex)
+  // With no quota harness left on, the menu bar has none.
+  store.disabledHarnesses = ["claude", "codex", "cursor"]
+  #expect(store.shownQuotaSource == nil && store.remainingPercent == nil)
 }
