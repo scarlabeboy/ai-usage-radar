@@ -60,12 +60,15 @@ struct NativeUsageView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
+      DeviceNotices()
       if store.summary == nil, let error = store.errors["summary"] {
         ReportNotice(message: error)
       }
       if store.summary != nil {
-        meters
+        // Another device alone: costs and tokens only, no quota nor subscription.
+        if !store.deviceChoice.deviceOnly { meters }
         statStrip
+        if agent == nil, store.shownParts.count > 1 { DeviceSplit(parts: store.shownParts) }
         HStack(alignment: .top, spacing: 14) {
           ActivityChart(
             days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.radar,
@@ -80,6 +83,14 @@ struct NativeUsageView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         if store.hasPeriodDetails, let breakdown { tokenBreakdown(breakdown) }
+        // Another computer's copy only holds its last full scan: no per-model detail of a period.
+        if !store.shownDeviceSources.isEmpty, store.effectivePeriod != .all {
+          Label(
+            "Models and token types of a period: the copies of another computer only keep its last full report.",
+            systemImage: "info.circle"
+          )
+          .font(.caption).foregroundStyle(.secondary)
+        }
         if store.hasPeriodDetails { modelSection }
         if agent == "cursor", store.effectivePeriod == .all, let recovered = store.recoveredCursor,
           let models = recovered.models
@@ -154,7 +165,9 @@ struct NativeUsageView: View {
           }
         }.font(.caption).foregroundStyle(.secondary)
       } else {
-        if let agent, ["codex", "claude"].contains(agent) { quotaSection(agent) }
+        if let agent, ["codex", "claude"].contains(agent), !store.deviceChoice.deviceOnly {
+          quotaSection(agent)
+        }
         ContentUnavailableView {
           Label(
             store.isLoading ? "Loading usage history" : "No report available",

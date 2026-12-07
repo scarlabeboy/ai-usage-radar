@@ -1,0 +1,206 @@
+import Foundation
+
+/// This Mac's name in the side bar while none is chosen.
+let defaultDeviceName = "This Mac"
+
+/// What is known of the last copy of a device: when it was made, as far as its files tell, and
+/// why the last read failed, until one works.
+struct DeviceCopy: Equatable {
+  let copiedAt: Date?
+  var problem: DeviceError? = nil
+}
+
+/// What the page and the side bar flag about a device: its last read failed, or its copy is late.
+enum CopyIssue: Equatable {
+  case problem(DeviceError)
+  case late(Date)
+}
+
+func copyIssue(_ copy: DeviceCopy?, now: Date) -> CopyIssue? {
+  guard let copy else { return nil }
+  if let problem = copy.problem { return .problem(problem) }
+  guard let copiedAt = copy.copiedAt, now.timeIntervalSince(copiedAt) > deviceStaleInterval else {
+    return nil
+  }
+  return .late(copiedAt)
+}
+
+/// A copy's date as the Windows app writes it: day, month, hours and minutes.
+func copiedDateText(_ date: Date) -> String {
+  date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).hour().minute())
+}
+
+/// What is wrong with a device's copy, with what to do.
+func copyIssueText(name: String, issue: CopyIssue) -> String {
+  switch issue {
+  case .late(let date):
+    "\(name): last copied \(copiedDateText(date)), more than 2 days ago. Its figures stop there; copy its files to its folder again."
+  case .problem(let problem): "\(name): \(problem.problem)"
+  }
+}
+
+/// One source shown on the page, for the "By device" card.
+struct ShownPart: Identifiable {
+  let id: String
+  let label: String
+  let report: SummaryReport
+}
+
+extension UsageStore {
+  /// The other devices' sources the choice shows.
+  var shownDeviceSources: [DeviceSource] {
+    switch deviceChoice {
+    case .this: []
+    case .all, .others: devices.flatMap { deviceSources[$0.id] ?? [] }
+    case .device(let id, let part):
+      (deviceSources[id] ?? []).filter { source in part.map { $0.contains(source.own) } ?? true }
+    }
+  }
+
+  /// The report shown, as Windows adds up the sources of the choice (`mergeReports`): this Mac's
+  /// keeps its subscriptions, accounts and rates; another device's have none.
+  func shownSummary(own: SummaryReport?) -> SummaryReport? {
+    guard deviceChoice != .this else { return own }
+    let others = shownDeviceSources.compactMap {
+      deviceReport(
+        $0, period: effectivePeriod, resetStart: resetStartDate, disabled: disabledHarnesses)
+    }
+    if deviceChoice.deviceOnly {
+      guard !others.isEmpty else { return nil }
+      var merged = mergeReports(others)
+      merged.pricing = own?.pricing
+      return merged
+    }
+    guard let own else { return others.isEmpty ? nil : mergeReports(others) }
+    guard !others.isEmpty else { return own }
+    var merged = mergeReports([own] + others)
+    merged = SummaryReport(
+      totals: merged.totals, agents: merged.agents, models: merged.models, daily: merged.daily,
+      subscription: own.subscription)
+    merged.cursorAccount = own.cursorAccount
+    merged.claudeAccount = own.claudeAccount
+    merged.claudeAccountStatus = own.claudeAccountStatus
+    merged.pricing = own.pricing
+    return merged
+  }
+
+  /// A device's spend beside its name in the side bar: the period's; all time under Reset to
+  /// date, as on Windows.
+  func deviceSpend(_ id: String) -> Double {
+    let since = period == .rtd ? .all : effectivePeriod
+    return (deviceSources[id] ?? []).compactMap {
+      deviceReport($0, period: since, disabled: disabledHarnesses)
+    }.reduce(0) { $0 + $1.totals.totalCost }
+  }
+
+  /// The harnesses of the side bar: this Mac's, and those of the devices shown.
+  var pageAgents: [String] {
+    let own = deviceChoice.deviceOnly ? [] : knownAgents
+    let others = shownDeviceSources.flatMap { source in
+      Array(source.days.keys) + (source.report?.agents.map(\.agent) ?? [])
+    }
+    return Set(own + others).filter { !disabledHarnesses.contains($0) }.sorted()
+  }
+
+  /// Whether a harness has a day kept on the devices shown: with nothing spent in the period, it
+  /// shows 0 rather than nothing.
+  func hasHistory(_ agent: String) -> Bool {
+    (!deviceChoice.deviceOnly && hasArchivedDays(agent))
+      || shownDeviceSources.contains { $0.days[agent] != nil }
+  }
+
+  /// The devices shown, as the page's subtitle names them.
+  var deviceChoiceLabel: String {
+    switch deviceChoice {
+    case .this: thisName
+    case .all: "All devices added up"
+    case .others: "Other devices added up"
+    case .device(let id, let part):
+      (devices.first { $0.id == id }?.name ?? id) + (part.map { " · " + $0.label } ?? "")
+    }
+  }
+
+  /// When the copy of the device shown was made.
+  var copiedNote: String {
+    guard case .device(let id, _) = deviceChoice, let date = deviceCopies[id]?.copiedAt else {
+      return ""
+    }
+    return " · copied " + copiedDateText(date)
+  }
+
+  /// A source of another device by its name first.
+  func sourceLabel(_ source: DeviceSource) -> String {
+    let device = source.id.split(separator: ":")[1]
+    let name = devices.first { $0.id == device }?.name ?? String(device)
+    switch source.own {
+    case "windows": return name + " · Windows"
+    case macMetricsSource: return name
+    default: return name + " · WSL · " + source.own.dropFirst(4)
+    }
+  }
+
+  /// Each source of the page with its report, for the "By device" card.
+  var shownParts: [ShownPart] {
+    let own =
+      deviceChoice.deviceOnly
+      ? [] : [ownSummary.map { ShownPart(id: "this", label: thisName, report: $0) }].compactMap { $0 }
+    return own
+      + shownDeviceSources.compactMap { source in
+        deviceReport(
+          source, period: effectivePeriod, resetStart: resetStartDate,
+          disabled: disabledHarnesses
+        ).map { ShownPart(id: source.id, label: sourceLabel(source), report: $0) }
+      }
+  }
+
+  /// The devices whose copy is late or could not be read, among those shown.
+  func shownIssues(now: Date) -> [(name: String, issue: CopyIssue)] {
+    devices.filter { device in
+      switch deviceChoice {
+      case .this: false
+      case .all, .others: true
+      case .device(let id, _): id == device.id
+      }
+    }
+    .compactMap { device in copyIssue(deviceCopies[device.id], now: now).map { (device.name, $0) } }
+  }
+
+  /// Reads every device's copy again, off the main thread, as `useDeviceReports` on Windows. A
+  /// read that ends after the device was edited or removed is dropped; a failed one keeps the
+  /// figures read last, flagged by the device's notice.
+  func readOtherDevices() {
+    let kept = Set(devices.map(\.id))
+    deviceSources = deviceSources.filter { kept.contains($0.key) }
+    deviceCopies = deviceCopies.filter { kept.contains($0.key) }
+    for device in devices {
+      let key = device.kind.rawValue + "|" + device.folder
+      if pendingDeviceReads[device.id] == key { continue }
+      pendingDeviceReads[device.id] = key
+      let id = device.id
+      let folder = device.folder
+      Task {
+        let read = await Task.detached(priority: .utility) {
+          () -> Result<([DeviceSource], Date?), DeviceError> in
+          do {
+            let files = try readDeviceFiles(folder: folder)
+            return .success((try readDeviceSources(deviceId: id, files: files), files.modifiedAt))
+          } catch {
+            return .failure(error as? DeviceError ?? .unreadable)
+          }
+        }.value
+        if pendingDeviceReads[id] == key { pendingDeviceReads[id] = nil }
+        guard let current = devices.first(where: { $0.id == id }),
+          current.kind.rawValue + "|" + current.folder == key
+        else { return }
+        switch read {
+        case .success(let (sources, copiedAt)):
+          deviceSources[id] = sources
+          deviceCopies[id] = DeviceCopy(copiedAt: copiedAt)
+        case .failure(let problem):
+          deviceCopies[id] = DeviceCopy(copiedAt: deviceCopies[id]?.copiedAt, problem: problem)
+        }
+        changePeriod()
+      }
+    }
+  }
+}

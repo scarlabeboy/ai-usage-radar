@@ -1,0 +1,6 @@
+<!-- The "devices" glyph of the Windows app (apps/windows/src/TitleIcons.tsx), drawn as a template. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M17 8V6a1.6 1.6 0 0 0-1.6-1.6H3.6A1.6 1.6 0 0 0 2 6v8a1.6 1.6 0 0 0 1.6 1.6H12"/>
+  <path d="M8 15.6V19M5.5 19.5H12"/>
+  <rect x="15" y="11" width="7" height="10" rx="1.6"/>
+</svg>

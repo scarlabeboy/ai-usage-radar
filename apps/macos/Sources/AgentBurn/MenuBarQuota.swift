@@ -97,7 +97,8 @@ extension UsageStore {
   }
 
   func menuBarReading(for source: QuotaSource, at now: Date) -> MenuBarReading? {
-    let forecast = forecast(for: source.rawValue)
+    // This Mac's own quotas, whatever device the window shows.
+    let forecast = ownForecast(for: source.rawValue)
     // As on Windows, a reading whose read keeps failing goes after five minutes, so it cannot
     // hold the lowest figure until its cycle ends; the session's reading as well.
     let failing = quotaError(for: source.rawValue) != nil
@@ -108,8 +109,8 @@ extension UsageStore {
     guard
       let weekly = forecast.map({ remainingNow($0, at: now) })
         ?? remainingQuota(
-          for: source, forecast: nil, cursorAccount: summary?.cursorAccount,
-          claudeAccount: summary?.claudeAccount)
+          for: source, forecast: nil, cursorAccount: ownSummary?.cursorAccount,
+          claudeAccount: ownSummary?.claudeAccount)
     else { return nil }
     let stale = quotaIsStale(source, at: now)
     // Cursor has no session: its own quota stands for both.
@@ -117,7 +118,7 @@ extension UsageStore {
     // As the quota pills: no session beside a monthly quota, and the session's own reading says
     // whether it is old.
     let monthly = forecast.map { isMonthlyQuota($0.window.windowMinutes) } ?? false
-    let session = monthly ? nil : kept(self.forecast(for: sessionQuotaAgent(source.rawValue)))
+    let session = monthly ? nil : kept(ownForecast(for: sessionQuotaAgent(source.rawValue)))
     return MenuBarReading(
       weekly: weekly, session: remainingNow(session, at: now), stale: stale,
       sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false)

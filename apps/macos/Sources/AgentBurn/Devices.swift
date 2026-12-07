@@ -1,0 +1,499 @@
+import Foundation
+
+/// Other devices (Settings › Other devices), as `devices.ts` on Windows: a folder where the user
+/// puts copies made on another computer, by the means of their choice. `windows`: the data files
+/// of another AI Usage Radar, on Windows or on a Mac (the same files and format).
+enum DeviceKind: String, Codable, CaseIterable, Identifiable {
+  case windows
+  var id: String { rawValue }
+  var label: String { "AI Usage Radar (Windows or Mac)" }
+  var short: String { "AI Usage Radar" }
+  var placeholder: String { "Office PC" }
+  var help: String {
+    "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar."
+  }
+}
+
+struct Device: Codable, Equatable, Identifiable {
+  /// Drawn at creation and never changed: renaming or moving a device keeps its history.
+  let id: String
+  let kind: DeviceKind
+  /// Shown in the side bar.
+  let name: String
+  let folder: String
+}
+
+let maxDevices = 10
+let maxDeviceName = 30
+private let maxDeviceFolder = 500
+private let deviceIdLength = 8
+private let deviceIdCharacters = Array("abcdefghijklmnopqrstuvwxyz0123456789")
+/// A copy older than this is late: the device's figures stop at that date.
+let deviceStaleInterval: TimeInterval = 2 * 24 * 3600
+/// Far above what years of use write: a bigger file is not one of ours.
+let maxDeviceFileBytes = 20 * 1024 * 1024
+
+private func isDeviceId(_ id: String) -> Bool {
+  id.count == deviceIdLength && id.allSatisfy { deviceIdCharacters.contains($0) }
+}
+
+/// A name as shown: trimmed, inner spaces collapsed.
+func cleanDeviceName(_ name: String) -> String {
+  name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+}
+
+private func sameDeviceName(_ a: String, _ b: String) -> Bool {
+  cleanDeviceName(a).lowercased() == cleanDeviceName(b).lowercased()
+}
+
+/// A folder written any way, to tell whether two entries are the same one.
+private func deviceFolderKey(_ path: String) -> String {
+  var key = path.trimmingCharacters(in: .whitespaces)
+  while key.count > 1, key.hasSuffix("/") { key.removeLast() }
+  return key.lowercased()
+}
+
+/// The stored devices, checked one by one: a damaged entry, or a repeated id, name or folder, is
+/// dropped.
+func readDevices(_ data: Data?) -> [Device] {
+  guard let data,
+    let entries = try? JSONSerialization.jsonObject(with: data) as? [Any]
+  else { return [] }
+  var result: [Device] = []
+  for entry in entries {
+    guard result.count < maxDevices else { break }
+    guard let entry = entry as? [String: Any], let id = entry["id"] as? String,
+      isDeviceId(id), let kind = (entry["kind"] as? String).flatMap(DeviceKind.init(rawValue:)),
+      let name = entry["name"] as? String, let folder = entry["folder"] as? String
+    else { continue }
+    let shown = cleanDeviceName(name)
+    guard !shown.isEmpty, shown.count <= maxDeviceName,
+      !folder.trimmingCharacters(in: .whitespaces).isEmpty, folder.count <= maxDeviceFolder
+    else { continue }
+    let repeated = result.contains {
+      $0.id == id || sameDeviceName($0.name, shown)
+        || deviceFolderKey($0.folder) == deviceFolderKey(folder)
+    }
+    if !repeated { result.append(Device(id: id, kind: kind, name: shown, folder: folder)) }
+  }
+  return result
+}
+
+/// The name chosen for this computer, or nil to keep the default one.
+func readThisDeviceName(_ stored: String?) -> String? {
+  guard let stored else { return nil }
+  let shown = cleanDeviceName(stored)
+  return !shown.isEmpty && shown.count <= maxDeviceName ? shown : nil
+}
+
+enum DeviceNameProblem {
+  case empty, long, taken
+  var text: String {
+    switch self {
+    case .empty: "Give this device a name."
+    case .long: "This name is longer than \(maxDeviceName) characters."
+    case .taken: "This name is already used in the side bar."
+    }
+  }
+}
+
+/// Why `name` cannot name a device, or nil if it can. Every name in the side bar differs, this
+/// computer's included; `except` is the device being renamed.
+func deviceNameProblem(
+  _ name: String, devices: [Device], thisName: String, except: String? = nil
+) -> DeviceNameProblem? {
+  let shown = cleanDeviceName(name)
+  if shown.isEmpty { return .empty }
+  if shown.count > maxDeviceName { return .long }
+  let others = devices.filter { $0.id != except }.map(\.name) + [thisName]
+  return others.contains { sameDeviceName($0, shown) } ? .taken : nil
+}
+
+/// Whether `folder` is already the folder of a device other than `except`.
+func deviceFolderTaken(_ folder: String, devices: [Device], except: String? = nil) -> Bool {
+  devices.contains { $0.id != except && deviceFolderKey($0.folder) == deviceFolderKey(folder) }
+}
+
+/// A new id, unlike those of `devices`.
+func newDeviceId(_ devices: [Device]) -> String {
+  while true {
+    let id = String((0..<deviceIdLength).map { _ in deviceIdCharacters.randomElement()! })
+    if !devices.contains(where: { $0.id == id }) { return id }
+  }
+}
+
+/// Why a folder is refused or a copy cannot be read, as the codes of `devices.rs`.
+enum DeviceError: Error, Equatable, Sendable {
+  case notAbsolute, comma, ownData, notFound, tooLarge, unreadable, unknownFormat
+
+  /// Said when a folder is refused in the settings.
+  var refusal: String {
+    switch self {
+    case .ownData: "This is this app's own data folder: its days would count twice."
+    case .notFound:
+      "This folder holds no daily-metrics.json: make a first copy before adding the device."
+    case .comma: "This folder's path has a comma, which the reading cannot pass on."
+    case .notAbsolute: "Choose a full folder path."
+    default: problem
+    }
+  }
+
+  /// Said on the device when its copy cannot be read.
+  var problem: String {
+    switch self {
+    case .notFound: "no copy found in its folder."
+    case .unknownFormat: "copy of an unknown format; update both apps."
+    case .tooLarge: "a file of the copy is over 20 MB."
+    default: "the copy could not be read."
+    }
+  }
+}
+
+/// The archive files of another AI Usage Radar, as it names them.
+private let deviceDailyFile = "daily-metrics.json"
+private let deviceReportFile = "report-cache.json"
+
+/// A path as the file system sees it, to compare two folders.
+private func comparablePath(_ path: String) -> String {
+  var key = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+  while key.count > 1, key.hasSuffix("/") { key.removeLast() }
+  return key.lowercased()
+}
+
+/// Whether `folder` can be added as a device of `kind`, as `check_folder` on Windows. This app's
+/// own data folder, or one inside it, is refused: its own days would count twice.
+func checkDeviceFolder(kind: DeviceKind, folder: String, own: URL) throws(DeviceError) {
+  guard folder.hasPrefix("/") else { throw .notAbsolute }
+  guard !folder.contains(",") else { throw .comma }
+  let path = comparablePath(folder)
+  let ownPath = comparablePath(own.path)
+  if path == ownPath || path.hasPrefix(ownPath + "/") { throw .ownData }
+  var directory: ObjCBool = false
+  let file = (folder as NSString).appendingPathComponent(deviceDailyFile)
+  guard FileManager.default.fileExists(atPath: file, isDirectory: &directory),
+    !directory.boolValue
+  else { throw .notFound }
+}
+
+/// The two files of another AI Usage Radar, as they are, and the date of the latest one.
+struct DeviceFiles {
+  let daily: Any
+  let reports: Any?
+  let modifiedAt: Date?
+}
+
+/// The archive files of another AI Usage Radar, as `read_files` on Windows: `daily-metrics.json`
+/// is required, `report-cache.json` only adds the detail of the last scans.
+func readDeviceFiles(folder: String) throws(DeviceError) -> DeviceFiles {
+  let base = URL(fileURLWithPath: folder)
+  func read(_ name: String) throws(DeviceError) -> (Any, Date?)? {
+    let url = base.appendingPathComponent(name)
+    let values: URLResourceValues
+    do {
+      values = try url.resourceValues(forKeys: [
+        .fileSizeKey, .contentModificationDateKey, .isRegularFileKey,
+      ])
+    } catch {
+      if (error as? CocoaError)?.code == .fileReadNoSuchFile { return nil }
+      throw .unreadable
+    }
+    guard values.isRegularFile == true else { throw .unreadable }
+    if (values.fileSize ?? 0) > maxDeviceFileBytes { throw .tooLarge }
+    guard let data = try? Data(contentsOf: url),
+      let object = try? JSONSerialization.jsonObject(with: data)
+    else { throw .unreadable }
+    return (object, values.contentModificationDate)
+  }
+  guard let daily = try read(deviceDailyFile) else { throw .notFound }
+  let reports = try read(deviceReportFile)
+  return DeviceFiles(
+    daily: daily.0, reports: reports?.0,
+    modifiedAt: [daily.1, reports?.1].compactMap { $0 }.max())
+}
+
+/// One source of another device: its full scan, when saved, and the days it kept.
+struct DeviceSource: Equatable, Sendable {
+  /// `device:<id>:windows`, `device:<id>:wsl:<name>` or `device:<id>:mac`.
+  let id: String
+  /// The source as that device names it: `windows`, `wsl:<name>`, `mac`.
+  let own: String
+  let report: SummaryReport?
+  let loadedAt: Date?
+  let days: [String: [String: DailyUsage]]
+
+  static func == (lhs: DeviceSource, rhs: DeviceSource) -> Bool {
+    lhs.id == rhs.id && lhs.loadedAt == rhs.loadedAt
+  }
+}
+
+/// The sources another AI Usage Radar reads on its own computer, as `isOwnSource` on Windows, a
+/// Mac's included. Its other devices are left out: two computers that add each other would
+/// otherwise count each other's days twice, in a loop.
+func isOwnDeviceSource(_ key: String) -> Bool {
+  key == "windows" || key == macMetricsSource || (key.hasPrefix("wsl:") && key.count > 4)
+}
+
+/// A number that is not a boolean: JSON `true` also reads as 1.
+private func finite(_ value: Any?) -> Bool {
+  guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
+    return false
+  }
+  return number.doubleValue.isFinite
+}
+
+/// A day of the calendar written "2026-12-05": the charts compute weeks from it.
+func isCalendarDay(_ value: Any?) -> Bool {
+  guard let text = value as? String, text.count == 10,
+    text.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil
+  else { return false }
+  let formatter = DateFormatter()
+  formatter.locale = Locale(identifier: "en_US_POSIX")
+  formatter.timeZone = TimeZone(identifier: "UTC")
+  formatter.dateFormat = "yyyy-MM-dd"
+  formatter.isLenient = false
+  return formatter.date(from: text).map(formatter.string(from:)) == text
+}
+
+private func validDays(_ rows: Any?) -> Bool {
+  guard let rows = rows as? [Any] else { return false }
+  return rows.allSatisfy { row in
+    guard let row = row as? [String: Any] else { return false }
+    return isCalendarDay(row["date"]) && finite(row["tokens"]) && finite(row["cost"])
+  }
+}
+
+private func validModels(_ rows: Any?) -> Bool {
+  guard let rows = rows as? [Any] else { return false }
+  return rows.allSatisfy { row in
+    guard let row = row as? [String: Any] else { return false }
+    return row["model"] is String && finite(row["totalCost"]) && finite(row["totalTokens"])
+  }
+}
+
+/// Each row of a report read from another computer, as `validReports` and `validRows` on Windows:
+/// one damaged row would break every page at each launch.
+private func validDeviceReport(_ cached: Any) -> Bool {
+  guard let cached = cached as? [String: Any], finite(cached["loadedAt"]),
+    let report = cached["report"] as? [String: Any],
+    let totals = report["totals"] as? [String: Any],
+    finite(totals["totalCost"]), finite(totals["totalTokens"]),
+    validDays(report["daily"]), validModels(report["models"]),
+    let agents = report["agents"] as? [Any]
+  else { return false }
+  return agents.allSatisfy { agent in
+    guard let agent = agent as? [String: Any], agent["agent"] is String,
+      finite(agent["totalCost"]), finite(agent["totalTokens"]),
+      validDays(agent["daily"]), validModels(agent["models"]),
+      let breakdown = agent["tokenBreakdown"] as? [String: Any]
+    else { return false }
+    return ["input", "output", "cacheRead", "cacheWrite"].allSatisfy { finite(breakdown[$0]) }
+  }
+}
+
+/// The figures of another AI Usage Radar from its files, checked as Windows checks them
+/// (`deviceData`), one source per source of that computer. Throws `unknownFormat` for a version
+/// or a content it cannot read.
+func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError) -> [DeviceSource] {
+  guard let daily = files.daily as? [String: Any], finite(daily["version"]),
+    (daily["version"] as? NSNumber)?.intValue == 1,
+    let dailySources = daily["sources"] as? [String: Any]
+  else { throw .unknownFormat }
+  var days: [String: [String: [String: DailyUsage]]] = [:]
+  for (key, value) in dailySources where isOwnDeviceSource(key) {
+    guard let harnesses = value as? [String: Any] else { throw .unknownFormat }
+    var kept: [String: [String: DailyUsage]] = [:]
+    for (harness, value) in harnesses {
+      guard let dates = value as? [String: Any] else { throw .unknownFormat }
+      for (date, value) in dates {
+        guard isCalendarDay(date), let day = value as? [String: Any], finite(day["tokens"]),
+          finite(day["cost"]), let tokens = (day["tokens"] as? NSNumber)?.doubleValue,
+          tokens >= 0, tokens < Double(UInt64.max)
+        else { throw .unknownFormat }
+        kept[harness, default: [:]][date] = DailyUsage(
+          date: date, cost: (day["cost"] as! NSNumber).doubleValue, tokens: UInt64(tokens))
+      }
+      if kept[harness] == nil { kept[harness] = [:] }
+    }
+    days[key] = kept
+  }
+
+  var reports: [String: (SummaryReport, Date)] = [:]
+  if let cache = files.reports, !(cache is NSNull) {
+    guard let cache = cache as? [String: Any], finite(cache["version"]),
+      (cache["version"] as? NSNumber)?.intValue == 1,
+      let sources = cache["sources"] as? [String: Any]
+    else { throw .unknownFormat }
+    for (key, value) in sources where isOwnDeviceSource(key) {
+      guard validDeviceReport(value), let cached = value as? [String: Any],
+        var object = cached["report"] as? [String: Any],
+        let loadedAt = (cached["loadedAt"] as? NSNumber)?.doubleValue
+      else { throw .unknownFormat }
+      // Another computer's subscriptions, accounts and rates are never shown here.
+      for key in ["subscription", "cursorAccount", "claudeAccount", "claudeAccountStatus", "pricing"]
+      {
+        object[key] = nil
+      }
+      guard let data = try? JSONSerialization.data(withJSONObject: object),
+        let report = try? JSONDecoder().decode(SummaryReport.self, from: data)
+      else { throw .unknownFormat }
+      reports[key] = (report, Date(timeIntervalSince1970: loadedAt / 1000))
+    }
+  }
+  // Its own sources first (Windows, then each WSL distribution), as on that computer.
+  let keys = Set(days.keys).union(reports.keys).sorted { lhs, rhs in
+    let left = lhs.hasPrefix("wsl:")
+    let right = rhs.hasPrefix("wsl:")
+    return left == right ? lhs < rhs : !left
+  }
+  return keys.map { key in
+    DeviceSource(
+      id: "device:\(deviceId):\(key)", own: key, report: reports[key]?.0,
+      loadedAt: reports[key]?.1, days: days[key] ?? [:])
+  }
+}
+
+/// What the side bar has chosen among the devices, kept from one launch to the next: every
+/// device, the other devices together, this Mac, another device or one of its two parts.
+enum DeviceChoice: Equatable {
+  case this, all, others
+  case device(String, part: DevicePart?)
+
+  var stored: String {
+    switch self {
+    case .this: "this"
+    case .all: "all"
+    case .others: "others"
+    case .device(let id, let part): "device:\(id)" + (part.map { ":" + $0.rawValue } ?? "")
+    }
+  }
+
+  init?(stored: String?) {
+    guard let stored else { return nil }
+    switch stored {
+    case "this": self = .this
+    case "all": self = .all
+    case "others": self = .others
+    default:
+      let parts = stored.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+      guard parts.count >= 2, parts.count <= 3, parts[0] == "device", isDeviceId(parts[1]) else {
+        return nil
+      }
+      if parts.count == 3 {
+        guard let part = DevicePart(rawValue: parts[2]) else { return nil }
+        self = .device(parts[1], part: part)
+      } else {
+        self = .device(parts[1], part: nil)
+      }
+    }
+  }
+
+  /// Without this Mac: none of its quotas, subscriptions or sign-ins.
+  var deviceOnly: Bool {
+    switch self {
+    case .others, .device: true
+    default: false
+    }
+  }
+}
+
+/// The two parts of another Windows computer.
+enum DevicePart: String {
+  case windows, wsl
+  var label: String { self == .windows ? "Windows" : "WSL" }
+  func contains(_ own: String) -> Bool {
+    self == .windows ? own == "windows" : own.hasPrefix("wsl:")
+  }
+}
+
+/// The choice as it applies now, as `choiceOf` on Windows: a device removed since, or every
+/// device without any, falls back to this Mac; a part the device no longer has gives the whole
+/// device.
+func resolvedDeviceChoice(
+  _ stored: DeviceChoice?, devices: [Device], sources: [String: [DeviceSource]]
+) -> DeviceChoice {
+  switch stored {
+  case .all, .others: return devices.isEmpty ? .this : stored!
+  case .device(let id, let part):
+    guard devices.contains(where: { $0.id == id }) else { return .this }
+    guard let part else { return .device(id, part: nil) }
+    let read = sources[id]
+    let has = read == nil || read!.contains { part.contains($0.own) }
+    return .device(id, part: has ? part : nil)
+  default: return .this
+  }
+}
+
+/// A report of another device for a period, as `sourceReport` on Windows: its last full scan
+/// cut to the period by its days, with the days it kept and the scan no longer has. Its copy
+/// only holds that full scan: a period has no per-model or token-type detail.
+func deviceReport(
+  _ source: DeviceSource, period: UsagePeriod, resetStart: Date? = nil, disabled: [String],
+  now: Date = .now
+) -> SummaryReport? {
+  guard source.report != nil || !source.days.isEmpty else { return nil }
+  var live = source.report
+  if period != .all, let report = live {
+    live = SummaryReport(
+      totals: report.totals,
+      agents: report.agents.map {
+        AgentUsage(
+          agent: $0.agent, totalCost: $0.totalCost, totalTokens: $0.totalTokens, models: [],
+          daily: $0.daily ?? [], tokenBreakdown: nil)
+      }, models: [], daily: report.daily, subscription: nil)
+  }
+  var archive = MetricsArchive()
+  archive.agents = source.days
+  let report = archive.report(period: period, live: live, now: now, resetStart: resetStart)
+  return withoutHarnesses(
+    SummaryReport(
+      totals: report.totals, agents: report.agents, models: report.models, daily: report.daily,
+      subscription: nil), disabled)
+}
+
+/// Distinct sources added up, as `mergeReports` on Windows: each reads its own data, so adding
+/// them does not count twice.
+func mergeReports(_ reports: [SummaryReport]) -> SummaryReport {
+  func mergeModels(_ lists: [[ModelUsage]]) -> [ModelUsage] {
+    var byModel: [String: (cost: Double, tokens: UInt64)] = [:]
+    for model in lists.joined() {
+      let total = byModel[model.model] ?? (0, 0)
+      byModel[model.model] = (total.cost + model.totalCost, total.tokens + model.totalTokens)
+    }
+    let rows = byModel.map { entry in
+      ModelUsage(model: entry.key, totalCost: entry.value.cost, totalTokens: entry.value.tokens)
+    }
+    return rows.sorted { lhs, rhs in
+      lhs.totalCost == rhs.totalCost ? lhs.model < rhs.model : lhs.totalCost > rhs.totalCost
+    }
+  }
+  /// Days of several lists added up by date.
+  func mergeDays(_ lists: [[DailyUsage]?]) -> [DailyUsage]? {
+    guard lists.contains(where: { $0 != nil }) else { return nil }
+    let holders = lists.map { days in
+      AgentUsage(
+        agent: "", totalCost: 0, totalTokens: 0, models: nil, daily: days, tokenBreakdown: nil)
+    }
+    return combinedDays(holders)
+  }
+  let grouped = Dictionary(grouping: reports.flatMap(\.agents), by: \.agent)
+  var agents: [AgentUsage] = []
+  for (name, parts) in grouped {
+    let models = parts.compactMap(\.models)
+    let cost = parts.reduce(0.0) { $0 + $1.totalCost }
+    let tokens = parts.reduce(UInt64(0)) { $0 + $1.totalTokens }
+    agents.append(
+      AgentUsage(
+        agent: name, totalCost: cost, totalTokens: tokens,
+        models: models.isEmpty ? nil : mergeModels(models),
+        daily: mergeDays(parts.map(\.daily)), tokenBreakdown: sumTokenBreakdowns(parts)))
+  }
+  agents.sort { lhs, rhs in
+    lhs.totalCost == rhs.totalCost ? lhs.agent < rhs.agent : lhs.totalCost > rhs.totalCost
+  }
+  let cost = agents.reduce(0.0) { $0 + $1.totalCost }
+  let tokens = agents.reduce(UInt64(0)) { $0 + $1.totalTokens }
+  return SummaryReport(
+    totals: Totals(totalCost: cost, totalTokens: tokens), agents: agents,
+    models: mergeModels(reports.map(\.models)), daily: mergeDays(reports.map(\.daily)),
+    subscription: nil)
+}

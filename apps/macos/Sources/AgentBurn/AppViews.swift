@@ -268,7 +268,7 @@ private struct SidebarLock: NSViewRepresentable {
 private struct DashboardSidebar: View {
   @Environment(UsageStore.self) private var store
   private var others: [String] {
-    store.knownAgents.filter { !subscriptionHarnesses.contains($0) }
+    store.pageAgents.filter { !subscriptionHarnesses.contains($0) }
   }
   private var selection: Binding<String?> {
     Binding(get: { store.selection }, set: { if let value = $0 { store.selection = value } })
@@ -276,6 +276,7 @@ private struct DashboardSidebar: View {
 
   var body: some View {
     List(selection: selection) {
+      if !store.devices.isEmpty { SidebarDevices() }
       Section("View") {
         row(id: "summary", title: "Overview") {
           OverviewIcon(size: 20)
@@ -639,6 +640,7 @@ private struct DataSettings: View {
       }
       HarnessSettings()
       DataFolderSettings()
+      DeviceSettings()
     }
     .formStyle(.grouped)
   }

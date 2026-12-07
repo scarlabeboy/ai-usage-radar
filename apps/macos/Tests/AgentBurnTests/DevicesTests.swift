@@ -1,0 +1,297 @@
+import Foundation
+import Testing
+
+@testable import AgentBurn
+
+private func temporaryFolder() throws -> URL {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  return folder
+}
+
+/// A PC's files as its AI Usage Radar writes them: Windows and one WSL distribution, and another
+/// device of its own, which is never read again here.
+private let pcDays = """
+  {"version":1,"sources":{
+    "windows":{"codex":{"2026-09-01":{"tokens":100,"cost":2},"2026-09-03":{"tokens":10,"cost":1}}},
+    "wsl:Ubuntu":{"claude":{"2026-09-02":{"tokens":50,"cost":4}}},
+    "device:abcdefgh:windows":{"codex":{"2026-09-01":{"tokens":999,"cost":99}}}}}
+  """
+
+private let pcReports = """
+  {"version":1,"sources":{"windows":{"loadedAt":1788000000000,"report":{
+    "totals":{"totalCost":3,"totalTokens":110},
+    "agents":[{"agent":"codex","totalCost":3,"totalTokens":110,
+      "daily":[{"date":"2026-09-01","tokens":100,"cost":2},{"date":"2026-09-03","tokens":10,"cost":1}],
+      "models":[{"model":"gpt","percentage":100,"totalCost":3,"totalTokens":110}],
+      "tokenBreakdown":{"input":60,"output":50,"cacheRead":0,"cacheWrite":0}}],
+    "daily":[{"date":"2026-09-01","tokens":100,"cost":2},{"date":"2026-09-03","tokens":10,"cost":1}],
+    "models":[{"model":"gpt","percentage":100,"totalCost":3,"totalTokens":110}],
+    "subscription":{"agents":[]}}}}}
+  """
+
+private func pcFolder(days: String = pcDays, reports: String? = pcReports) throws -> URL {
+  let folder = try temporaryFolder()
+  try Data(days.utf8).write(to: folder.appendingPathComponent("daily-metrics.json"))
+  if let reports {
+    try Data(reports.utf8).write(to: folder.appendingPathComponent("report-cache.json"))
+  }
+  return folder
+}
+
+/// A damaged entry, or a repeated id, name or folder, is dropped from the stored devices.
+@Test func storedDevicesAreCheckedOneByOne() throws {
+  let stored = """
+    [{"id":"abcdefgh","kind":"windows","name":"  Office   PC ","folder":"/a"},
+     {"id":"abcdefgh","kind":"windows","name":"Other","folder":"/b"},
+     {"id":"bcdefghi","kind":"windows","name":"office pc","folder":"/c"},
+     {"id":"cdefghij","kind":"windows","name":"Laptop","folder":"/A/"},
+     {"id":"BAD","kind":"windows","name":"Bad","folder":"/d"},
+     {"id":"defghijk","kind":"mac","name":"Kind","folder":"/e"},
+     {"id":"efghijkl","kind":"windows","name":"Home","folder":"/f"}]
+    """
+  let devices = readDevices(Data(stored.utf8))
+  #expect(devices.map(\.name) == ["Office PC", "Home"])
+  #expect(readDevices(Data("{".utf8)).isEmpty)
+}
+
+/// Every name of the side bar differs, this Mac's included, whatever its case or spaces.
+@Test func deviceNamesFollowTheWindowsRules() {
+  let devices = [Device(id: "abcdefgh", kind: .windows, name: "Office PC", folder: "/a")]
+  #expect(deviceNameProblem("  ", devices: devices, thisName: "This Mac") == .empty)
+  #expect(
+    deviceNameProblem(String(repeating: "x", count: 31), devices: devices, thisName: "") == .long)
+  #expect(deviceNameProblem("office  pc", devices: devices, thisName: "") == .taken)
+  #expect(deviceNameProblem("this mac", devices: devices, thisName: "This Mac") == .taken)
+  #expect(
+    deviceNameProblem("Office PC", devices: devices, thisName: "", except: "abcdefgh") == nil)
+  #expect(deviceFolderTaken("/A/", devices: devices))
+  #expect(!deviceFolderTaken("/a", devices: devices, except: "abcdefgh"))
+  #expect(newDeviceId(devices).count == 8)
+}
+
+/// A folder is refused for what it is, as `check_folder` on Windows.
+@Test func aDeviceFolderIsRefusedForWhatItIs() throws {
+  let own = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: own) }
+  let other = try pcFolder()
+  defer { try? FileManager.default.removeItem(at: other) }
+  func refusal(_ folder: String) -> DeviceError? {
+    do {
+      try checkDeviceFolder(kind: .windows, folder: folder, own: own)
+      return nil
+    } catch { return error }
+  }
+  #expect(refusal("relative/folder") == .notAbsolute)
+  #expect(refusal("/tmp/a,b") == .comma)
+  #expect(refusal(other.path) == nil)
+  try FileManager.default.removeItem(at: other.appendingPathComponent("daily-metrics.json"))
+  #expect(refusal(other.path) == .notFound)
+  // This app's own folder, written any way, and any folder inside it.
+  let inside = own.appendingPathComponent("archive")
+  try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+  try Data("{}".utf8).write(to: inside.appendingPathComponent("daily-metrics.json"))
+  try Data("{}".utf8).write(to: own.appendingPathComponent("daily-metrics.json"))
+  #expect(refusal(inside.path) == .ownData)
+  #expect(refusal(own.path.uppercased() + "/") == .ownData)
+  // A sibling whose name only starts like it is another folder.
+  let sibling = URL(fileURLWithPath: own.path + "-copy")
+  try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: sibling) }
+  try Data("{}".utf8).write(to: sibling.appendingPathComponent("daily-metrics.json"))
+  #expect(refusal(sibling.path) == nil)
+}
+
+/// A PC's files give one source per source of that PC, Windows first; the other devices it
+/// reads are left out, so two computers that add each other do not count twice.
+@Test func aPCsFilesGiveItsOwnSources() throws {
+  let folder = try pcFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let files = try readDeviceFiles(folder: folder.path)
+  #expect(files.modifiedAt != nil)
+  let sources = try readDeviceSources(deviceId: "bcdefghi", files: files)
+  #expect(sources.map(\.id) == ["device:bcdefghi:windows", "device:bcdefghi:wsl:Ubuntu"])
+  #expect(sources[0].report?.totals.totalCost == 3)
+  #expect(sources[0].report?.subscription == nil)
+  #expect(sources[0].loadedAt == Date(timeIntervalSince1970: 1_788_000_000))
+  #expect(sources[1].report == nil)
+  #expect(sources[1].days["claude"]?["2026-09-02"]?.cost == 4)
+  // A Mac's files are read the same way.
+  let mac = try readDeviceSources(
+    deviceId: "bcdefghi",
+    files: DeviceFiles(
+      daily: try JSONSerialization.jsonObject(
+        with: Data(#"{"version":1,"sources":{"mac":{"codex":{}}}}"#.utf8)),
+      reports: nil, modifiedAt: nil))
+  #expect(mac.map(\.own) == ["mac"])
+}
+
+/// A copy that is missing, too large, not JSON, or of an unknown format is refused, never read
+/// as an empty one.
+@Test func aDamagedCopyIsRefused() throws {
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  func problem(days: String?, reports: String? = nil) -> DeviceError? {
+    let daily = folder.appendingPathComponent("daily-metrics.json")
+    let cache = folder.appendingPathComponent("report-cache.json")
+    try? FileManager.default.removeItem(at: daily)
+    try? FileManager.default.removeItem(at: cache)
+    if let days { try? Data(days.utf8).write(to: daily) }
+    if let reports { try? Data(reports.utf8).write(to: cache) }
+    do {
+      _ = try readDeviceSources(
+        deviceId: "bcdefghi", files: try readDeviceFiles(folder: folder.path))
+      return nil
+    } catch { return error }
+  }
+  #expect(problem(days: nil) == .notFound)
+  #expect(problem(days: "not json") == .unreadable)
+  #expect(problem(days: pcDays, reports: "not json") == .unreadable)
+  #expect(problem(days: #"{"version":true,"sources":{}}"#) == .unknownFormat)
+  #expect(problem(days: #"{"version":2,"sources":{}}"#) == .unknownFormat)
+  #expect(
+    problem(days: #"{"version":1,"sources":{"windows":{"codex":{"2026-02-30":{"tokens":1,"cost":1}}}}}"#)
+      == .unknownFormat)
+  #expect(
+    problem(days: #"{"version":1,"sources":{"windows":{"codex":{"2026-02-01":{"tokens":1}}}}}"#)
+      == .unknownFormat)
+  // A damaged report of another device of that PC is not read, so it does not matter.
+  #expect(
+    problem(
+      days: pcDays,
+      reports: #"{"version":1,"sources":{"device:abcdefgh:windows":{"loadedAt":1,"report":{}}}}"#)
+      == nil)
+  // A report row without its token split.
+  let broken = pcReports.replacingOccurrences(
+    of: #""tokenBreakdown":{"input":60,"output":50,"cacheRead":0,"cacheWrite":0}"#,
+    with: #""other":1"#)
+  #expect(problem(days: pcDays, reports: broken) == .unknownFormat)
+  #expect(problem(days: pcDays, reports: nil) == nil)
+  let large = try FileHandle(forWritingTo: folder.appendingPathComponent("daily-metrics.json"))
+  try large.truncate(atOffset: UInt64(maxDeviceFileBytes) + 1)
+  try large.close()
+  #expect((try? readDeviceFiles(folder: folder.path)) == nil)
+  do {
+    _ = try readDeviceFiles(folder: folder.path)
+  } catch {
+    #expect(error == .tooLarge)
+  }
+}
+
+/// A period of another device comes from its days: totals and chart, but no per-model detail,
+/// which its copy only holds for its last full scan.
+@Test func aDevicePeriodComesFromItsDays() throws {
+  let folder = try pcFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let sources = try readDeviceSources(
+    deviceId: "bcdefghi", files: try readDeviceFiles(folder: folder.path))
+  let now = try Date("2026-09-03T12:00:00Z", strategy: .iso8601)
+  let all = try #require(deviceReport(sources[0], period: .all, disabled: [], now: now))
+  #expect(all.totals.totalCost == 3)
+  #expect(all.models.map(\.model) == ["gpt"])
+  let today = try #require(deviceReport(sources[0], period: .today, disabled: [], now: now))
+  #expect(today.totals.totalCost == 1)
+  #expect(today.models.isEmpty)
+  #expect(today.agents.first?.models?.isEmpty == true)
+  // A harness turned off stays out.
+  #expect(deviceReport(sources[0], period: .all, disabled: ["codex"], now: now)?.agents.isEmpty == true)
+  // The WSL source has only days.
+  #expect(deviceReport(sources[1], period: .all, disabled: [], now: now)?.totals.totalCost == 4)
+}
+
+/// Sources are added up by harness, model and day.
+@Test func reportsAreAddedUp() throws {
+  let decode = { (text: String) in
+    try JSONDecoder().decode(SummaryReport.self, from: Data(text.utf8))
+  }
+  let one = try decode(
+    #"{"totals":{"totalCost":2,"totalTokens":20},"agents":[{"agent":"codex","totalCost":2,"totalTokens":20,"models":[{"model":"gpt","totalCost":2,"totalTokens":20}],"daily":[{"date":"2026-09-01","cost":2,"tokens":20}],"tokenBreakdown":{"input":20}}],"models":[{"model":"gpt","totalCost":2,"totalTokens":20}],"daily":[{"date":"2026-09-01","cost":2,"tokens":20}]}"#
+  )
+  let two = try decode(
+    #"{"totals":{"totalCost":5,"totalTokens":50},"agents":[{"agent":"codex","totalCost":3,"totalTokens":30,"models":[{"model":"gpt","totalCost":3,"totalTokens":30}],"daily":[{"date":"2026-09-01","cost":3,"tokens":30}],"tokenBreakdown":{"input":30}},{"agent":"claude","totalCost":2,"totalTokens":20,"daily":[{"date":"2026-09-02","cost":2,"tokens":20}]}],"models":[{"model":"gpt","totalCost":3,"totalTokens":30}],"daily":[{"date":"2026-09-01","cost":3,"tokens":30},{"date":"2026-09-02","cost":2,"tokens":20}]}"#
+  )
+  let merged = mergeReports([one, two])
+  #expect(merged.totals.totalCost == 7 && merged.totals.totalTokens == 70)
+  #expect(merged.agents.map(\.agent) == ["codex", "claude"])
+  #expect(merged.agents[0].tokenBreakdown?["input"] == 50)
+  #expect(merged.models.first?.totalCost == 5)
+  #expect(merged.daily?.map(\.cost) == [5, 2])
+}
+
+/// A choice that no longer applies falls back, as `choiceOf` on Windows.
+@Test func theDeviceChoiceFallsBack() {
+  let device = Device(id: "abcdefgh", kind: .windows, name: "PC", folder: "/a")
+  #expect(DeviceChoice(stored: "device:abcdefgh:wsl") == .device("abcdefgh", part: .wsl))
+  #expect(DeviceChoice(stored: "device:ABC") == nil)
+  #expect(resolvedDeviceChoice(.all, devices: [], sources: [:]) == .this)
+  #expect(resolvedDeviceChoice(.device("bcdefghi", part: nil), devices: [device], sources: [:]) == .this)
+  // A part the device no longer has gives the whole device; one not read yet is kept.
+  #expect(
+    resolvedDeviceChoice(.device("abcdefgh", part: .wsl), devices: [device], sources: [:])
+      == .device("abcdefgh", part: .wsl))
+  let windowsOnly = DeviceSource(
+    id: "device:abcdefgh:windows", own: "windows", report: nil, loadedAt: nil, days: [:])
+  #expect(
+    resolvedDeviceChoice(
+      .device("abcdefgh", part: .wsl), devices: [device], sources: ["abcdefgh": [windowsOnly]])
+      == .device("abcdefgh", part: nil))
+}
+
+/// A copy older than two days is late; a failed read is said before.
+@Test func aLateCopyIsFlagged() {
+  let now = Date(timeIntervalSince1970: 1_000_000)
+  #expect(copyIssue(DeviceCopy(copiedAt: now.addingTimeInterval(-3600)), now: now) == nil)
+  let old = now.addingTimeInterval(-3 * 24 * 3600)
+  #expect(copyIssue(DeviceCopy(copiedAt: old), now: now) == .late(old))
+  #expect(
+    copyIssue(DeviceCopy(copiedAt: old, problem: .notFound), now: now) == .problem(.notFound))
+  #expect(copyIssue(DeviceCopy(copiedAt: nil), now: now) == nil)
+}
+
+/// The store reads a device's copy, adds it up for every device, and shows it alone without this
+/// Mac's quotas or harness reports.
+@Test @MainActor func theStoreShowsAnotherDevice() async throws {
+  let own = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: own) }
+  let pc = try pcFolder()
+  defer { try? FileManager.default.removeItem(at: pc) }
+  let suite = "AgentBurn.devices.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set(false, forKey: "quotas")
+  defaults.set("/nonexistent/cli", forKey: "cliPath")
+  let store = UsageStore(defaults: defaults, period: .all, storageDirectory: own)
+  var archive = MetricsArchive()
+  archive.agents["codex"] = ["2026-09-02": DailyUsage(date: "2026-09-02", cost: 10, tokens: 100)]
+  try MetricsArchiveFile(url: store.archiveURL).save(archive)
+  let reloaded = UsageStore(defaults: defaults, period: .all, storageDirectory: own)
+  reloaded.devices = [Device(id: "bcdefghi", kind: .windows, name: "PC", folder: pc.path)]
+  for _ in 0..<500 where reloaded.deviceSources["bcdefghi"] == nil {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  #expect(reloaded.deviceCopies["bcdefghi"]?.problem == nil)
+  #expect(reloaded.summary?.totals.totalCost == 10)
+  reloaded.storedDeviceChoice = .all
+  #expect(reloaded.summary?.totals.totalCost == 17)
+  #expect(reloaded.shownParts.map(\.label) == ["This Mac", "PC · Windows", "PC · WSL · Ubuntu"])
+  reloaded.storedDeviceChoice = .others
+  #expect(reloaded.summary?.totals.totalCost == 7)
+  #expect(reloaded.pageAgents == ["claude", "codex"])
+  reloaded.ownReports["codex"] = try JSONDecoder().decode(
+    HarnessReport.self,
+    from: Data(
+      #"{"agent":"codex","plan":"Plus","liveLimits":false,"apiEquivalentPerMonth":0,"daily":[],"topModels":[]}"#
+        .utf8))
+  #expect(reloaded.reports.isEmpty)
+  reloaded.storedDeviceChoice = .device("bcdefghi", part: .wsl)
+  #expect(reloaded.summary?.totals.totalCost == 4)
+  #expect(reloaded.periodSubtitle.hasPrefix("PC · WSL · All time"))
+  reloaded.storedDeviceChoice = .this
+  #expect(reloaded.reports["codex"] != nil)
+  // A device removed takes its figures with it; the choice falls back to this Mac.
+  reloaded.storedDeviceChoice = .others
+  reloaded.devices = []
+  #expect(reloaded.deviceChoice == .this)
+  #expect(reloaded.deviceSources.isEmpty)
+  #expect(reloaded.summary?.totals.totalCost == 10)
+}
