@@ -125,7 +125,10 @@ private let claudePlans: [String: PlanProfile] = [
 /// nil when no plan was detected.
 func planProfile(agent: String, plan: String?, price: Double?) -> PlanProfile? {
   guard let plan, !plan.isEmpty else { return nil }
-  let key = String(plan.lowercased().unicodeScalars.filter { $0.isASCII && CharacterSet.alphanumerics.contains($0) })
+  let key = String(
+    plan.lowercased().unicodeScalars.filter {
+      $0.isASCII && CharacterSet.alphanumerics.contains($0)
+    })
   let table = agent == "codex" ? codexPlans : agent == "claude" ? claudePlans : [:]
   return table[key] ?? PlanProfile(label: plan, price: price)
 }
@@ -289,7 +292,8 @@ func spendSlotCount(
   _ domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar
 ) -> Int {
   let unit: Calendar.Component = granularity == .weekly ? .day : granularity.unit
-  let count = calendar.dateComponents([unit], from: domain.lowerBound, to: domain.upperBound)
+  let count =
+    calendar.dateComponents([unit], from: domain.lowerBound, to: domain.upperBound)
     .value(for: unit) ?? 1
   return max(1, granularity == .weekly ? (count + 6) / 7 : count)
 }
@@ -312,7 +316,7 @@ struct SpendAxisLabel: Equatable {
   func text(_ granularity: SpendGranularity) -> String {
     start.formatted(
       granularity == .monthly
-        ? .dateTime.month(.abbreviated).year() : .dateTime.month(.abbreviated).day())
+        ? .appDateTime.month(.abbreviated).year() : .appDateTime.month(.abbreviated).day())
   }
 }
 
@@ -330,7 +334,8 @@ func spendAxisLabels(
       .addingTimeInterval(1)
     if start >= domain.lowerBound {
       labels.append(
-        SpendAxisLabel(start: start, middle: start.addingTimeInterval(end.timeIntervalSince(start) / 2)))
+        SpendAxisLabel(
+          start: start, middle: start.addingTimeInterval(end.timeIntervalSince(start) / 2)))
     }
     start = end
   }
@@ -396,13 +401,13 @@ func spendBucketLabel(
 ) -> String {
   switch granularity {
   case .daily:
-    return quotaDayKey(start)
+    return dayMonthText(start)
   case .weekly:
     let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
-    return start.formatted(.dateTime.month(.abbreviated).day()) + " – "
-      + end.formatted(.dateTime.month(.abbreviated).day())
+    return start.formatted(.appDateTime.month(.abbreviated).day()) + " – "
+      + end.formatted(.appDateTime.month(.abbreviated).day())
   case .monthly:
-    return start.formatted(.dateTime.month(.abbreviated).year())
+    return start.formatted(.appDateTime.month(.abbreviated).year())
   }
 }
 
@@ -751,8 +756,9 @@ private func quotaChartDeltaPoints(samples: [QuotaSample], forecast: Forecast)
 func quotaChartDeltaText(_ delta: Double?) -> String? {
   guard let delta else { return nil }
   if abs(delta) < 0.05 { return "On pace" }
-  let magnitude = abs(delta).formatted(.number.precision(.fractionLength(1)))
-  return delta > 0 ? "+\(magnitude)% ahead" : "−\(magnitude)% behind"
+  let magnitude = abs(delta).formatted(.appNumber.precision(.fractionLength(1)))
+  return delta > 0
+    ? "+\(percentText(magnitude)) ahead" : "−\(percentText(magnitude)) behind"
 }
 
 func quotaChartStep(from date: Date, forward: Bool, marks: [Date], domain: ClosedRange<Date>)
@@ -766,26 +772,26 @@ func quotaChartStep(from date: Date, forward: Bool, marks: [Date], domain: Close
 }
 
 func quotaChartCursorLabel(_ date: Date, range: QuotaChartRange) -> String {
-  if range == .today { return date.formatted(.dateTime.hour().minute()) }
-  return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+  if range == .today { return date.formatted(.appDateTime.hour().minute()) }
+  return date.formatted(.appDateTime.month(.abbreviated).day().hour().minute())
 }
 
 func quotaChartPercentLabel(_ value: Double?) -> String {
-  value.map { "\($0.formatted(.number.precision(.fractionLength(1))))%" } ?? "—"
+  value.map { "\(percentText($0.formatted(.appNumber.precision(.fractionLength(1)))))" } ?? "—"
 }
 
 func quotaChartAxisLabel(
   _ date: Date, range: QuotaChartRange, marks: [Date], compact: Bool = false,
   calendar: Calendar = .current
 ) -> String {
-  if range == .today { return date.formatted(.dateTime.hour()) }
+  if range == .today { return date.formatted(.appDateTime.hour()) }
   if let first = marks.first, let last = marks.last, last.timeIntervalSince(first) < 86_400 {
-    return date.formatted(.dateTime.hour())
+    return date.formatted(.appDateTime.hour())
   }
   if let first = marks.first, let last = marks.last,
     last.timeIntervalSince(first) > 45 * 86_400
   {
-    return date.formatted(.dateTime.month(.abbreviated))
+    return date.formatted(.appDateTime.month(.abbreviated))
   }
   let spansWeeks = (marks.last?.timeIntervalSince(marks.first ?? date) ?? 0) > 10 * 86_400
   let short = compact || marks.count > 10 || spansWeeks
@@ -794,11 +800,11 @@ func quotaChartAxisLabel(
   let monthChanged = previous.map { !calendar.isDate($0, equalTo: date, toGranularity: .month) }
   if short {
     if date == marks.first || isMonthStart || monthChanged == true {
-      return date.formatted(.dateTime.month(.abbreviated).day())
+      return date.formatted(.appDateTime.month(.abbreviated).day())
     }
-    return date.formatted(.dateTime.day())
+    return date.formatted(.appDateTime.day())
   }
-  return date.formatted(.dateTime.weekday(.abbreviated).day())
+  return date.formatted(.appDateTime.weekday(.abbreviated).day())
 }
 
 struct QuotaChartBand: Equatable {
@@ -833,15 +839,15 @@ struct QuotaDeltaSegment: Equatable {
 }
 
 func quotaDateText(_ date: Date) -> String {
-  date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+  date.formatted(.appDateTime.month(.abbreviated).day().hour().minute())
 }
 
 func quotaDayLabel(_ date: Date) -> String {
-  date.formatted(.dateTime.month(.abbreviated).day())
+  date.formatted(.appDateTime.month(.abbreviated).day())
 }
 
 func quotaTimeLabel(_ date: Date) -> String {
-  date.formatted(.dateTime.hour().minute())
+  date.formatted(.appDateTime.hour().minute())
 }
 
 func quotaDateCompact(_ date: Date) -> String {
@@ -853,7 +859,7 @@ func quotaUsedPercent(_ forecast: Forecast) -> Double {
 }
 
 func quotaLimitSummary(_ forecast: Forecast) -> String {
-  "Limit: \(quotaDateText(forecast.start)) · \(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(0))))% used"
+  "Limit: \(quotaDateText(forecast.start)) · \(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(0))))) used"
 }
 
 func quotaTimeLeft(_ forecast: Forecast, now: Date) -> String {
@@ -954,9 +960,9 @@ func quotaAvailableResetsLabel(_ count: Int?) -> String? {
 
 func quotaCompactStats(_ forecast: Forecast, availableResets: Int? = nil) -> String {
   let used =
-    "\(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(1))))% used"
+    "\(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(1))))) used"
   let daily =
-    "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day"
+    "\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1)))))\u{00A0}/ day"
   guard let resets = quotaAvailableResetsLabel(availableResets) else { return "\(used) · \(daily)" }
   return "\(used) · \(daily) · \(resets)"
 }
@@ -1102,7 +1108,7 @@ private func cursorGrantUsedPercent(_ account: CursorAccount) -> Double? {
 }
 
 func menuBarQuotaText(_ remaining: Double?) -> String {
-  remaining.map { "\(Int($0))%" } ?? "Burn"
+  remaining.map { percentText("\(Int($0))") } ?? "Burn"
 }
 
 func appVersionText(short: String, build: String = "") -> String {
@@ -1153,6 +1159,21 @@ func activityChartDomain(
     return nil
   }
   return start...end
+}
+
+/// A day without its year, as `bucketLabel` writes it on Windows: "08/12" in French, "12/08" in
+/// English.
+func dayMonthText(_ date: Date, _ lang: Lang = .current) -> String {
+  let key = quotaDayKey(date)
+  let month = key.dropFirst(5).prefix(2)
+  let day = key.suffix(2)
+  return lang == .fr ? "\(day)/\(month)" : "\(month)/\(day)"
+}
+
+/// A day key ("2026-12-08") written the chosen language's short way: "08/12/2026" in French,
+/// "12/8/2026" in English. A key that is not a day is shown as it is.
+func dayKeyText(_ key: String) -> String {
+  usageDayDate(key).map { $0.formatted(.app(date: .numeric, time: .omitted)) } ?? key
 }
 
 func quotaDayKey(_ date: Date) -> String {
@@ -1220,13 +1241,20 @@ func quotaTokensPerUnitLabel(_ value: Double?, unit: String) -> String? {
 }
 
 func currency(_ value: Double) -> String {
-  value.formatted(.currency(code: "USD").precision(.fractionLength(2)))
+  value.formatted(.currency(code: "USD").locale(Lang.current.locale).precision(.fractionLength(2)))
 }
 
-func tokens(_ value: UInt64) -> String {
+/// Token counts in short form, the language's way as on Windows: "1.49B" or "1,49 Md",
+/// "6.5K" or "6,5 k".
+func tokens(_ value: UInt64, _ lang: Lang = .current) -> String {
   let number = Double(value)
-  if number >= 1_000_000_000 { return String(format: "%.2fB", number / 1_000_000_000) }
-  if number >= 1_000_000 { return String(format: "%.1fM", number / 1_000_000) }
-  if number >= 1000 { return String(format: "%.1fK", number / 1000) }
-  return value.formatted()
+  func short(_ scaled: Double, _ decimals: Int, _ en: String, _ fr: String) -> String {
+    let text = scaled.formatted(
+      .number.locale(lang.locale).precision(.fractionLength(decimals)).grouping(.never))
+    return lang == .fr ? text + "\u{00A0}" + fr : text + en
+  }
+  if number >= 1_000_000_000 { return short(number / 1_000_000_000, 2, "B", "Md") }
+  if number >= 1_000_000 { return short(number / 1_000_000, 2, "M", "M") }
+  if number >= 1000 { return short(number / 1000, 1, "K", "k") }
+  return Int(value).formatted(.number.locale(lang.locale))
 }

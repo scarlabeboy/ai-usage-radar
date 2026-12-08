@@ -39,6 +39,7 @@ enum AppTheme: String, CaseIterable {
   private let applyPolicy: (NSApplication.ActivationPolicy) -> Void
   private let applyTheme: (NSAppearance?) -> Void
   private let applyLogo: () -> Void
+  private let applyLanguage: (Lang) -> Void
 
   var menuBarOnly: Bool {
     didSet {
@@ -64,21 +65,34 @@ enum AppTheme: String, CaseIterable {
     }
   }
 
+  /// The interface language: macOS's until one is chosen, then the chosen one. The views
+  /// writing text or numbers follow it at once (`Lang.current`).
+  var language: Lang {
+    didSet {
+      defaults.set(language.rawValue, forKey: "language")
+      applyLanguage(language)
+    }
+  }
+
   init(
     defaults: UserDefaults = .standard,
     applyPolicy: @escaping (NSApplication.ActivationPolicy) -> Void = {
       NSApplication.shared.setActivationPolicy($0)
     },
     applyTheme: @escaping (NSAppearance?) -> Void = { NSApplication.shared.appearance = $0 },
-    applyLogo: @escaping () -> Void = { AppLogo.apply() }
+    applyLogo: @escaping () -> Void = { AppLogo.apply() },
+    applyLanguage: @escaping (Lang) -> Void = { Lang.current = $0 },
+    systemLanguage: Lang = Lang.system()
   ) {
     self.defaults = defaults
     self.applyPolicy = applyPolicy
     self.applyTheme = applyTheme
     self.applyLogo = applyLogo
+    self.applyLanguage = applyLanguage
     menuBarOnly = defaults.bool(forKey: "menuBarOnly")
     theme = defaults.string(forKey: "theme").flatMap(AppTheme.init(rawValue:)) ?? .system
     palette = defaults.string(forKey: "palette").flatMap(Palette.init(rawValue:)) ?? .aquamarine
+    language = defaults.string(forKey: "language").flatMap(Lang.init(rawValue:)) ?? systemLanguage
   }
 
   /// The Dock's tile, back when menu-bar-only mode ends, takes the colour theme's logo again.
@@ -86,6 +100,7 @@ enum AppTheme: String, CaseIterable {
     applyPolicy(menuBarOnly ? .accessory : .regular)
     applyTheme(theme.appearance)
     applyLogo()
+    applyLanguage(language)
   }
 }
 
@@ -103,12 +118,16 @@ enum AppTheme: String, CaseIterable {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
-/// The General tab of the Windows settings: the theme and the colours; the language comes with
-/// its own step.
+/// The General tab of the Windows settings: the language, the theme and the colours.
 struct ThemeSettings: View {
   @Bindable private var appearance = AppAppearance.shared
   var body: some View {
     Section("General") {
+      Picker("Language", selection: $appearance.language) {
+        ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
+      }
+      Text("Language of the interface, amounts and dates.")
+        .font(.caption).foregroundStyle(.secondary)
       Picker("Theme", selection: $appearance.theme) {
         ForEach(AppTheme.allCases, id: \.self) { Text($0.label).tag($0) }
       }

@@ -126,8 +126,8 @@ struct CursorAccountView: View {
         if let used = account.includedPercentUsed {
           ShareBar(value: used / 100, tint: .purple, height: 6)
           Text(
-            used.formatted(.number.precision(.fractionLength(1)))
-              + "% used · reported by Cursor"
+            percentText(used.formatted(.appNumber.precision(.fractionLength(1))))
+              + " used · reported by Cursor"
           )
           .font(.caption).foregroundStyle(.secondary)
         }
@@ -165,7 +165,7 @@ struct CursorAccountView: View {
           if let used = grantUsedPercent(grant) {
             ShareBar(value: used / 100, tint: .purple, height: 6)
             Text(
-              used.formatted(.number.precision(.fractionLength(1))) + "% used"
+              percentText(used.formatted(.appNumber.precision(.fractionLength(1)))) + " used"
             )
             .font(.caption).foregroundStyle(.secondary)
           }
@@ -177,7 +177,7 @@ struct CursorAccountView: View {
   private func date(_ milliseconds: Double?) -> String {
     guard let milliseconds else { return "Unavailable" }
     return Date(timeIntervalSince1970: milliseconds / 1000).formatted(
-      date: .abbreviated, time: .omitted)
+      .app(date: .abbreviated, time: .omitted))
   }
 }
 

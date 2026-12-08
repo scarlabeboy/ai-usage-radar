@@ -26,7 +26,7 @@ struct AgentBurnApp: App {
   }
   var body: some Scene {
     Window("AI Usage Radar", id: "overview") {
-      DashboardView().environment(store)
+      DashboardView().environment(store).appLocale()
     }
     .defaultSize(width: 1240, height: 820)
     // Never narrower than its content: below it, macOS would cut both sides of the window.
@@ -38,13 +38,13 @@ struct AgentBurnApp: App {
       UsageCommands(store: store)
     }
     MenuBarExtra {
-      MenuPopover().environment(store)
+      MenuPopover().environment(store).appLocale()
     } label: {
       // TimelineView in a MenuBarExtra label can continuously invalidate the status item.
       MenuBarLabel(figure: store.menuBarFigure)
     }
     .menuBarExtraStyle(.window)
-    Settings { SettingsView().environment(store) }
+    Settings { SettingsView().environment(store).appLocale() }
   }
 }
 

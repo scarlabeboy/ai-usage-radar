@@ -96,8 +96,8 @@ struct SubscriptionCard: View {
       if let forecast, quotaProjectable(forecast.window) {
         MetricTile(
           title: "Projected use",
-          value: quotaProjectedUse(forecast.window).formatted(.number.precision(.fractionLength(0)))
-            + "%",
+          value: percentText(
+            quotaProjectedUse(forecast.window).formatted(.appNumber.precision(.fractionLength(0)))),
           detail: stale ? "Last reading" : "Of the quota, at the current pace", detailLines: 2
         )
         .opacity(stale ? 0.55 : 1)
@@ -105,7 +105,8 @@ struct SubscriptionCard: View {
       } else if plan?.estimate != nil {
         MetricTile(
           title: "Projected use", value: "too early",
-          detail: "Projected once 10% of the window has passed or 10% of the quota is used",
+          detail:
+            "Projected once \(percentText("10")) of the window has passed or \(percentText("10")) of the quota is used",
           detailLines: 2)
         Divider()
       }
@@ -119,8 +120,8 @@ struct SubscriptionCard: View {
     let value =
       pace.map {
         $0.perDay
-          ? $0.percent.formatted(.number.precision(.fractionLength(1))) + "%/day"
-          : $0.percent.formatted(.number.precision(.fractionLength(0))) + "%"
+          ? percentText($0.percent.formatted(.appNumber.precision(.fractionLength(1)))) + "/day"
+          : percentText($0.percent.formatted(.appNumber.precision(.fractionLength(0))))
       } ?? "n/a"
     let detail =
       stale
@@ -134,7 +135,7 @@ struct SubscriptionCard: View {
 
   private func valueText(_ estimate: QuotaEstimate) -> String {
     if let multiple = estimate.valueMultiple {
-      return multiple.formatted(.number.precision(.fractionLength(1))) + "×"
+      return multiple.formatted(.appNumber.precision(.fractionLength(1))) + "×"
     }
     return plan?.pricePerMonth == 0 ? "Free" : "unknown price"
   }

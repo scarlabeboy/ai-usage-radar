@@ -55,7 +55,7 @@ struct UpdateSettings: View {
       }
       Text(
         updater.lastCheck.map {
-          "Last checked \($0.formatted(date: .abbreviated, time: .shortened))."
+          "Last checked \($0.formatted(.app(date: .abbreviated, time: .shortened)))."
         } ?? "Not checked yet."
       )
       .font(.caption).foregroundStyle(.secondary)

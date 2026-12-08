@@ -160,7 +160,7 @@ struct CodexLimitUsageChart: View {
           ForEach(series, id: \.name) { entry in
             LimitLegendItem(
               color: color(entry.name),
-              name: "\(entry.name) · \(Int((entry.total / total * 100).rounded()))% of total")
+              name: "\(entry.name) · \(percentText("\(Int((entry.total / total * 100).rounded()))")) of total")
           }
         }
       }

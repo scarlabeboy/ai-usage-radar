@@ -179,7 +179,7 @@ struct ClaudeAccountView: View {
     let fresh = forecast.isFresh(at: now) && store.quotaError(for: agent) == nil
     return HStack(spacing: 6) {
       Circle().fill(fresh ? BurnTheme.ahead : .orange).frame(width: 7, height: 7)
-      Text(forecast.observedAt.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+      Text(forecast.observedAt.formatted(.app(date: .omitted, time: .shortened))).monospacedDigit()
     }
     .burnTip(
       fresh
@@ -246,7 +246,7 @@ func quotaStaleVerdict(observedAt: Date, now: Date, failure: String?) -> ClaudeV
   let age = now.timeIntervalSince(observedAt)
   let clock = observedAt.formatted(
     age > 12 * 3_600
-      ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute())
+      ? .appDateTime.weekday(.abbreviated).hour().minute() : .appDateTime.hour().minute())
   let cause = failure.map { $0.hasSuffix(".") ? $0 : $0 + "." }
   return ClaudeVerdict(
     atRisk: false, headline: "No longer live.",
@@ -281,7 +281,7 @@ func claudeVerdict(
       detail: "It resets \(reset).")
   }
   let pace = advisedPace(weekly)
-  let perDay = pace.percent.formatted(.number.precision(.fractionLength(1))) + "%/day"
+  let perDay = percentText(pace.percent.formatted(.appNumber.precision(.fractionLength(1)))) + "/day"
   if weekly.projectedEnd < weekly.reset {
     let empty = quotaBannerDay(weekly.projectedEnd, now: now)
     return ClaudeVerdict(
@@ -304,7 +304,7 @@ func claudeVerdict(
 /// As `formatDay` in the Windows app: six days away or more, a weekday alone would read as the
 /// coming one, so the date is added.
 func quotaBannerDay(_ date: Date, now: Date) -> String {
-  let style = Date.FormatStyle.dateTime.weekday(.abbreviated).hour().minute()
+  let style = Date.FormatStyle.appDateTime.weekday(.abbreviated).hour().minute()
   return date.formatted(
     abs(date.timeIntervalSince(now)) >= 6 * 86_400 ? style.day(.twoDigits).month(.twoDigits) : style)
 }
@@ -319,7 +319,7 @@ func sessionMeterUse(_ account: ClaudeAccount?, now: Date) -> Double? {
 }
 
 private func wholePercent(_ value: Double) -> String {
-  value.formatted(.number.precision(.fractionLength(0))) + "%"
+  percentText(value.formatted(.appNumber.precision(.fractionLength(0))))
 }
 
 private func claudeRunOutVerdict(_ forecast: Forecast, name: String, now: Date) -> ClaudeVerdict? {
@@ -341,7 +341,7 @@ private func claudeRunOutVerdict(_ forecast: Forecast, name: String, now: Date) 
 }
 
 private func quotaRateText(_ value: Double) -> String {
-  value.formatted(.number.precision(.fractionLength(0...1))) + "%"
+  percentText(value.formatted(.appNumber.precision(.fractionLength(0...1))))
 }
 
 struct ClaudeVerdictBanner: View {
@@ -586,7 +586,7 @@ struct ClaudePaceBadge: View {
 
 func claudePaceText(_ delta: Double) -> String {
   if abs(delta) < 0.05 { return "On pace" }
-  let magnitude = abs(delta).formatted(.number.precision(.fractionLength(0...1)))
+  let magnitude = abs(delta).formatted(.appNumber.precision(.fractionLength(0...1)))
   return delta > 0 ? "+\(magnitude) pts ahead" : "−\(magnitude) pts behind"
 }
 
@@ -694,7 +694,7 @@ func pastQuotaCycles(_ readings: [QuotaReading], before: Date) -> [PastQuotaCycl
 /// "Mon 01/12, 09:00 → Mon 08/12, 09:00" for a week; "Mon 14:00 → 19:00" for a session, its day
 /// written twice when it ran past midnight, with the date once it is six days old, as Windows.
 func pastCycleRangeText(_ cycle: PastQuotaCycle, now: Date) -> String {
-  let clock = Date.FormatStyle.dateTime.hour().minute()
+  let clock = Date.FormatStyle.appDateTime.hour().minute()
   if cycle.end.timeIntervalSince(cycle.start) > 86_400 {
     let style = clock.weekday(.abbreviated).day(.twoDigits).month(.twoDigits)
     return cycle.start.formatted(style) + " → " + cycle.end.formatted(style)

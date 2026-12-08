@@ -48,13 +48,13 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
       session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: weekly,
       now: now))
   // Under six days away: the weekday alone, written here without the function under test.
-  let reset = weekly.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+  let reset = weekly.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
   #expect(!verdict.atRisk)
   #expect(verdict.headline == "On track.")
   // 12% by the reset; 97% left over the remaining 5.25 days.
   #expect(
     verdict.detail
-      == "At the current pace, ≈ 88% will be left at the reset (\(reset)). You can use up to \(18.5.formatted(.number.precision(.fractionLength(1))))%/day."
+      == "At the current pace, ≈ 88% will be left at the reset (\(reset)). You can use up to \(18.5.formatted(.appNumber.precision(.fractionLength(1))))%/day."
   )
   // The session alone says nothing, as on Windows.
   #expect(
@@ -70,7 +70,7 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: session, weekly: claudeForecast(minutes: 10080, elapsed: 25, used: 34, at: now),
       now: now))
-  let empty = session.projectedEnd.formatted(date: .omitted, time: .shortened)
+  let empty = session.projectedEnd.formatted(.app(date: .omitted, time: .shortened))
   #expect(verdict.atRisk)
   #expect(verdict.headline == "Session runs out ≈ \(empty).")
   // 62% left over the remaining 4 hours.
@@ -237,14 +237,14 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
       now: now, monthly: true))
   let monthly = claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now)
   // Runs out four days from now, the weekday alone; resets in 24 days, with its date as Windows.
-  let empty = monthly.projectedEnd.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+  let empty = monthly.projectedEnd.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
   let reset = monthly.reset.formatted(
-    .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
+    .appDateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
   #expect(verdict.headline == "The monthly limit will be reached ≈ \(empty).")
   // 40% left over 24 days.
   #expect(
     verdict.detail
-      == "Stay under \((40.0 / 24).formatted(.number.precision(.fractionLength(1))))%/day to last until the reset (\(reset))."
+      == "Stay under \((40.0 / 24).formatted(.appNumber.precision(.fractionLength(1))))%/day to last until the reset (\(reset))."
   )
 }
 
@@ -254,7 +254,7 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   // 90% of a week passed: 16.8 hours left.
   let late = claudeForecast(minutes: 10080, elapsed: 90, used: 95, at: now)
   let verdict = try #require(claudeVerdict(session: nil, weekly: late, now: now))
-  let reset = late.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+  let reset = late.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
   #expect(verdict.detail == "5% left to last until the reset (\(reset)).")
   // On track on the last day: no daily pace to offer.
   let calm = claudeForecast(minutes: 10080, elapsed: 90, used: 50, at: now)
@@ -269,11 +269,11 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   let far = now.addingTimeInterval(6 * 86_400)
   #expect(
     quotaBannerDay(near, now: now)
-      == near.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+      == near.formatted(.appDateTime.weekday(.abbreviated).hour().minute()))
   #expect(
     quotaBannerDay(far, now: now)
       == far.formatted(
-        .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute()))
+        .appDateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute()))
 }
 
 /// A meter use without a reset says a session is under way only while it can be the current one.

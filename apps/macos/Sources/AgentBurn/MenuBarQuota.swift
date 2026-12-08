@@ -114,7 +114,9 @@ extension UsageStore {
     else { return nil }
     let stale = quotaIsStale(source, at: now)
     // Cursor has no session: its own quota stands for both.
-    guard source != .cursor else { return MenuBarReading(weekly: weekly, session: weekly, stale: stale) }
+    guard source != .cursor else {
+      return MenuBarReading(weekly: weekly, session: weekly, stale: stale)
+    }
     // As the quota pills: no session beside a monthly quota, and the session's own reading says
     // whether it is old.
     let monthly = forecast.map { isMonthlyQuota($0.window.windowMinutes) } ?? false
@@ -136,12 +138,14 @@ struct MenuBarLabel: View {
         .renderingMode(.original)
         .frame(width: 18, height: 18)
       if let figure {
+        // "28%" in both languages: the menu bar has little room beside the notch.
         Text("\(figure.value)%").monospacedDigit().opacity(figure.stale ? 0.45 : 1)
       }
     }
     .accessibilityLabel(
       "AI Usage Radar"
-        + (figure.map { " \($0.value)% left" + ($0.stale ? ", last reading" : "") } ?? ""))
+        + (figure.map { " \(percentText("\($0.value)")) left" + ($0.stale ? ", last reading" : "") }
+          ?? ""))
   }
 }
 

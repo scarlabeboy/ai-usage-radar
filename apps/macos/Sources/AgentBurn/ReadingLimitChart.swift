@@ -171,11 +171,11 @@ let limitChartTitle = "Daily use of the weekly quota"
 
 /// "12.5%", one decimal, as the Windows tooltip.
 func limitPercentText(_ value: Double) -> String {
-  value.formatted(.number.precision(.fractionLength(1))) + "%"
+  percentText(value.formatted(.appNumber.precision(.fractionLength(1))))
 }
 
 func limitDayLabel(_ date: Date) -> String {
-  date.formatted(.dateTime.month(.abbreviated).day())
+  date.formatted(.appDateTime.month(.abbreviated).day())
 }
 
 /// From the first day to the last, a day's margin on each side so the end bars are whole.
@@ -308,7 +308,7 @@ extension View {
           AxisGridLine()
           AxisValueLabel {
             if let percent = value.as(Double.self) {
-              Text(percent.formatted(.number.precision(.fractionLength(0))) + "%")
+              Text(percentText(percent.formatted(.appNumber.precision(.fractionLength(0)))))
             }
           }
         }

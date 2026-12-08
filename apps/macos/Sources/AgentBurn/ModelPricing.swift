@@ -28,7 +28,7 @@ func modelDisplayName(_ model: String) -> String {
 }
 
 private func rateText(_ rate: Double) -> String {
-  rate.formatted(.number.precision(.fractionLength(0...4)))
+  rate.formatted(.appNumber.precision(.fractionLength(0...4)))
 }
 
 /// The rate badge of one model, as in the Windows app (`pricingTip` in pricingFormat.ts): its

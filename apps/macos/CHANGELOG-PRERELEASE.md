@@ -126,13 +126,14 @@ Each part covers the work of one day. It has an English block and a French block
 - Le menu de quota de la barre d'outils et les boutons de lecture en direct.
 - Le bloc Subscription economics d'Agent Burn, jamais terminé (masqué, code gardé).
 
-## 2026-12-08 · Page notices, Hermes reads, window layout, status bar and theme
+## 2026-12-08 · Page notices, Hermes reads, window layout, status bar, theme and language
 
 #### English
 
 ### New
 - Settings › General › Theme, as on Windows: System (the default, which follows macOS), Dark or Light, for every window of the app.
 - Settings › General › Colors: the six colour themes of the Windows app (Aquamarine, the default, Amber, Emerald, Amethyst, Ruby and Graphite), each shown by its logo. The theme colours the accent, the chosen page and device, the title icons of the spend, chart and By harness cards, the pricing badges, the first and fourth series of the Codex weekly quota chart, the daily chart outside a harness page and the Overview badge, in light and dark mode. It applies at once, without losing what is chosen on the page.
+- Settings › General › Language, as on Windows: Français or English, macOS's language until one is chosen. Amounts, dates, percentages and token counts follow it at once ("4 719,80 $US", "11,88 Md", "94 %" in French), except in the menu bar, which keeps "28%" to save room; the texts themselves are still in English.
 - The app's logo takes the colour theme's colour, as on Windows: in the Dock while the app runs, the menu bar, the menu bar popover and About. The Finder and Launchpad keep the Aquamarine icon, as the exe keeps its blue one on Windows.
 - Page notices like Windows: device copy problems in orange, the Claude Code and Codex sign-in alerts at the top of the page, report errors in red.
 - A device's copy notice is shown on the pages of its harnesses, and on the Overview.
@@ -154,6 +155,7 @@ Each part covers the work of one day. It has an English block and a French block
 ### Nouveautés
 - Réglages › General › Theme, comme sous Windows : System (par défaut, qui suit macOS), Dark ou Light, pour toutes les fenêtres de l'app.
 - Réglages › General › Colors : les six thèmes de couleur de l'app Windows (Aigue-marine, par défaut, Ambre, Émeraude, Améthyste, Rubis et Graphite), chacun montré par son logo. Le thème colore l'accent, la page et l'appareil choisis, les icônes de titre des cartes de dépenses, de graphique et By harness, les badges de tarif, la 1re et la 4e série du graphique du quota hebdomadaire de Codex, le graphique quotidien hors page de harness et le badge de la Vue d'ensemble, en clair et en sombre. Il s'applique tout de suite, sans perdre ce qui est choisi sur la page.
+- Réglages › General › Language, comme sous Windows : Français ou English, la langue de macOS tant qu'aucune n'est choisie. Les montants, dates, pourcentages et nombres de tokens la suivent tout de suite (« 4 719,80 $US », « 11,88 Md », « 94 % » en français), sauf la barre des menus, qui garde « 28% » pour gagner de la place ; les textes eux-mêmes sont encore en anglais.
 - Le logo de l'app prend la couleur du thème, comme sous Windows : dans le Dock pendant que l'app tourne, la barre des menus, la fenêtre de la barre des menus et À propos. Le Finder et le Launchpad gardent l'icône Aigue-marine, comme l'exe garde son icône bleue sous Windows.
 - Bandeaux de page comme sous Windows : problèmes de copie d'un appareil en orange, alertes de connexion Claude Code et Codex en haut de la page, erreurs de rapport en rouge.
 - Le bandeau de copie d'un appareil s'affiche sur les pages de ses harness, et sur la Vue d'ensemble.

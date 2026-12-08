@@ -57,5 +57,5 @@ private func hours(_ value: Double) -> Date { base.addingTimeInterval(value * 36
   #expect(text.components(separatedBy: " → ").count == 2)
   #expect(
     text.hasSuffix(
-      " → " + cycle.end.formatted(Date.FormatStyle.dateTime.hour().minute())))
+      " → " + cycle.end.formatted(Date.FormatStyle.appDateTime.hour().minute())))
 }

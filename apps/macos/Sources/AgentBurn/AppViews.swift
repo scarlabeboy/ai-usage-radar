@@ -501,7 +501,7 @@ struct QuotaPill: View {
 
   var body: some View {
     let colors = BurnTheme.pill(quotaPillTone(remaining: remaining, stale: stale))
-    Text(remaining.formatted(.number.precision(.fractionLength(0))) + "%")
+    Text(percentText(remaining.formatted(.appNumber.precision(.fractionLength(0)))))
       .font(.system(size: 11, weight: .semibold)).monospacedDigit()
       .foregroundStyle(selected ? .white : colors.text)
       .padding(.horizontal, 7).padding(.vertical, 2)

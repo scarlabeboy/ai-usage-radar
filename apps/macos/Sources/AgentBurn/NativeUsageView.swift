@@ -47,7 +47,9 @@ struct NativeUsageView: View {
         return (entry.agent, plan)
       }
       // A price set in the CLI's config without a plan name, shown as Windows does.
-      return entry.pricePerMonth.map { (entry.agent, PlanProfile(label: "Unknown plan", price: $0)) }
+      return entry.pricePerMonth.map {
+        (entry.agent, PlanProfile(label: "Unknown plan", price: $0))
+      }
     }
   }
   private var planInAccountHeader: Bool {
@@ -108,10 +110,11 @@ struct NativeUsageView: View {
           DisclosureGroup("Recovered model history · \(models.count) models") {
             VStack(alignment: .leading, spacing: 10) {
               Text(
-                "Snapshot: \(recovered.daily?.first?.date ?? "") – \(recovered.daily?.last?.date ?? ""). Current-cycle model data is shown above."
+                "Snapshot: \(recovered.daily?.first.map { dayKeyText($0.date) } ?? "") – \(recovered.daily?.last.map { dayKeyText($0.date) } ?? ""). Current-cycle model data is shown above."
               )
               .font(.caption).foregroundStyle(.secondary)
-              ModelUsageTable(models: models, total: recovered.totalCost, pricing: store.summary?.pricing)
+              ModelUsageTable(
+                models: models, total: recovered.totalCost, pricing: store.summary?.pricing)
             }.padding(.top, 12)
           }
           .font(.system(size: 13, weight: .semibold))
@@ -129,7 +132,7 @@ struct NativeUsageView: View {
                   SpendMetric(
                     title: "Subscription value",
                     value: report.economics.map {
-                      $0.valueMultiple.formatted(.number.precision(.fractionLength(2))) + "×"
+                      $0.valueMultiple.formatted(.appNumber.precision(.fractionLength(2))) + "×"
                     } ?? "Unavailable")
                 }
                 HarnessSpendDetails(report: report)
@@ -140,7 +143,8 @@ struct NativeUsageView: View {
         }
         if !planInAccountHeader, !subscriptionRows.isEmpty {
           VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Subscriptions", symbol: "subscription", tint: BurnTheme.subscription) {
+            CardHeader(title: "Subscriptions", symbol: "subscription", tint: BurnTheme.subscription)
+            {
               Text("Monthly plan prices")
             }
             HStack(spacing: 10) {
@@ -171,7 +175,9 @@ struct NativeUsageView: View {
           )
           Spacer()
           if let domain = store.chartDomain {
-            Text("\(quotaDayKey(domain.lowerBound)) – \(quotaDayKey(domain.upperBound))")
+            Text(
+              "\(domain.lowerBound.formatted(.app(date: .numeric, time: .omitted))) – \(domain.upperBound.formatted(.app(date: .numeric, time: .omitted)))"
+            )
           }
         }.font(.caption).foregroundStyle(.secondary)
       } else {
@@ -212,8 +218,9 @@ struct NativeUsageView: View {
       )
       Divider()
       MetricTile(
-        title: "Models", value: store.hasPeriodDetails ? models.count.formatted() : "—",
-        detail: agent.map(harnessName) ?? "Across all harnesses", symbol: "models", tint: BurnTheme.models
+        title: "Models", value: store.hasPeriodDetails ? models.count.formatted(.appNumber) : "—",
+        detail: agent.map(harnessName) ?? "Across all harnesses", symbol: "models",
+        tint: BurnTheme.models
       )
     }
     .fixedSize(horizontal: false, vertical: true)
@@ -245,8 +252,10 @@ struct NativeUsageView: View {
             Text(tokens(value))
               .font(.system(size: 24, weight: .semibold, design: .rounded))
               .lineLimit(1).minimumScaleFactor(0.6)
-            Text((Double(value) / Double(total)).formatted(.percent.precision(.fractionLength(1))))
-              .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
+            Text(
+              (Double(value) / Double(total)).formatted(.appPercent.precision(.fractionLength(1)))
+            )
+            .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
           }
           .monospacedDigit()
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,7 +314,8 @@ struct NativeUsageView: View {
                   Text(tokens(usage.totalTokens) + " tokens").font(.system(size: 10))
                     .foregroundStyle(.secondary)
                   // The side bar's quota pills, repeated beside the spend as on Windows.
-                  if !store.deviceChoice.deviceOnly, let quota = store.quotaPills(for: usage.agent) {
+                  if !store.deviceChoice.deviceOnly, let quota = store.quotaPills(for: usage.agent)
+                  {
                     QuotaPillsRow(quota: quota).padding(.top, 1)
                   }
                 }
@@ -478,10 +488,18 @@ func sortModelRows(_ rows: [ModelUsage], by key: ModelSortKey, descending: Bool)
     let order: ComparisonResult
     switch key {
     case .model: order = a.model.localizedStandardCompare(b.model)
-    case .tokens: order = a.totalTokens == b.totalTokens ? .orderedSame : (a.totalTokens < b.totalTokens ? .orderedAscending : .orderedDescending)
-    case .spend, .share: order = a.totalCost == b.totalCost ? .orderedSame : (a.totalCost < b.totalCost ? .orderedAscending : .orderedDescending)
+    case .tokens:
+      order =
+        a.totalTokens == b.totalTokens
+        ? .orderedSame : (a.totalTokens < b.totalTokens ? .orderedAscending : .orderedDescending)
+    case .spend, .share:
+      order =
+        a.totalCost == b.totalCost
+        ? .orderedSame : (a.totalCost < b.totalCost ? .orderedAscending : .orderedDescending)
     }
-    if order == .orderedSame { return a.model.localizedStandardCompare(b.model) == .orderedAscending }
+    if order == .orderedSame {
+      return a.model.localizedStandardCompare(b.model) == .orderedAscending
+    }
     return descending ? order == .orderedDescending : order == .orderedAscending
   }
 }
@@ -507,24 +525,36 @@ private struct ModelUsageTable: View {
       }
       .padding(.horizontal, 10).padding(.vertical, 7)
       Divider()
-      ForEach(Array(sortModelRows(models, by: sortKey, descending: descending).enumerated()), id: \.element.id) { index, model in
+      ForEach(
+        Array(sortModelRows(models, by: sortKey, descending: descending).enumerated()),
+        id: \.element.id
+      ) { index, model in
         row(model)
           .padding(.horizontal, 10).padding(.vertical, 6)
           .background(index.isMultiple(of: 2) ? Color.clear : BurnTheme.track.opacity(0.5))
       }
     }
-    .background(BurnTheme.track.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background(
+      BurnTheme.track.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+    )
     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 
   /// The same column flips the order; another starts with names A to Z and numbers largest first.
   private func header(_ key: ModelSortKey) -> some View {
     Button {
-      if sortKey == key { descending.toggle() } else { sortKey = key; descending = key.numeric }
+      if sortKey == key {
+        descending.toggle()
+      } else {
+        sortKey = key
+        descending = key.numeric
+      }
     } label: {
       HStack(spacing: 3) {
         Text(key.title)
-        if sortKey == key { Image(systemName: descending ? "chevron.down" : "chevron.up").imageScale(.small) }
+        if sortKey == key {
+          Image(systemName: descending ? "chevron.down" : "chevron.up").imageScale(.small)
+        }
       }
       .font(.system(size: 11, weight: sortKey == key ? .semibold : .medium))
       .foregroundStyle(sortKey == key ? .primary : .secondary)
@@ -538,8 +568,11 @@ private struct ModelUsageTable: View {
     let share = total > 0 ? max(0, min(1, model.totalCost / total)) : 0
     return HStack(spacing: 12) {
       HStack(spacing: 7) {
-        if let pricing { PricingBadge(tip: modelPricingTip(pricing[model.model], model: model.model)) }
-        Text(modelDisplayName(model.model)).lineLimit(1).truncationMode(.middle).burnTip(model.model)
+        if let pricing {
+          PricingBadge(tip: modelPricingTip(pricing[model.model], model: model.model))
+        }
+        Text(modelDisplayName(model.model)).lineLimit(1).truncationMode(.middle).burnTip(
+          model.model)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Text(tokens(model.totalTokens)).foregroundStyle(.secondary)
@@ -552,7 +585,7 @@ private struct ModelUsageTable: View {
             Capsule().fill(BurnTheme.radar).frame(width: max(2, 44 * share), height: 4)
           }
           .accessibilityHidden(true)
-        Text(total > 0 ? share.formatted(.percent.precision(.fractionLength(1))) : "—")
+        Text(total > 0 ? share.formatted(.appPercent.precision(.fractionLength(1))) : "—")
           .foregroundStyle(.secondary)
       }
       .frame(width: shareWidth, alignment: .trailing)
@@ -764,7 +797,8 @@ private struct ActivityChart: View {
         $plotWidth,
         axisLabels: spendAxisLabels(
           in: plotDomain, granularity: effective, calendar: spendCalendar()
-        ).map { ($0.middle, $0.text(effective)) })
+        ).map { ($0.middle, $0.text(effective)) }
+      )
       .chartYAxis {
         AxisMarks(position: .leading) { value in
           AxisGridLine()
@@ -855,7 +889,8 @@ struct ThinScrollView<Content: View>: View {
     .background(
       GeometryReader { proxy in
         Color.clear.onChange(of: proxy.size.height, initial: true) { _, value in height = value }
-      })
+      }
+    )
     .overlay(alignment: .topTrailing) {
       if let knob = thinScrollKnob(
         visible: height, content: contentFrame.height, offset: -contentFrame.minY)

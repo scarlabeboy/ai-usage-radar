@@ -27,7 +27,7 @@ func copyIssue(_ copy: DeviceCopy?, now: Date) -> CopyIssue? {
 
 /// A copy's date as the Windows app writes it: day, month, hours and minutes.
 func copiedDateText(_ date: Date) -> String {
-  date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).hour().minute())
+  date.formatted(.appDateTime.day(.twoDigits).month(.twoDigits).hour().minute())
 }
 
 /// What is wrong with a device's copy, with what to do.

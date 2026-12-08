@@ -122,7 +122,7 @@ struct QuotaSummary: View {
       }
     }
     .burnTip(
-      "Updated \(forecast.observedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().second()))"
+      "Updated \(forecast.observedAt.formatted(.appDateTime.month(.abbreviated).day().hour().minute().second()))"
     )
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Remaining quota")
@@ -139,7 +139,7 @@ struct QuotaSummary: View {
   /// Weekday reads faster than a date inside one window; beyond six days it would be ambiguous.
   private var resetDetail: String {
     forecast.reset.timeIntervalSince(now) < 6 * 86_400
-      ? forecast.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+      ? forecast.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
       : quotaDayLabel(forecast.reset)
   }
 
@@ -151,13 +151,13 @@ struct QuotaSummary: View {
         help: "\(style.resetHelp) \(quotaDateText(forecast.reset)).")
       row(
         "Used",
-        "\(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(1))))%",
+        "\(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(1)))))",
         detail: "since \(quotaDayLabel(forecast.start))",
         help: style.usedHelp
       )
       row(
         "Daily",
-        "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day",
+        "\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1)))))\u{00A0}/ day",
         help: "Remaining quota divided by the time until reset.")
       if let dollars = quotaDollarsPerPercentLabel(rates?.dollarsPerPercent) {
         row(
@@ -350,7 +350,7 @@ struct HarnessSpendDetails: View {
               Text(category.label.capitalized).frame(maxWidth: .infinity, alignment: .leading)
               Text(tokens(category.tokens)).foregroundStyle(BurnTheme.muted).frame(
                 width: 85, alignment: .trailing)
-              Text("\(category.costPercent.formatted(.number.precision(.fractionLength(1))))%")
+              Text("\(percentText(category.costPercent.formatted(.appNumber.precision(.fractionLength(1)))))")
                 .foregroundStyle(BurnTheme.muted).frame(width: 60, alignment: .trailing)
               Text(currency(category.costUSD)).frame(width: 90, alignment: .trailing)
             }.font(.system(size: 12)).monospacedDigit()
@@ -372,18 +372,18 @@ struct HarnessSpendDetails: View {
           detail("Monthly quota value", currency(estimate.monthlyValue))
           detail(
             "Projected quota consumption",
-            "\(estimate.projectedUsePercent.formatted(.number.precision(.fractionLength(0))))%")
+            "\(percentText(estimate.projectedUsePercent.formatted(.appNumber.precision(.fractionLength(0)))))")
           if let multiple = estimate.valueMultiple {
             detail(
               "Quota value / plan price",
-              "\(multiple.formatted(.number.precision(.fractionLength(1))))×")
+              "\(multiple.formatted(.appNumber.precision(.fractionLength(1))))×")
           }
         }
       }
       if let images = report.imageGenerations, report.agent == "codex" {
         VStack(alignment: .leading, spacing: 14) {
           SectionLabel(title: "Image generations", detail: "Past 30 days")
-          detail("Generated images", images.count.formatted())
+          detail("Generated images", images.count.formatted(.appNumber))
           detail("Estimated image cost", currency(images.estimatedCost))
           Text(
             "\(currency(images.pricePerImageEstimate)) per image estimate. Separate from token usage."

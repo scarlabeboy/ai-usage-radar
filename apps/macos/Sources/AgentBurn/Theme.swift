@@ -263,7 +263,7 @@ func footerStatusText(loading: Bool, updated: Date?, next: Date?, autoRefresh: B
 {
   if loading { return "Updating…" }
   guard let updated else { return "Not read yet" }
-  let clock = updated.formatted(date: .omitted, time: .standard)
+  let clock = updated.formatted(.app(date: .omitted, time: .standard))
   var text = "Updated at \(clock) · \(formatAge(now.timeIntervalSince(updated))) ago"
   if !autoRefresh {
     text += " (automatic refresh off)"

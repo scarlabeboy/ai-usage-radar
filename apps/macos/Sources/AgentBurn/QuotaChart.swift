@@ -94,7 +94,7 @@ struct QuotaChart: View {
         .foregroundStyle(isBaseline ? BurnTheme.grid : BurnTheme.line)
         AxisValueLabel {
           if let number = value.as(Int.self) {
-            Text("\(number)%").foregroundStyle(muted).monospacedDigit()
+            Text(percentText("\(number)")).foregroundStyle(muted).monospacedDigit()
           }
         }
       }
@@ -387,8 +387,8 @@ struct QuotaChart: View {
     guard let delta else { return nil }
     if compact {
       if abs(delta) < 0.05 { return "pace" }
-      let magnitude = abs(delta).formatted(.number.precision(.fractionLength(1)))
-      return delta > 0 ? "+\(magnitude)%" : "−\(magnitude)%"
+      let magnitude = abs(delta).formatted(.appNumber.precision(.fractionLength(1)))
+      return delta > 0 ? "+" + percentText(magnitude) : "−" + percentText(magnitude)
     }
     return quotaChartDeltaText(delta)
   }
@@ -413,7 +413,7 @@ struct QuotaChart: View {
     let prefix = reading.projected ? "Projected · " : selected == nil ? "Latest · " : ""
     let short =
       range == .today
-      ? date : cursor.formatted(.dateTime.month(.defaultDigits).day().hour())
+      ? date : cursor.formatted(.appDateTime.month(.defaultDigits).day().hour())
     return ViewThatFits(in: .horizontal) {
       cursorText(prefix + date).fixedSize()
       cursorText(date).fixedSize()
@@ -480,17 +480,17 @@ struct QuotaChart: View {
 /// Edge labels for a minimal until-reset chart: clock times for short windows,
 /// weekday and day at the start of longer windows, weekday and time at the reset.
 func quotaChartEdgeLabel(_ date: Date, isStart: Bool, forecast: Forecast) -> String {
-  if forecast.duration <= 86_400 { return date.formatted(date: .omitted, time: .shortened) }
+  if forecast.duration <= 86_400 { return date.formatted(.app(date: .omitted, time: .shortened)) }
   return isStart
-    ? date.formatted(.dateTime.weekday(.abbreviated).day())
-    : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    ? date.formatted(.appDateTime.weekday(.abbreviated).day())
+    : date.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
 }
 
 /// Short run-out label for the chart: the time within a day, the weekday otherwise.
 func quotaChartRunOutLabel(_ forecast: Forecast) -> String {
   forecast.duration <= 86_400
-    ? forecast.projectedEnd.formatted(date: .omitted, time: .shortened)
-    : forecast.projectedEnd.formatted(.dateTime.weekday(.abbreviated))
+    ? forecast.projectedEnd.formatted(.app(date: .omitted, time: .shortened))
+    : forecast.projectedEnd.formatted(.appDateTime.weekday(.abbreviated))
 }
 
 /// Places the "even pace" label ahead of now, before any run-out, or behind now
@@ -505,7 +505,7 @@ func quotaChartPaceLabelDate(forecast: Forecast) -> Date {
 
 /// Whole percentages stay whole ("90%"); anything else keeps one decimal ("96.5%").
 func quotaPercentText(_ value: Double) -> String {
-  value.formatted(.number.precision(.fractionLength(0...1))) + "%"
+  percentText(value.formatted(.appNumber.precision(.fractionLength(0...1))))
 }
 
 /// "2h 22m", "45m", or "1d 4h" for spans longer than a day.
@@ -556,7 +556,7 @@ struct IdleQuotaChart: View {
         .foregroundStyle(isBaseline ? BurnTheme.grid : BurnTheme.line)
         AxisValueLabel {
           if let number = value.as(Int.self) {
-            Text("\(number)%").foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
+            Text(percentText("\(number)")).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
           }
         }
       }

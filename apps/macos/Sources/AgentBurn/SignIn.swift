@@ -33,7 +33,7 @@ func signInAlert(agent: String, end: SignInEnd?, now: Date) -> SignInAlert? {
 /// once it is, as Windows' notices.
 func signInVerdict(_ alert: SignInAlert, now: Date) -> ClaudeVerdict {
   let date = alert.endsAt.formatted(
-    .dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
+    .appDateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
   let left = quotaDurationLabel(alert.endsAt.timeIntervalSince(now))
   if alert.agent == "codex" {
     if alert.state == .ended {

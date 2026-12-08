@@ -98,7 +98,7 @@ import Testing
     windowMinutes: 10080, usedPercent: 13, elapsedPercent: 30, apiEquivalentSpent: 0)
   let forecast = Forecast(window: window, observedAt: .now)
   let daily =
-    "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day"
+    "\(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1))))%\u{00A0}/ day"
   #expect(quotaCompactStats(forecast) == "13.0% used · \(daily)")
   #expect(
     quotaCompactStats(forecast, availableResets: 1) == "13.0% used · \(daily) · 1 reset available")
@@ -489,7 +489,7 @@ private func spendTestCalendar() -> Calendar {
   let day = DailyUsage(date: "2026-12-07", cost: 14.01, tokens: 2_500_000)
   #expect(ChartMetric.cost.value(day) == 14.01)
   #expect(ChartMetric.tokens.value(day) == 2_500_000)
-  #expect(ChartMetric.tokens.format(2_500_000) == "2.5M")
+  #expect(ChartMetric.tokens.format(2_500_000) == "2.50M")
   #expect(ChartMetric.tokens.value(DailyUsage(date: "2026-12-07", cost: 1)) == 0)
   #expect(ChartMetric.allCases.map(\.title) == ["Spend", "Tokens"])
   #expect(SpendGranularity.allCases.map(\.label) == ["Day", "Week", "Month"])
@@ -562,7 +562,7 @@ private func spendTestCalendar() -> Calendar {
   #expect(
     footerStatusText(loading: false, updated: nil, next: nil, autoRefresh: true, now: now)
       == "Not read yet")
-  let clock = read.formatted(date: .omitted, time: .standard)
+  let clock = read.formatted(.app(date: .omitted, time: .standard))
   // 6 min 40 s left: "in 7 min", rounded up.
   #expect(
     footerStatusText(
@@ -583,4 +583,25 @@ private func spendTestCalendar() -> Calendar {
   #expect(formatAge(5 * 3600 + 120) == "5 h")
   #expect(formatAge(24 * 3600) == "1 day")
   #expect(formatAge(3 * 24 * 3600) == "3 days")
+}
+
+/// Percentages and token counts are written the language's way, as on Windows.
+@Test func percentagesAndTokensFollowTheLanguage() throws {
+  #expect(percentText("40", .en) == "40%")
+  #expect(percentText("40", .fr) == "40\u{00A0}%")
+  #expect(tokens(1_490_000_000, .en) == "1.49B")
+  #expect(tokens(1_490_000_000, .fr) == "1,49\u{00A0}Md")
+  #expect(tokens(1_234_000, .en) == "1.23M")
+  #expect(tokens(1_234_000, .fr) == "1,23\u{00A0}M")
+  #expect(tokens(6_500, .en) == "6.5K")
+  #expect(tokens(6_500, .fr) == "6,5\u{00A0}k")
+  #expect(tokens(950, .fr) == "950")
+  // A daily bar's day, as Windows writes it.
+  let day = try #require(usageDayDate("2026-12-08"))
+  #expect(dayMonthText(day, .fr) == "08/12")
+  #expect(dayMonthText(day, .en) == "12/08")
+  #expect(dayKeyText("2026-12-08") == "12/8/2026")
+  #expect(dayKeyText("Unknown") == "Unknown")
+  #expect(Lang.fr.locale.identifier == "fr_FR")
+  #expect(Lang.en.locale.identifier == "en_US")
 }

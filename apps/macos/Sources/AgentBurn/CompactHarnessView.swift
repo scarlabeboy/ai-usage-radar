@@ -53,7 +53,7 @@ struct CompactHarnessView: View {
           {
             detail(
               "\(short.label) limit",
-              "\(max(0, 100 - short.usedPercent).formatted(.number.precision(.fractionLength(0))))% remaining"
+              "\(percentText(max(0, 100 - short.usedPercent).formatted(.appNumber.precision(.fractionLength(0))))) remaining"
             )
           }
         }
@@ -93,7 +93,7 @@ struct CompactHarnessView: View {
             if let forecast = store.forecast(for: agent) {
               detail(
                 "Suggested daily pace",
-                "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day"
+                "\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1)))))\u{00A0}/ day"
               )
             }
             if let dollars = quotaDollarsPerPercentLabel(rates?.dollarsPerPercent) {
