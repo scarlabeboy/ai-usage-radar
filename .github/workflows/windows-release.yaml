@@ -93,7 +93,7 @@ jobs:
         with:
           projectPath: apps/windows
           tagName: v__VERSION__
-          releaseName: AI Usage Radar __VERSION__
+          releaseName: AI Usage Radar for Windows __VERSION__
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
