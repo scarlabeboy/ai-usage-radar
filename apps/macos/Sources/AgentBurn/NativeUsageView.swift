@@ -812,9 +812,9 @@ private struct ActivityChart: View {
       ForEach(agents) { agent in
         HStack(spacing: 5) {
           Circle().fill(BurnTheme.color(for: agent.agent)).frame(width: 7, height: 7)
-          Text(harnessName(agent.agent))
+          Text(harnessName(agent.agent)).lineLimit(1).truncationMode(.tail)
         }
-        .fixedSize()
+        .burnTip(harnessName(agent.agent))
       }
     }
     .font(.system(size: 11)).foregroundStyle(.secondary)

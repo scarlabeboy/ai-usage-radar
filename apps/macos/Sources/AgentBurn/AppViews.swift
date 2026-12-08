@@ -267,6 +267,7 @@ private struct SidebarLock: NSViewRepresentable {
     private func lock() {
       var view = superview
       while let current = view, !(current is NSSplitView) { view = current.superview }
+      if let side = (view as? NSSplitView)?.subviews.first { thinScroller(in: side) }
       guard let split = view as? NSSplitView,
         let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first,
         item.canCollapse || item.minimumThickness != width || item.maximumThickness != width
@@ -276,6 +277,40 @@ private struct SidebarLock: NSViewRepresentable {
       item.maximumThickness = width
       split.setPosition(width, ofDividerAt: 0)
     }
+  }
+}
+
+/// Gives the side bar's list the thin scroll bar of the Windows app, as By harness has
+/// (`ThinScrollView`): the one macOS draws is a window's, far too wide beside the menu.
+private func thinScroller(in view: NSView) {
+  if let scroll = view as? NSScrollView {
+    if !(scroll.verticalScroller is ThinScroller) {
+      scroll.verticalScroller = ThinScroller()
+      scroll.scrollerStyle = .legacy
+      scroll.autohidesScrollers = true
+    }
+    return
+  }
+  for child in view.subviews { thinScroller(in: child) }
+}
+
+/// A 6 pt knob in the muted colour at 45 %, without a track, in a 10 pt gutter: the Windows
+/// app's scroll bar. It can still be dragged.
+private final class ThinScroller: NSScroller {
+  override class func scrollerWidth(
+    for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style
+  ) -> CGFloat { 10 }
+
+  override func draw(_ dirtyRect: NSRect) { drawKnob() }
+
+  override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+  override func drawKnob() {
+    let knob = rect(for: .knob)
+    guard knob.height > 0 else { return }
+    let bar = NSRect(x: bounds.maxX - 8, y: knob.minY + 2, width: 6, height: knob.height - 4)
+    NSColor.secondaryLabelColor.withAlphaComponent(0.45).setFill()
+    NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
   }
 }
 

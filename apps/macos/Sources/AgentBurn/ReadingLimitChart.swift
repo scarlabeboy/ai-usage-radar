@@ -211,7 +211,7 @@ struct LegendFlow: Layout {
     for row in arrange(subviews, width: bounds.width) {
       var x = bounds.minX
       for index in row.items {
-        let size = subviews[index].sizeThatFits(.unspecified)
+        let size = itemSize(subviews[index], width: bounds.width)
         subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
         x += size.width + spacing
       }
@@ -219,12 +219,20 @@ struct LegendFlow: Layout {
     }
   }
 
+  /// An item as wide as it asks, never wider than the row: a name too long for the card is cut
+  /// rather than drawn past its edge.
+  private func itemSize(_ item: LayoutSubview, width: CGFloat) -> CGSize {
+    let ideal = item.sizeThatFits(.unspecified)
+    guard ideal.width > width, width > 0 else { return ideal }
+    return item.sizeThatFits(ProposedViewSize(width: width, height: ideal.height))
+  }
+
   private func arrange(_ subviews: Subviews, width: CGFloat) -> [(
     items: [Int], width: CGFloat, height: CGFloat
   )] {
     var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
     for index in subviews.indices {
-      let size = subviews[index].sizeThatFits(.unspecified)
+      let size = itemSize(subviews[index], width: width)
       if let last = rows.last, !last.items.isEmpty, last.width + spacing + size.width <= width {
         rows[rows.count - 1] = (
           last.items + [index], last.width + spacing + size.width, max(last.height, size.height)
