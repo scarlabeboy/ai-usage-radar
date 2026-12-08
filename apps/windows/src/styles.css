@@ -538,6 +538,11 @@ main { flex: 1; overflow-y: auto; padding: 20px; container-type: inline-size; }
 .stat-value { font-size: 28px; font-weight: 700; margin: 6px 0 2px; }
 .stat.stale .stat-value { color: var(--muted); }
 .stat-hint { color: var(--muted); font-size: 12px; }
+.stat-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+/* Token breakdown: one colour per kind, on the dots and the bar below. */
+:root { --split-input: #3d8bff; --split-output: #ff8a3d; --split-cache-write: #d946ef; --split-cache-read: #1fc8e3; }
+.split-bar { display: flex; height: 8px; margin-top: 16px; border-radius: 4px; overflow: hidden; background: var(--panel-2); }
+.split-bar span { height: 100%; }
 .small { font-size: 12px; }
 .caps { text-transform: uppercase; letter-spacing: 0.04em; }
 

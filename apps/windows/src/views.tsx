@@ -211,12 +211,15 @@ function Stat({
   value,
   hint,
   icon,
+  dot,
   stale = false,
 }: {
   title: string;
   value: string;
   hint: string;
   icon?: GlyphKind;
+  /** A colour dot in front of the title, matching a bar below. */
+  dot?: string;
   /** A figure from a reading that is no longer live: greyed, like the quota pills. */
   stale?: boolean;
 }) {
@@ -224,6 +227,7 @@ function Stat({
     <div className={`stat${stale ? " stale" : ""}`}>
       <div className="stat-label">
         {icon && <TitleIcon kind={icon} />}
+        {dot && <span className="stat-dot" style={{ background: dot }} />}
         {title}
       </div>
       <div className="stat-value">{value}</div>
@@ -497,6 +501,14 @@ export function TokenBreakdownCard({
 }) {
   const text = t().views;
   if (pending) return <DetailPending title={text.breakdown} icon="breakdown" error={detailError} />;
+  const parts = [
+    { key: "input", title: text.input, value: breakdown.input, color: "var(--split-input)" },
+    { key: "output", title: text.output, value: breakdown.output, color: "var(--split-output)" },
+    { key: "cacheWrite", title: text.cacheWrite, value: breakdown.cacheWrite, color: "var(--split-cache-write)" },
+    { key: "cacheRead", title: text.cacheRead, value: breakdown.cacheRead, color: "var(--split-cache-read)" },
+  ];
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  const share = (value: number) => (total > 0 ? (value / total) * 100 : 0);
   return (
     <section className="card">
       <header className="card-head">
@@ -506,10 +518,21 @@ export function TokenBreakdownCard({
         </h2>
       </header>
       <div className="stats">
-        <Stat title={text.input} value={formatTokens(breakdown.input)} hint={text.inputHint} />
-        <Stat title={text.output} value={formatTokens(breakdown.output)} hint={text.outputHint} />
-        <Stat title={text.cacheWrite} value={formatTokens(breakdown.cacheWrite)} hint={text.cacheWriteHint} />
-        <Stat title={text.cacheRead} value={formatTokens(breakdown.cacheRead)} hint={text.cacheReadHint} />
+        {parts.map((part) => (
+          <Stat
+            key={part.key}
+            title={part.title}
+            value={formatTokens(part.value)}
+            hint={percent(formatNumber(share(part.value), 1))}
+            dot={part.color}
+          />
+        ))}
+      </div>
+      {/* Each kind's share of the tokens, side by side, as on the Mac. */}
+      <div className="split-bar" aria-hidden="true">
+        {parts.map((part) =>
+          part.value > 0 ? <span key={part.key} style={{ width: `${share(part.value)}%`, background: part.color }} /> : null,
+        )}
       </div>
     </section>
   );
