@@ -161,14 +161,20 @@ private struct PopoverPill: View {
   }
 }
 
+/// Narrower than the Windows app's 272, as far as "Other devices" and its spend still fit.
+private let sidebarWidth: CGFloat = 264
+/// The narrowest page the dashboard lays out whole (the Overview's spend and harness cards side
+/// by side): a narrower window would have both its sides cut.
+private let pageMinWidth: CGFloat = 760
+
 struct DashboardView: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     NavigationSplitView {
       DashboardSidebar()
-        .navigationSplitViewColumnWidth(272)
+        .navigationSplitViewColumnWidth(sidebarWidth)
         .toolbar(removing: .sidebarToggle)
-        .background(SidebarLock(width: 272))
+        .background(SidebarLock(width: sidebarWidth))
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -194,7 +200,7 @@ struct DashboardView: View {
         }
       }
     }
-    .frame(minWidth: 980, minHeight: 650)
+    .frame(minWidth: sidebarWidth + pageMinWidth, minHeight: 650)
     .tint(BurnTheme.radar)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
@@ -243,8 +249,11 @@ private struct SidebarLock: NSViewRepresentable {
     }
     required init?(coder: NSCoder) { nil }
 
+    /// Locked at once when the split view is already there, so its divider is never draggable
+    /// (its resize arrows shown) until the next turn of the run loop.
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      lock()
       DispatchQueue.main.async { [weak self] in self?.lock() }
     }
 

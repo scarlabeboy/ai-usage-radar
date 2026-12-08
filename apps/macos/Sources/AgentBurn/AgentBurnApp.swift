@@ -29,6 +29,8 @@ struct AgentBurnApp: App {
       DashboardView().environment(store)
     }
     .defaultSize(width: 1240, height: 820)
+    // Never narrower than its content: below it, macOS would cut both sides of the window.
+    .windowResizability(.contentMinSize)
     .windowStyle(.titleBar)
     .windowToolbarStyle(.unified)
     .commands {
