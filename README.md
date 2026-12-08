@@ -28,10 +28,12 @@ It runs the CLI from `rust/` as a sidecar and renders its JSON. The cost calcula
 More screenshots are in the [app's README](apps/windows/README.md).
 
 - Windows app: [`apps/windows/`](apps/windows/README.md) (Tauri v2, React, TypeScript)
+- macOS app: [`apps/macos/`](apps/macos/README.md) (SwiftUI, macOS 14 or newer, Apple
+  Silicon), adapted from Agent Burn's; no version is published yet
 - What changed in each version: [CHANGELOG](apps/windows/CHANGELOG.md)
 - Original project, CLI and macOS app: [Agent Burn](https://github.com/Melvynx/agent-burn),
-  [agent-burn.melvynx.dev](https://agent-burn.melvynx.dev). Its macOS app is kept in
-  `apps/macos/`, but not built or released here.
+  [agent-burn.melvynx.dev](https://agent-burn.melvynx.dev). Its macOS app is the base of
+  `apps/macos/`.
 
 Status: in development (0.x). The installer is on the
 [releases page](https://github.com/scarlabeboy/ai-usage-radar/releases), and the app

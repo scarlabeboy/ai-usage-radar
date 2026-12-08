@@ -30,7 +30,7 @@ pub(super) struct ClaudeInput {
 
 /// A resolved monthly plan price.
 struct PlanInfo {
-    /// Known plan label (e.g. `Max 20×`); `None` for a raw price override.
+    /// Known plan label (e.g. `Ultra`); `None` for a raw price override.
     name: Option<String>,
     price: f64,
 }
@@ -225,7 +225,7 @@ fn print_extrapolation(
             money(quota.monthly),
         ),
     ));
-    if let Some(price) = agent.price {
+    if let Some(price) = agent.price.filter(|price| *price > 0.0) {
         out.push_str("      ");
         out.push_str(&crate::color(
             shared,
@@ -273,13 +273,18 @@ fn print_period_only(
         .map(|(from, to)| format!(" ({from} → {to})"))
         .unwrap_or_default();
     match agent.price {
-        Some(price) => out.push_str(&detail(
+        Some(price) if price > 0.0 => out.push_str(&detail(
             shared,
             format!(
                 "spent {} this period{span} → {:.1}× the ${price:.0}/mo plan",
                 money(agent.period_usage),
                 agent.period_usage / price,
             ),
+        )),
+        // A free plan has no value ratio.
+        Some(_) => out.push_str(&detail(
+            shared,
+            format!("spent {} this period{span}", money(agent.period_usage)),
         )),
         None => {
             out.push_str(&detail(
@@ -335,7 +340,10 @@ fn agent_json(agent: &AgentValue) -> Value {
             "fullQuotaValue": json_float(quota.full_quota),
             "monthlyValue": json_float(quota.monthly),
             "projectedUsePercent": json_float(quota.projected_use_percent),
-            "valueMultiple": agent.price.map(|price| json_float(quota.monthly / price)),
+            "valueMultiple": agent
+                .price
+                .filter(|price| *price > 0.0)
+                .map(|price| json_float(quota.monthly / price)),
         })),
         "shortWindow": agent.short_window.map(|(minutes, percent)| json!({
             "label": window_label(minutes),
@@ -438,7 +446,8 @@ fn print_economics(out: &mut String, view: &WeeklyView, color: Color, shared: &S
         Some(price) => {
             out.push_str(&kv(shared, "you pay", money(price), Color::Grey, None));
             push_equiv(out);
-            if total_equiv > 0.0 {
+            // A free plan has no value ratio.
+            if total_equiv > 0.0 && price > 0.0 {
                 let savings = total_equiv - price;
                 let ratio = total_equiv / price;
                 let summary = if savings >= 0.0 {
@@ -792,7 +801,7 @@ pub(super) fn weekly_to_json(view: &WeeklyView) -> Value {
     let quota = view.window.as_ref().and_then(quota_value);
     let economics = view
         .price
-        .filter(|_| view.monthly_equiv > 0.0)
+        .filter(|price| *price > 0.0 && view.monthly_equiv > 0.0)
         .map(|price| {
             json!({
                 "pricePerMonth": json_float(price),
@@ -826,7 +835,10 @@ pub(super) fn weekly_to_json(view: &WeeklyView) -> Value {
             "fullQuotaValue": json_float(quota.full_quota),
             "monthlyValue": json_float(quota.monthly),
             "projectedUsePercent": json_float(quota.projected_use_percent),
-            "valueMultiple": view.price.map(|price| json_float(quota.monthly / price)),
+            "valueMultiple": view
+                .price
+                .filter(|price| *price > 0.0)
+                .map(|price| json_float(quota.monthly / price)),
         })),
         "daily": view.daily.iter().map(|(date, cost)| json!({ "date": date, "cost": json_float(*cost) })).collect::<Vec<_>>(),
         "topModels": view.models.iter().take(6).map(|(model, cost, tokens)| json!({ "model": model, "cost": json_float(*cost), "tokens": tokens })).collect::<Vec<_>>(),
@@ -985,26 +997,28 @@ pub(super) fn resolve_claude(
     )
 }
 
+// Plan names and prices follow the Windows app (`apps/windows/src/plans.ts`), which also
+// recognises these names. Max 20× became Ultra on 30/10/2026.
 fn resolve_claude_plan(spec: &str) -> Option<PlanInfo> {
     price_override(spec).or_else(|| match normalize(spec).as_str() {
         "pro" => known("Pro", 20.0),
-        "max" | "max5x" | "max5" => known("Max 5×", 100.0),
-        "max20x" | "max20" => known("Max 20×", 200.0),
+        "max" | "max5x" | "max5" => known("Max", 100.0),
+        "max20x" | "max20" | "ultra" => known("Ultra", 200.0),
         _ => None,
     })
 }
 
 /// Map a Claude account rate-limit tier (e.g. `default_claude_max_20x`) to a
-/// known plan and price.
+/// known plan and price. Whole words, as `names_a_plan` in `claude/plan.rs` reads them.
 fn resolve_claude_tier(tier: &str) -> Option<PlanInfo> {
     let tier = tier.to_ascii_lowercase();
-    if tier.contains("20x") {
-        known("Max 20×", 200.0)
-    } else if tier.contains("5x") {
-        known("Max 5×", 100.0)
-    } else if tier.contains("max") {
+    let words: Vec<&str> = tier.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    let has = |names: &[&str]| words.iter().any(|word| names.contains(word));
+    if has(&["20x", "ultra"]) {
+        known("Ultra", 200.0)
+    } else if has(&["5x", "max"]) {
         known("Max", 100.0)
-    } else if tier.contains("pro") {
+    } else if has(&["pro"]) {
         known("Pro", 20.0)
     } else {
         None
@@ -1040,10 +1054,16 @@ fn resolve_codex_plan(spec: &str) -> Option<PlanInfo> {
     price_override(spec).or_else(|| codex_plan_from_type(spec))
 }
 
+/// Codex plan types and names: its server says "prolite", "pro" and "promax" for the 100, 200
+/// and 500 $ plans, named as in the Windows app.
 fn codex_plan_from_type(plan_type: &str) -> Option<PlanInfo> {
     match normalize(plan_type).as_str() {
+        "free" => known("Free", 0.0),
+        "go" => known("Go", 8.0),
         "plus" => known("Plus", 20.0),
-        "pro" => known("Pro", 200.0),
+        "prolite" | "pro100" => known("Pro 100", 100.0),
+        "pro" | "promore" | "pro200" => known("Pro 200", 200.0),
+        "promax" | "pro500" => known("Pro 500", 500.0),
         _ => None,
     }
 }
@@ -1147,12 +1167,12 @@ mod tests {
         assert_eq!(subscription.agents.len(), 2);
         let codex = &subscription.agents[0];
         assert_eq!(codex.agent, "codex");
-        assert_eq!(codex.plan_name.as_deref(), Some("Pro"));
+        assert_eq!(codex.plan_name.as_deref(), Some("Pro 200"));
         assert_eq!(codex.price, Some(200.0));
 
         let claude = &subscription.agents[1];
         assert_eq!(claude.agent, "claude");
-        assert_eq!(claude.plan_name.as_deref(), Some("Max 20×"));
+        assert_eq!(claude.plan_name.as_deref(), Some("Ultra"));
         assert_eq!(claude.price, Some(200.0));
         assert!(claude.live_limits);
         assert!(claude.window.is_some());
@@ -1202,6 +1222,98 @@ mod tests {
             20.0
         );
         assert!(resolve_claude_tier("default_claude_team").is_none());
+        assert_eq!(resolve_claude_tier("claude_ultra").unwrap().price, 200.0);
+        // Whole words: a `120x` tier is not read as Ultra.
+        assert_eq!(
+            resolve_claude_tier("default_claude_pro_120x")
+                .unwrap()
+                .price,
+            20.0
+        );
+        // The real Pro account read on 07/12/2026: the plan type, after a generic tier.
+        assert_eq!(
+            resolve_claude(Some("claude_pro"), None),
+            (Some("Pro".into()), Some(20.0))
+        );
+    }
+
+    #[test]
+    fn names_plans_as_the_windows_app() {
+        let claude = |spec: &str| resolve_claude(None, Some(spec));
+        assert_eq!(claude("max"), (Some("Max".into()), Some(100.0)));
+        assert_eq!(claude("Max 20×"), (Some("Ultra".into()), Some(200.0)));
+        assert_eq!(claude("ultra"), (Some("Ultra".into()), Some(200.0)));
+        assert_eq!(
+            resolve_claude(Some("default_claude_max_5x"), None),
+            (Some("Max".into()), Some(100.0))
+        );
+        let codex = |plan: &str| resolve_codex(plan, None);
+        assert_eq!(codex("free"), ("Free".into(), Some(0.0)));
+        assert_eq!(codex("go"), ("Go".into(), Some(8.0)));
+        assert_eq!(codex("plus"), ("Plus".into(), Some(20.0)));
+        assert_eq!(codex("prolite"), ("Pro 100".into(), Some(100.0)));
+        assert_eq!(codex("pro"), ("Pro 200".into(), Some(200.0)));
+        assert_eq!(codex("promax"), ("Pro 500".into(), Some(500.0)));
+        assert_eq!(codex("enterprise"), ("Enterprise".into(), None));
+    }
+
+    #[test]
+    fn gives_a_free_plan_no_value_ratio() {
+        let free = |window| CodexInput {
+            plan_type: "free".to_string(),
+            window,
+            short_window: None,
+            reset_credits_available: None,
+        };
+        let shared = SharedArgs::default();
+        let period = ("2026-12-01".to_string(), "2026-12-07".to_string());
+        for window in [Some(window_cost(10.0, 10080, 2.0 * 1440.0, 8.0)), None] {
+            let subscription = Subscription::build(
+                &[("codex", 8.0)],
+                None,
+                Some(free(window)),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            );
+            let agent = &subscription.agents[0];
+            assert_eq!(agent.price, Some(0.0));
+            let json = agent_json(agent);
+            assert_eq!(json["pricePerMonth"].as_f64(), Some(0.0));
+            if let Some(estimate) = json["estimate"].as_object() {
+                assert_eq!(estimate.get("valueMultiple"), Some(&Value::Null));
+            }
+            let mut out = String::new();
+            print_agent(&mut out, agent, Some(&period), &shared);
+            assert!(!out.contains('×') && !out.contains("inf"), "{out}");
+        }
+
+        let view = WeeklyView {
+            agent: "codex",
+            plan_name: Some("Free".to_string()),
+            price: Some(0.0),
+            window: Some(window_cost(10.0, 10080, 2.0 * 1440.0, 8.0)),
+            daily: Vec::new(),
+            live_limits: true,
+            reset_credits_available: None,
+            limit_usage: Vec::new(),
+            monthly_equiv: 30.0,
+            models: Vec::new(),
+            spend_mix: Vec::new(),
+            weekly_trend: Vec::new(),
+            image_count: 0,
+            image_price: 0.0,
+        };
+        let json = weekly_to_json(&view);
+        assert_eq!(json["pricePerMonth"].as_f64(), Some(0.0));
+        assert_eq!(json.get("economics"), Some(&Value::Null));
+        assert_eq!(json["estimate"].get("valueMultiple"), Some(&Value::Null));
+        let mut out = String::new();
+        print_economics(&mut out, &view, Color::Green, &shared);
+        assert!(!out.contains('×') && !out.contains("inf"), "{out}");
     }
 
     #[test]

@@ -34,10 +34,9 @@ import Testing
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
     defaults.set(executable.path, forKey: "cliPath")
     defaults.set("/fixture", forKey: "codexHomes")
-    defaults.set(true, forKey: "offline")
     var archive = MetricsArchive()
     archive.agents["codex"] = [today: DailyUsage(date: today, cost: 10, tokens: 100)]
-    try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+    try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   }
 
   func release() throws { try Data().write(to: folder.appendingPathComponent("ready")) }
@@ -70,7 +69,7 @@ import Testing
   store.period = .today
   #expect(store.summary?.totals.totalCost == 10)
   try await eventually { !fixture.calls().isEmpty && !store.isLoading }
-  #expect(fixture.calls() == ["summary today --value --agents codex --json --no-color --offline"])
+  #expect(fixture.calls() == ["summary today --value --agents codex --json --no-color"])
 }
 
 @Test @MainActor func changingPeriodDuringSlowReadKeepsLatestSelectionAndReusesCache() async throws
@@ -112,7 +111,7 @@ import Testing
       date: UsagePeriod.today.dateBounds(now: .now).1, cost: 10, tokens: 100),
     "2020-01-01": DailyUsage(date: "2020-01-01", cost: 20, tokens: 200),
   ]
-  try MetricsArchiveFile(url: folder.appendingPathComponent("metrics-history.json")).save(archive)
+  try MetricsArchiveFile(url: folder.appendingPathComponent("daily-metrics.json")).save(archive)
   let store = UsageStore(defaults: defaults, period: .all, storageDirectory: folder)
   #expect(store.summary?.totals.totalCost == 30)
   store.period = .today
@@ -131,7 +130,7 @@ import Testing
   try await eventually { fixture.calls().count == 1 && !store.isLoading }
   store.selection = "summary"
   try await eventually { fixture.calls().count >= 2 && !store.isLoading }
-  #expect(fixture.calls().last == "summary today --value --json --no-color --offline")
+  #expect(fixture.calls().last == "summary today --value --json --no-color")
   store.selection = "codex"
   try await Task.sleep(for: .milliseconds(400))
   #expect(fixture.calls().count == 2)
@@ -154,14 +153,21 @@ import Testing
   #expect(store.summary?.totals.totalCost == 10)
 }
 
-@Test @MainActor func reportsDefaultToFifteenMinutesWithoutOverridingSavedIntervals() throws {
+/// The refresh choices of the Windows app: never, 5, 10 or 30 minutes, 10 by default; a value
+/// saved before that is not one of them takes the default.
+@Test @MainActor func reportsRefreshWithTheWindowsChoices() throws {
   let fixture = try PeriodFixture()
   defer { fixture.cleanUp() }
-  #expect(
-    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes == 15)
+  func saved() -> Int {
+    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes
+  }
+  #expect(saved() == 10)
   fixture.defaults.set(30, forKey: "refreshMinutes")
-  #expect(
-    UsageStore(defaults: fixture.defaults, storageDirectory: fixture.folder).refreshMinutes == 30)
+  #expect(saved() == 30)
+  fixture.defaults.set(0, forKey: "refreshMinutes")
+  #expect(saved() == 0)
+  fixture.defaults.set(15, forKey: "refreshMinutes")
+  #expect(saved() == 10)
 }
 
 @Test @MainActor func periodChangesKeepTheLatestCursorAccount() async throws {
@@ -176,7 +182,7 @@ import Testing
       {"totals":{"totalCost":0,"totalTokens":0},"agents":[],"models":[],"cursorAccount":{"includedPercentUsed":20,"grants":[]}}
       """.utf8))
   let cache = ReportCache(
-    source: fixture.folder.appendingPathComponent("fixture").path + "|/fixture|true",
+    source: fixture.folder.appendingPathComponent("fixture").path + "|/fixture|false",
     summaries: ["all": CachedReport(report: report, date: .now)], harnesses: [:])
   try JSONEncoder().encode(cache).write(
     to: fixture.folder.appendingPathComponent("report-cache.json"))
@@ -186,4 +192,27 @@ import Testing
   #expect(store.remainingPercent == 80)
   try await eventually { !fixture.calls().isEmpty && !store.isLoading }
   #expect(store.remainingPercent == 80)
+}
+
+/// A harness turned off: the full report already read stands in, filtered, until the period is
+/// read without it; that read then replaces it, so once the harness is back on the period is not
+/// taken as read (Windows keys its reports by the harnesses read).
+@Test @MainActor func turningAHarnessOffKeepsOneReportPerPeriod() async throws {
+  let fixture = try PeriodFixture()
+  defer { fixture.cleanUp() }
+  try fixture.release()
+  let store = UsageStore(
+    defaults: fixture.defaults, period: .week, storageDirectory: fixture.folder)
+  store.period = .today
+  try await eventually { fixture.calls().count == 1 && !store.isLoading }
+  store.disabledHarnesses = ["claude"]
+  #expect(store.hasPeriodDetails)
+  #expect(store.summary?.agents.first?.models?.first?.model == "today")
+  await store.refresh()
+  try await eventually { !store.isLoading }
+  let scans = fixture.calls().filter { $0.hasPrefix("summary today ") }
+  #expect(scans.last?.contains("--agents amp,") == true)
+  #expect(scans.last?.contains("claude") == false)
+  store.disabledHarnesses = []
+  #expect(!store.hasPeriodDetails)
 }

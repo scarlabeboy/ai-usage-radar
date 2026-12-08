@@ -3,26 +3,37 @@ import SwiftUI
 struct MenuPopover: View {
   @Environment(UsageStore.self) private var store
   @Environment(\.openWindow) private var openWindow
-  private var tab: String { store.selection }
+  /// The page of the window while this Mac has it, else General: the panel shows this Mac.
+  private var tab: String {
+    let page = store.selection
+    return page == "summary" || store.knownAgents.contains(page)
+      || store.ownSubscriptions.contains(page) ? page : "summary"
+  }
 
   var body: some View {
-    @Bindable var store = store
     VStack(spacing: 0) {
       HStack(spacing: 10) {
-        Image(nsImage: AppLogo.window).resizable().interpolation(.high)
+        Image(nsImage: AppLogo.window()).resizable().interpolation(.high)
           .frame(width: 26, height: 26).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
-          Text("Agent Burn").font(.system(size: 13, weight: .semibold))
-          Text(store.quotaSource.label + " " + menuBarQuotaText(store.remainingPercent))
-            .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
+          Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
+          Text(
+            store.shownQuotaSource.map { $0.label + " " + menuBarQuotaText(store.remainingPercent) }
+              ?? tr("No quota read", "Aucun quota lu")
+          )
+          .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
         }
         Spacer()
         if store.isLoading {
-          ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
+          ProgressView().controlSize(.small)
+            .accessibilityLabel(tr("Updating usage", "Lecture de l'usage en cours"))
         }
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
-      PopoverTabs(selection: $store.selection)
-        .padding(.horizontal, 14).padding(.bottom, 14)
+      PopoverTabs(
+        selection: Binding(get: { tab }, set: { store.selection = $0 }),
+        shown: store.ownSubscriptions
+      )
+      .padding(.horizontal, 14).padding(.bottom, 14)
       ScrollView {
         Group {
           if tab == "summary" {
@@ -42,14 +53,13 @@ struct MenuPopover: View {
       .animation(.smooth(duration: 0.25), value: tab)
       Rectangle().fill(BurnTheme.line).frame(height: 1)
       VStack(spacing: 10) {
-        RefreshFooter(source: ["codex", "claude"].contains(tab) ? tab : "summary", compact: true)
+        RefreshFooter(compact: true)
         HStack(spacing: 8) {
           Button {
-            store.selection = tab
             openWindow(id: "overview")
             NSApp.activate(ignoringOtherApps: true)
           } label: {
-            Label("Open dashboard", systemImage: "macwindow")
+            Label(tr("Open dashboard", "Ouvrir le tableau de bord"), systemImage: "macwindow")
               .frame(maxWidth: .infinity)
           }
           .buttonStyle(PopoverPillButtonStyle())
@@ -57,29 +67,37 @@ struct MenuPopover: View {
             Image(systemName: "gearshape")
           }
           .buttonStyle(PopoverPillButtonStyle(square: true))
-          .help("Settings").accessibilityLabel("Settings")
+          .burnTip(settingsText).accessibilityLabel(settingsText)
           Button {
             NSApp.terminate(nil)
           } label: {
-            Label("Quit", systemImage: "power")
+            Label(tr("Quit", "Quitter"), systemImage: "power")
           }
           .buttonStyle(PopoverPillButtonStyle())
-          .help("Quit Agent Burn").accessibilityLabel("Quit Agent Burn")
+          .burnTip(quitText).accessibilityLabel(quitText)
         }
       }.padding(.horizontal, 14).padding(.vertical, 12)
     }
     .frame(width: 440).background(.regularMaterial).foregroundStyle(BurnTheme.ink)
-    .tint(BurnTheme.flame)
+    .tint(BurnTheme.radar)
   }
 
+  private var settingsText: String { tr("Settings", "Réglages") }
+  private var quitText: String { tr("Quit AI Usage Radar", "Quitter AI Usage Radar") }
 }
 
 private struct PopoverTabs: View {
   @Binding var selection: String
+  /// The subscriptions shown, as in the side bar.
+  let shown: [String]
   @Namespace private var pill
-  private let tabs: [(id: String, label: String)] = [
-    ("summary", "General"), ("codex", "Codex"), ("claude", "Claude"), ("cursor", "Cursor"),
-  ]
+  private var tabs: [(id: String, label: String)] {
+    [
+      ("summary", tr("General", "Général")), ("codex", "Codex"), ("claude", "Claude"),
+      ("cursor", "Cursor"),
+    ]
+    .filter { $0.id == "summary" || shown.contains($0.id) }
+  }
   var body: some View {
     HStack(spacing: 2) {
       ForEach(tabs, id: \.id) { tab in
@@ -150,12 +168,20 @@ private struct PopoverPill: View {
   }
 }
 
+/// Narrower than the Windows app's 272, as far as "Other devices" and its spend still fit.
+private let sidebarWidth: CGFloat = 264
+/// The narrowest page the dashboard lays out whole (the Overview's spend and harness cards side
+/// by side): a narrower window would have both its sides cut.
+private let pageMinWidth: CGFloat = 813
+
 struct DashboardView: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     NavigationSplitView {
       DashboardSidebar()
-        .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 300)
+        .navigationSplitViewColumnWidth(sidebarWidth)
+        .toolbar(removing: .sidebarToggle)
+        .background(SidebarLock(width: sidebarWidth))
     } detail: {
       VStack(spacing: 0) {
         ScrollView {
@@ -166,48 +192,169 @@ struct DashboardView: View {
         }
         .animation(.smooth(duration: 0.3), value: store.selection)
         Divider()
-        RefreshFooter(source: "summary").padding(.horizontal, 20).padding(.vertical, 9)
+        RefreshFooter().padding(.horizontal, 20).padding(.vertical, 6)
+          .background(.bar)
       }
       .background(BurnTheme.background)
-      .navigationTitle(store.selection == "summary" ? "Overview" : harnessName(store.selection))
-      .navigationSubtitle(store.period.label)
-    }
-    .frame(minWidth: 980, minHeight: 650)
-    .tint(BurnTheme.flame)
-    .toolbar {
-      ToolbarItem(placement: .navigation) {
-        QuotaSourceMenu()
+      .navigationTitle(
+        store.selection == "summary"
+          ? tr("Overview", "Vue d'ensemble") : harnessName(store.selection)
+      )
+      .navigationSubtitle(store.periodSubtitle)
+      .toolbar {
+        // As in the Windows app's top bar: the page's logo before its title, without the glass
+        // capsule macOS 26 gives toolbar items.
+        if #available(macOS 26, *) {
+          ToolbarItem(placement: .navigation) { titleLogo }.sharedBackgroundVisibility(.hidden)
+        } else {
+          ToolbarItem(placement: .navigation) { titleLogo }
+        }
       }
+    }
+    .frame(minWidth: sidebarWidth + pageMinWidth, minHeight: 650)
+    .tint(BurnTheme.radar)
+    .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        PeriodPicker(width: 130).help("Spend period")
+        PeriodPicker(width: 130).burnTip(tr("Spend period", "Période des dépenses"))
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button {
-          Task { await store.refreshAll() }
-        } label: {
-          Label("Refresh", systemImage: "arrow.clockwise")
-        }
-        .help("Refresh usage and live quotas (⌘R)")
+        // As ⟳ on Windows: "…" and greyed out while usage is read.
         Button {
           Task { await store.refreshAll(hard: true) }
         } label: {
-          Label("Check live usage now", systemImage: "gauge.with.dots.needle.67percent")
+          Label(
+            tr("Refresh", "Actualiser"),
+            systemImage: store.isLoading ? "ellipsis" : "arrow.clockwise")
         }
-        .disabled(store.isCheckingQuotas)
-        .help(
-          "Check live usage now (⇧⌘R). Bypasses saved readings and renews an expired Claude sign-in."
-        )
-        SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
+        .disabled(store.isLoading)
+        .burnTip(refreshHelp)
+        SettingsLink { Label(tr("Settings", "Réglages"), systemImage: "gearshape") }
+          .burnTip(tr("Settings", "Réglages"))
       }
     }
   }
 }
 
+extension DashboardView {
+  fileprivate var titleLogo: some View {
+    Group {
+      if store.selection == "summary" {
+        OverviewIcon(size: 22)
+      } else {
+        HarnessIcon(agent: store.selection, size: 22)
+      }
+    }
+    .frame(width: 22, height: 22)
+    .accessibilityHidden(true)
+  }
+}
+
+/// Fixes the side bar width: on macOS 27 NavigationSplitView ignores its column bounds, so a drag
+/// could hide the side bar for good or stretch it past its content. AppKit's split view item still
+/// honors its own limits.
+private struct SidebarLock: NSViewRepresentable {
+  let width: CGFloat
+  func makeNSView(context: Context) -> NSView { LockView(width: width) }
+  func updateNSView(_ nsView: NSView, context: Context) {}
+
+  final class LockView: NSView {
+    let width: CGFloat
+    init(width: CGFloat) {
+      self.width = width
+      super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    /// Locked at once when the split view is already there, so its divider is never draggable
+    /// (its resize arrows shown) until the next turn of the run loop.
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      lock()
+      DispatchQueue.main.async { [weak self] in self?.lock() }
+    }
+
+    /// The split view may not exist yet when this view joins the window, so try again after each
+    /// layout of the side bar (never during one) until the lock is in place.
+    override func layout() {
+      super.layout()
+      DispatchQueue.main.async { [weak self] in self?.lock() }
+    }
+
+    private func lock() {
+      var view = superview
+      while let current = view, !(current is NSSplitView) { view = current.superview }
+      // The side bar's own view, from its split view item: the split view's first subview may be
+      // the page, whose scroll bar stays the standard one.
+      if let side = ((view as? NSSplitView)?.delegate as? NSSplitViewController)?.splitViewItems
+        .first?.viewController.view
+      {
+        thinScroller(in: side)
+      }
+      guard let split = view as? NSSplitView,
+        let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first,
+        item.canCollapse || item.minimumThickness != width || item.maximumThickness != width
+      else { return }
+      item.canCollapse = false
+      item.minimumThickness = width
+      item.maximumThickness = width
+      split.setPosition(width, ofDividerAt: 0)
+    }
+  }
+}
+
+/// Gives the side bar's list the thin scroll bar of the Windows app, as By harness has
+/// (`ThinScrollView`): the one macOS draws is a window's, far too wide beside the menu.
+private func thinScroller(in view: NSView) {
+  if let scroll = view as? NSScrollView {
+    if !(scroll.verticalScroller is ThinScroller) {
+      scroll.verticalScroller = ThinScroller()
+      scroll.scrollerStyle = .legacy
+      scroll.autohidesScrollers = true
+    }
+    return
+  }
+  for child in view.subviews { thinScroller(in: child) }
+}
+
+/// A 6 pt knob in the muted colour at 45 %, without a track, in a 10 pt gutter: the Windows
+/// app's scroll bar. It can still be dragged.
+private final class ThinScroller: NSScroller {
+  override class func scrollerWidth(
+    for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style
+  ) -> CGFloat { 10 }
+
+  override func draw(_ dirtyRect: NSRect) { drawKnob() }
+
+  override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+  override func drawKnob() {
+    let knob = rect(for: .knob)
+    guard knob.height > 0 else { return }
+    let bar = NSRect(x: bounds.maxX - 8, y: knob.minY + 2, width: 6, height: knob.height - 4)
+    NSColor.secondaryLabelColor.withAlphaComponent(0.45).setFill()
+    NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
+  }
+}
+
+extension View {
+  /// The page chosen, as on Windows: a pill filled with a darker shade of the accent, its text
+  /// white.
+  fileprivate func pagePill(_ chosen: Bool) -> some View {
+    foregroundStyle(chosen ? Color.white : Color.primary)
+      .listRowBackground(
+        Group {
+          if chosen {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BurnTheme.navSelected)
+              .padding(.horizontal, 10)
+          }
+        })
+  }
+}
+
 private struct DashboardSidebar: View {
   @Environment(UsageStore.self) private var store
-  private let subscriptions = ["codex", "claude", "cursor"]
   private var others: [String] {
-    store.knownAgents.filter { !subscriptions.contains($0) }
+    store.pageAgents.filter { !subscriptionHarnesses.contains($0) }
   }
   private var selection: Binding<String?> {
     Binding(get: { store.selection }, set: { if let value = $0 { store.selection = value } })
@@ -215,28 +362,43 @@ private struct DashboardSidebar: View {
 
   var body: some View {
     List(selection: selection) {
-      row(id: "summary", title: "Overview") {
-        IconBadge(symbol: "flame.fill", size: 20)
-      } trailing: {
-        spend(store.summary?.totals.totalCost)
+      if !store.devices.isEmpty { SidebarDevices() }
+      Section(tr("View", "Vue")) {
+        row(id: "summary", title: tr("Overview", "Vue d'ensemble")) {
+          OverviewIcon(size: 20)
+        } trailing: {
+          spend(store.sidebarSpend(for: nil), chosen: store.selection == "summary")
+        }
+        .pagePill(store.selection == "summary")
       }
-      Section("Subscriptions") {
-        ForEach(subscriptions, id: \.self) { agent in
-          row(id: agent, title: harnessName(agent)) {
-            HarnessIcon(agent: agent, size: 20)
-          } trailing: {
-            quotaBadge(agent)
+      if !store.shownSubscriptions.isEmpty {
+        Section(tr("Subscriptions", "Abonnements")) {
+          ForEach(store.shownSubscriptions, id: \.self) { agent in
+            // As on Windows: the spend like any harness, then the quota under the name while read.
+            VStack(alignment: .leading, spacing: 5) {
+              row(id: agent, title: harnessName(agent)) {
+                HarnessIcon(agent: agent, size: 20)
+              } flag: {
+                signInFlag(agent)
+              } trailing: {
+                spend(store.sidebarSpend(for: agent), chosen: store.selection == agent)
+              }
+              quotaLine(agent)
+            }
+            .tag(agent)
+            .pagePill(store.selection == agent)
           }
         }
       }
       if !others.isEmpty {
-        Section("Agents") {
+        Section(tr("Harnesses", "Harness")) {
           ForEach(others, id: \.self) { agent in
             row(id: agent, title: harnessName(agent)) {
               HarnessIcon(agent: agent, size: 20)
             } trailing: {
-              spend(store.summary?.agents.first { $0.agent == agent }?.totalCost)
+              spend(store.sidebarSpend(for: agent), chosen: store.selection == agent)
             }
+            .pagePill(store.selection == agent)
           }
         }
       }
@@ -244,13 +406,17 @@ private struct DashboardSidebar: View {
     .listStyle(.sidebar)
   }
 
-  private func row<Icon: View, Trailing: View>(
+  private func row<Icon: View, Flag: View, Trailing: View>(
     id: String, title: String, @ViewBuilder icon: () -> Icon,
+    @ViewBuilder flag: () -> Flag = { EmptyView() },
     @ViewBuilder trailing: () -> Trailing
   ) -> some View {
     HStack(spacing: 9) {
       icon()
-      Text(title).lineLimit(1)
+      HStack(spacing: 6) {
+        Text(title).lineLimit(1)
+        flag()
+      }
       Spacer(minLength: 6)
       trailing()
     }
@@ -258,195 +424,519 @@ private struct DashboardSidebar: View {
     .tag(id)
   }
 
-  @ViewBuilder private func spend(_ value: Double?) -> some View {
+  @ViewBuilder private func spend(_ value: Double?, chosen: Bool = false) -> some View {
     if let value {
-      Text(currency(value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+      Text(currency(value)).font(.system(size: 11)).monospacedDigit()
+        .foregroundStyle(chosen ? Color.white : .secondary)
     }
   }
 
-  @ViewBuilder private func quotaBadge(_ agent: String) -> some View {
-    if let source = QuotaSource(rawValue: agent),
-      let remaining = remainingQuota(
-        for: source, forecast: store.forecast(for: agent),
-        cursorAccount: store.summary?.cursorAccount,
-        claudeAccount: store.summary?.claudeAccount)
+  /// As in the Windows side bar: an alert when the sign-in has ended, a clock when it ends soon.
+  @ViewBuilder private func signInFlag(_ agent: String) -> some View {
+    // Another device alone has no sign-in read, as no quota.
+    if !store.deviceChoice.deviceOnly, let alert = store.shownSignInAlert(for: agent),
+      let glyph = TitleGlyphs.images[alert.state == .ended ? "alert" : "clock"]
     {
-      let tone: Color = remaining < 15 ? BurnTheme.behind : remaining < 35 ? .orange : .green
-      Text(menuBarQuotaText(remaining))
-        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-        .foregroundStyle(tone)
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(tone.opacity(0.14), in: Capsule())
-        .help("\(source.label) quota remaining")
+      let verdict = signInVerdict(alert, now: store.quotaCheckDate)
+      Image(nsImage: glyph).renderingMode(.template).resizable()
+        .frame(width: 13, height: 13)
+        .foregroundStyle(alert.state == .ended ? BurnTheme.behind : BurnTheme.warn)
+        .burnTip(verdict.headline + " " + verdict.detail)
+        .accessibilityLabel(verdict.headline)
+    }
+  }
+
+  /// `QuotaPills` of the Windows app: the 5-hour session on the left while one is under way, the
+  /// long window on the right, the label between; grey when the reading is not live. Claude and
+  /// Codex only, whose quota is read.
+  @ViewBuilder private func quotaLine(_ agent: String) -> some View {
+    if !store.deviceChoice.deviceOnly, let quota = store.quotaPills(for: agent) {
+      QuotaPillsRow(quota: quota, selected: store.selection == agent, labelIndent: 29)
     }
   }
 }
 
-struct QuotaSourceMenu: View {
-  @Environment(UsageStore.self) private var store
+/// What the quota pills show, as `QuotaPills` of the Windows app: the 5-hour session while one
+/// runs, its share left grey once its own reading is not live; the long window and its label. A
+/// monthly quota (Codex Free) has no session: one left from a paid plan is not shown beside it.
+struct QuotaPillsState: Equatable {
+  let session: Double?
+  let sessionStale: Bool
+  let weekly: Double
+  let stale: Bool
+  let label: String
+}
+
+func quotaPillsState(weekly: Forecast, session: Forecast?, now: Date) -> QuotaPillsState {
+  let monthly = isMonthlyQuota(weekly.window.windowMinutes)
+  let session = monthly ? nil : session.flatMap { $0.reset > now ? $0 : nil }
+  let stale = !weekly.isFresh(at: now)
+  return QuotaPillsState(
+    session: session?.remaining,
+    sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false,
+    weekly: weekly.remaining, stale: stale,
+    label: session != nil
+      // No-break spaces in French, as in the Windows texts.
+      ? tr("5h · Quota · 7d", "5\u{00A0}h\u{00A0}· Quota ·\u{00A0}7\u{00A0}j")
+      : monthly
+        ? tr("30d quota", "Quota\u{00A0}30\u{00A0}j") : tr("7d quota", "Quota 7\u{00A0}j"))
+}
+
+/// `QuotaPills` of the Windows app, shared as there by the side bar and the overview's harness
+/// list: the session pill, the label, the long-window pill, spread over the whole line. Without a
+/// session the side bar lines the label up with the harness name.
+struct QuotaPillsRow: View {
+  let quota: QuotaPillsState
+  var selected = false
+  var labelIndent: CGFloat = 0
+
   var body: some View {
-    @Bindable var store = store
-    Menu {
-      ForEach(QuotaSource.allCases) { source in
-        Button {
-          store.quotaSource = source
-        } label: {
-          HStack {
-            Text(source.label)
-            Spacer()
-            if let remaining = remainingQuota(
-              for: source, forecast: store.forecast(for: source.rawValue),
-              cursorAccount: store.summary?.cursorAccount,
-              claudeAccount: store.summary?.claudeAccount)
-            {
-              Text(menuBarQuotaText(remaining))
-            }
-          }
-        }
+    let lastReading = quota.stale || quota.sessionStale
+    HStack(spacing: 6) {
+      if let session = quota.session {
+        QuotaPill(remaining: session, stale: quota.sessionStale, selected: selected)
+        Spacer(minLength: 4)
       }
-    } label: {
-      Text(
-        menuBarQuotaText(
-          store.remainingPercent, stale: store.quotaIsStale(at: store.quotaCheckDate))
-      )
-      .monospacedDigit()
-      .fontWeight(.medium)
+      Text(quota.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        .padding(.leading, quota.session == nil ? labelIndent : 0)
+      Spacer(minLength: 4)
+      QuotaPill(remaining: quota.weekly, stale: quota.stale, selected: selected)
+    }
+    .burnTip(lastReading ? tr("Last reading", "Dernier relevé") : "")
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(lastReading ? tr("Last reading", "Dernier relevé") : "")
+  }
+}
+
+/// One quota pill of the Windows side bar: the share left, coloured by `quotaPillTone`; solid,
+/// white on its colour, on the selected row.
+struct QuotaPill: View {
+  let remaining: Double
+  let stale: Bool
+  var selected = false
+
+  var body: some View {
+    let colors = BurnTheme.pill(quotaPillTone(remaining: remaining, stale: stale))
+    Text(percentText(remaining.formatted(.appNumber.precision(.fractionLength(0)))))
+      .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+      .foregroundStyle(selected ? .white : colors.text)
+      .padding(.horizontal, 7).padding(.vertical, 2)
+      .background(selected ? colors.solid : colors.tint, in: Capsule())
       .fixedSize()
-    }
-    .menuIndicator(.visible)
-    .fixedSize()
-    .id(store.remainingPercent ?? -1)
-    .help("Quota shown in the menu bar")
-    .accessibilityLabel(
-      "\(store.quotaSource.label) \(menuBarQuotaText(store.remainingPercent))")
   }
 }
 
-struct QuotaSourceSettings: View {
+/// The settings, in the tabs of the Windows app; Accounts holds what the Windows tab does on a
+/// Mac.
+struct SettingsView: View {
+  var body: some View {
+    TabView {
+      Form { ThemeSettings() }
+        .formStyle(.grouped)
+        .tabItem { SettingsTab(tr("General", "Général"), "gearshape") }
+      Form {
+        Section(tr("Background", "Arrière-plan")) {
+          LoginItemSettings()
+          AppearanceSettings()
+        }
+        MenuBarSettings()
+        QuotaCollectionSettings()
+      }
+      .formStyle(.grouped)
+      // The app's own screen, empty as in Current device: the filled one is too much colour.
+      .tabItem { SettingsTab(tr("Background", "Arrière-plan"), glyph: "monitor") }
+      DataSettings()
+        .tabItem { SettingsTab(tr("Data", "Données"), "externaldrive") }
+      Form { AccountSettings() }
+        .formStyle(.grouped)
+        .tabItem { SettingsTab(tr("Accounts", "Comptes"), "creditcard") }
+      Form { UpdateSettings() }
+        .formStyle(.grouped)
+        .tabItem { SettingsTab(tr("Updates", "Mises à jour"), "arrow.down.circle") }
+      AboutSettings()
+        .tabItem { SettingsTab(tr("About", "À propos"), "info.circle") }
+    }
+    .frame(width: 560, height: 520)
+    .tint(BurnTheme.radar)
+  }
+}
+
+/// A tab of Settings, its icon in the colour theme's accent: macOS would draw it in the
+/// system's accent, as a template.
+private struct SettingsTab: View {
+  let title: String
+  var symbol: String?
+  var glyph: String?
+  init(_ title: String, _ symbol: String) {
+    self.title = title
+    self.symbol = symbol
+  }
+  /// One of the app's own glyphs (`Resources/Glyphs`) instead of an SF Symbol.
+  init(_ title: String, glyph: String) {
+    self.title = title
+    self.glyph = glyph
+  }
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      if let glyph {
+        Image(nsImage: accentGlyph(glyph, Palette.current))
+      } else if let symbol {
+        Image(nsImage: accentSymbol(symbol, Palette.current))
+      }
+    }
+  }
+}
+
+/// One of the app's glyphs drawn in a palette's accent, at the size of a Settings tab's icon.
+@MainActor func accentGlyph(_ name: String, _ palette: Palette) -> NSImage {
+  guard let glyph = TitleGlyphs.images[name] else { return NSImage() }
+  let color = palette.colors.accent.nsColor
+  // Drawn when shown, so the accent follows light or dark mode.
+  // The toolbar scales the image to its icon size: the margin gives the glyph the size of the
+  // SF Symbols beside it.
+  return NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+    glyph.draw(in: rect.insetBy(dx: 2.5, dy: 2.5))
+    color.set()
+    rect.fill(using: .sourceAtop)
+    return true
+  }
+}
+
+/// An SF Symbol drawn in a palette's accent, in light and dark mode.
+func accentSymbol(_ name: String, _ palette: Palette) -> NSImage {
+  guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
+    return NSImage()
+  }
+  let configuration = NSImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+    .applying(NSImage.SymbolConfiguration(paletteColors: [palette.colors.accent.nsColor]))
+  let image = symbol.withSymbolConfiguration(configuration) ?? symbol
+  image.isTemplate = false
+  return image
+}
+
+/// The Quotas card of the Windows Accounts tab.
+private struct AccountSettings: View {
   @Environment(UsageStore.self) private var store
+  /// Read by `CLIClient.renewsClaudeSignIn` on every CLI run.
+  @AppStorage("claudeRenew") private var claudeRenew = false
   var body: some View {
     @Bindable var store = store
-    Section("Menu bar quota") {
-      Picker("Show remaining", selection: $store.quotaSource) {
-        ForEach(QuotaSource.allCases) { source in
-          Text(source.label).tag(source)
-        }
-      }
+    Section("Quotas") {
+      // Shown off in offline mode, and kept for when it ends.
+      Toggle(
+        tr("Quota reading", "Lecture des quotas"),
+        isOn: Binding(get: { store.quotasOn }, set: { store.quotas = $0 })
+      )
+      .disabled(store.offline)
       Text(
-        "The flame in the menu bar and the window toolbar show this remaining percentage. Codex uses the live weekly account meter, Claude uses its weekly limit, and Cursor uses promotional credits while those remain, otherwise the included allowance."
+        store.offline
+          ? tr(
+            "Off in offline mode: quotas come from the Claude and Codex servers.",
+            "Désactivé en mode hors ligne : les quotas viennent des serveurs de Claude et Codex.")
+          : store.quotas
+            ? tr(
+              "Claude Code and Codex gauges are read online every minute.",
+              "Les jauges de Claude Code et Codex sont relues en ligne chaque minute.")
+            : tr(
+              "Quotas are no longer read or shown; their history is kept for when they come back.",
+              "Les quotas ne sont plus relus ni affichés ; leur historique est gardé pour la reprise."
+            )
+      )
+      .font(.caption).foregroundStyle(.secondary)
+      // Renewal only happens on an online quota reading: without one the switch has no effect.
+      Toggle(
+        tr("Renew the Claude Code sign-in", "Renouveler la connexion Claude Code"),
+        isOn: $claudeRenew
+      )
+      .disabled(!store.quotasOn)
+      Text(
+        store.quotasOn
+          ? tr(
+            "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time.",
+            "Garde le quota Claude lisible si vous n'utilisez que les apps Claude, sans la commande claude. Peut déconnecter cette commande si elle est ouverte en même temps."
+          )
+          : tr(
+            "No effect while quotas are not read online.",
+            "Sans effet tant que les quotas ne sont pas lus en ligne.")
       )
       .font(.caption).foregroundStyle(.secondary)
     }
   }
 }
 
-struct SettingsView: View {
-  var body: some View {
-    TabView {
-      Form {
-        LoginItemSettings()
-        AppearanceSettings()
-        QuotaSourceSettings()
-      }
-      .formStyle(.grouped)
-      .tabItem { Label("General", systemImage: "gearshape") }
-      DataSettings()
-        .tabItem { Label("Data", systemImage: "externaldrive") }
-      Form { QuotaCollectionSettings() }
-        .formStyle(.grouped)
-        .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
-      Form { UpdateSettings() }
-        .formStyle(.grouped)
-        .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
-      AboutSettings()
-        .tabItem { Label("About", systemImage: "flame") }
-    }
-    .frame(width: 560, height: 520)
-    .tint(BurnTheme.flame)
-  }
-}
+/// The Harnesses card of the Windows settings (`HarnessSettings.tsx`): the harnesses read, the
+/// ones turned off and the ones never seen, each read one with its switch.
+private struct HarnessSettings: View {
+  @Environment(UsageStore.self) private var store
+  @State private var activeOpen = true
+  @State private var disabledOpen = false
+  @State private var undetectedOpen = false
 
-private struct AboutSettings: View {
   var body: some View {
-    VStack(spacing: 14) {
-      Spacer()
-      Image(nsImage: AppLogo.window).resizable().interpolation(.high)
-        .frame(width: 96, height: 96)
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-        .accessibilityHidden(true)
-      VStack(spacing: 4) {
-        Text("Agent Burn").font(.system(size: 22, weight: .bold, design: .rounded))
-        Text("Version \(bundleVersionText())").font(.system(size: 12))
-          .foregroundStyle(.secondary).monospacedDigit()
+    let groups = store.harnessGroups
+    let lastActive = groups.active.count <= 1
+    Section(tr("Harnesses", "Harness")) {
+      group(tr("Active", "Actifs"), groups.active, open: $activeOpen) { id in
+        Toggle(read(id), isOn: Binding(get: { true }, set: { _ in disable(id) }))
+          .disabled(lastActive)
+          .burnTip(
+            lastActive
+              ? tr("At least one harness must stay active", "Au moins un harness doit rester actif")
+              : "")
       }
+      group(tr("Disabled", "Désactivés"), groups.disabled, open: $disabledOpen) { id in
+        Toggle(read(id), isOn: Binding(get: { false }, set: { _ in enable(id) }))
+      }
+      group(tr("Not detected", "Non détectés"), groups.undetected, open: $undetectedOpen)
       Text(
-        "Spend, tokens and subscription limits for your coding agents. Usage is read from local logs and never sent to an Agent Burn service."
+        tr(
+          "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas.",
+          "Un harness désactivé n'est plus lu (le scan est plus rapide) et disparaît des totaux et des quotas."
+        )
       )
-      .font(.system(size: 12)).foregroundStyle(.secondary)
-      .multilineTextAlignment(.center).frame(maxWidth: 380)
-      HStack(spacing: 10) {
-        Link(destination: URL(string: "https://agent-burn.melvynx.dev")!) {
-          Label("Website", systemImage: "safari")
-        }
-        Link(destination: URL(string: "https://github.com/Melvynx/agent-burn")!) {
-          Label("Source code", systemImage: "chevron.left.forwardslash.chevron.right")
-        }
-        Link(destination: URL(string: "https://agent-burn.melvynx.dev/docs")!) {
-          Label("Docs", systemImage: "book")
-        }
-      }
-      .buttonStyle(.bordered)
-      .controlSize(.regular)
-      Spacer()
-      Text("MIT licensed · Based on ccusage").font(.system(size: 11))
-        .foregroundStyle(.tertiary)
+      .font(.caption).foregroundStyle(.secondary)
     }
-    .padding(24)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func group(
+    _ title: String, _ ids: [String], open: Binding<Bool>,
+    control: ((String) -> some View)? = nil as ((String) -> EmptyView)?
+  ) -> some View {
+    DisclosureGroup(isExpanded: open) {
+      if ids.isEmpty {
+        Text(tr("None", "Aucun")).foregroundStyle(.secondary)
+      }
+      ForEach(ids, id: \.self) { id in
+        HStack(spacing: 8) {
+          HarnessIcon(agent: id, size: 18)
+          Text(harnessName(id))
+          Spacer()
+          if let control {
+            control(id).labelsHidden().toggleStyle(.switch).controlSize(.small)
+          }
+        }
+        .opacity(control == nil ? 0.6 : 1)
+      }
+    } label: {
+      // The whole title opens the group, as the Windows summary line does.
+      (Text(title) + Text(" (\(ids.count))").foregroundStyle(.secondary))
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        .onTapGesture { withAnimation { open.wrappedValue.toggle() } }
+    }
+  }
+
+  private func read(_ id: String) -> String {
+    tr("Read \(harnessName(id))", "Lire \(harnessName(id))")
+  }
+
+  private func disable(_ id: String) {
+    store.disabledHarnesses = (store.disabledHarnesses + [id]).sorted()
+  }
+
+  private func enable(_ id: String) {
+    store.disabledHarnesses.removeAll { $0 == id }
   }
 }
 
+/// The About tab of the Windows app.
+private struct AboutSettings: View {
+  private let repository = URL(string: "https://github.com/scarlabeboy/ai-usage-radar")!
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 14) {
+        Image(nsImage: AppLogo.window()).resizable().interpolation(.high)
+          .frame(width: 96, height: 96)
+          .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+          .accessibilityHidden(true)
+        VStack(spacing: 4) {
+          Text("AI Usage Radar").font(.system(size: 22, weight: .bold, design: .rounded))
+          Text("Version \(bundleVersionText())").font(.system(size: 12))
+            .foregroundStyle(.secondary).monospacedDigit()
+        }
+        Text(
+          tr(
+            "The usage and quotas of your AI coding agents, on your Mac.",
+            "L'usage et les quotas de vos agents de code IA, sur votre Mac.")
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary)
+        .multilineTextAlignment(.center).frame(maxWidth: 380)
+        // Filled in the accent, as `.btn.primary` on Windows.
+        Link(destination: repository) {
+          Text(tr("GitHub repository ↗", "Dépôt GitHub ↗")).foregroundStyle(BurnTheme.onAccent)
+        }
+        .buttonStyle(.borderedProminent).tint(BurnTheme.radar).controlSize(.regular)
+        // Where the app comes from, and whose logos it shows: below, smaller, apart from it.
+        VStack(spacing: 8) {
+          Text(tr("Origins", "Origines")).font(.system(size: 12, weight: .semibold))
+          Text(
+            tr(
+              "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas.",
+              "Basée sur Agent Burn de Melvynx (licence MIT) : les coûts viennent de son CLI, adapté ici. Le fork Windows d'Agent Burn de David a inspiré certaines idées."
+            )
+          )
+          .foregroundStyle(.secondary)
+          HStack(spacing: 4) {
+            // Links in the accent, as `.link` on Windows.
+            Link("Agent Burn ↗", destination: URL(string: "https://github.com/Melvynx/agent-burn")!)
+              .foregroundStyle(BurnTheme.radar)
+            Text("·").foregroundStyle(.secondary)
+            Link("DavidSZD ↗", destination: URL(string: "https://github.com/DavidSZD/agent-burn")!)
+              .foregroundStyle(BurnTheme.radar)
+          }
+          Text("Logos").font(.system(size: 12, weight: .semibold)).padding(.top, 6)
+          Text(
+            tr(
+              "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers.",
+              "Agents : les logos de Claude Code, Codex et des autres restent les marques de leurs propriétaires ; ils servent seulement à identifier les agents lus et n'impliquent aucun soutien. AI Usage Radar n'est lié à aucun de leurs éditeurs."
+            )
+          )
+          .foregroundStyle(.secondary)
+          Link(
+            tr("Credits and licenses ↗", "Crédits et licences ↗"),
+            destination: URL(string: repository.absoluteString + "#readme")!
+          )
+          .foregroundStyle(BurnTheme.radar)
+        }
+        .font(.system(size: 11)).multilineTextAlignment(.center).frame(maxWidth: 420)
+        .padding(.top, 12)
+      }
+      .padding(24)
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+/// The Data tab of the Windows app.
 private struct DataSettings: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     @Bindable var store = store
     Form {
-      Section("Data source") {
-        TextField("CLI executable", text: $store.customPath, prompt: Text("Bundled agent-burn"))
-          .help("Absolute path to the native agent-burn executable")
-        Button("Choose executable…") {
-          let panel = NSOpenPanel()
-          panel.canChooseDirectories = false
-          panel.allowsMultipleSelection = false
-          panel.message = "Choose the native agent-burn executable."
-          if panel.runModal() == .OK, let url = panel.url { store.customPath = url.path }
+      // The refresh comes first: under the offline switch it would look governed by it.
+      Section(tr("Data", "Données")) {
+        Picker(
+          tr("Refresh usage automatically", "Actualiser l'usage automatiquement"),
+          selection: $store.refreshMinutes
+        ) {
+          ForEach(refreshChoices, id: \.self) { minutes in
+            Text(
+              minutes == 0
+                ? tr("Never", "Jamais")
+                : tr("Every \(minutes) minutes", "Toutes les \(minutes) minutes")
+            ).tag(minutes)
+          }
         }
-        Toggle("Use cached pricing and limits", isOn: $store.offline)
         Text(
-          "Cached mode skips live subscription requests. Otherwise, the CLI may contact pricing and harness providers."
+          store.refreshMinutes > 0
+            ? tr(
+              "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server.",
+              "Relit les journaux des harness toutes les \(store.refreshMinutes) minutes : continue aussi en mode hors ligne, sauf pour Cursor, lu sur son serveur."
+            )
+            : tr(
+              "No regular reading: only at startup or with ⟳.",
+              "Pas de relecture régulière : seulement au démarrage ou avec ⟳.")
+        )
+        .font(.caption).foregroundStyle(.secondary)
+        Toggle(tr("Offline mode", "Mode hors ligne"), isOn: $store.offline)
+        Text(
+          store.offline
+            ? tr(
+              "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not.",
+              "Activé : quotas et mises à jour suspendus, coûts calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $). Les journaux des harness restent lus ; Cursor, lu sur son serveur, ne l'est plus."
+            )
+            : tr(
+              "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0).",
+              "Désactivé : quotas, tarifs du jour et mises à jour sont lus en ligne. Activé, plus aucun appel réseau, et les coûts sont calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $)."
+            )
         )
         .font(.caption).foregroundStyle(.secondary)
       }
-      Section("Log folders") {
-        TextField("Codex homes", text: $store.codexHomes, axis: .vertical)
-          .lineLimit(2...4).font(.system(.caption, design: .monospaced))
-        Text(
-          "Comma-separated Codex folders. The normal ~/.codex folder is included alongside the launching profile. Sessions and archived sessions are read by the CLI."
-        )
-        .font(.caption).foregroundStyle(.secondary)
-      }
-      Section("Refresh") {
-        Picker("Automatically refresh", selection: $store.refreshMinutes) {
-          Text("Every minute").tag(1)
-          Text("Every 5 minutes").tag(5)
-          Text("Every 15 minutes").tag(15)
-          Text("Every 30 minutes").tag(30)
-        }
-        Button(store.isLoading ? "Refreshing…" : "Apply and refresh") {
-          Task { await store.refreshAll() }
-        }
-      }
+      HarnessSettings()
+      DataFolderSettings()
+      DeviceSettings()
     }
     .formStyle(.grouped)
+  }
+}
+
+/// The Data folders card of the Windows app (`DataFolderSettings.tsx`): more Claude Code and
+/// Codex folders, each checked to hold that harness's data before it is added.
+private struct DataFolderSettings: View {
+  @Environment(UsageStore.self) private var store
+  /// Kept as what writes it, so it follows a change of language.
+  @State private var refused: (() -> String)?
+
+  var body: some View {
+    Section(tr("Data folders", "Dossiers de données")) {
+      ForEach(extraFolderKinds, id: \.harness) { kind in
+        let name = harnessName(kind.harness)
+        LabeledContent {
+          Button(tr("Add a folder…", "Ajouter un dossier…")) {
+            add(kind.harness, marks: kind.marks)
+          }
+        } label: {
+          Text(tr("More \(name) folders", "Autres dossiers \(name)"))
+          Text(
+            tr(
+              "Read besides the usual one; each must hold a \(kind.marks[0]) folder",
+              "Lus en plus du dossier habituel ; chacun doit contenir un dossier \(kind.marks[0])"))
+        }
+        ForEach(store.extraFolders[kind.harness] ?? [], id: \.self) { path in
+          HStack {
+            Text(path).font(.system(.caption, design: .monospaced)).lineLimit(1)
+              .truncationMode(.middle).help(path)
+            Spacer()
+            Button {
+              store.extraFolders[kind.harness]?.removeAll { $0 == path }
+            } label: {
+              Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless).accessibilityLabel(tr("Remove \(path)", "Retirer \(path)"))
+          }
+        }
+      }
+      if let refused {
+        Text(refused()).font(.caption).foregroundStyle(.red)
+      }
+      Text(
+        tr(
+          "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. Removing a folder does not remove the days already kept in the history.",
+          "Seuls l'usage et les coûts sont lus dans ces dossiers. Les quotas et le forfait restent ceux de la connexion habituelle, pour ne jamais mélanger le quota d'un autre compte. Retirer un dossier ne retire pas les jours déjà gardés dans l'historique."
+        )
+      )
+      .font(.caption).foregroundStyle(.secondary)
+    }
+  }
+
+  private func add(_ harness: String, marks: [String]) {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
+    guard folderHoldsData(harness: harness, path: path) else {
+      let name = harnessName(harness)
+      let mark = marks[0]
+      refused =
+        path.contains(",") || path != path.trimmingCharacters(in: .whitespacesAndNewlines)
+        ? {
+          tr(
+            "That folder's path has a comma or ends with a space, which the reading cannot pass on: it was not added.",
+            "Le chemin de ce dossier contient une virgule ou finit par une espace, que la lecture ne permet pas : il n'a pas été ajouté."
+          )
+        }
+        : {
+          tr(
+            "That folder holds no \(name) data (no \(mark) folder inside): it was not added.",
+            "Ce dossier ne contient pas de données \(name) (pas de dossier \(mark)) : il n'a pas été ajouté."
+          )
+        }
+      return
+    }
+    refused = nil
+    let current = store.extraFolders[harness] ?? []
+    if !current.contains(path) { store.extraFolders[harness] = current + [path] }
   }
 }

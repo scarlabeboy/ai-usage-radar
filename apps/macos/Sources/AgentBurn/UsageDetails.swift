@@ -56,7 +56,10 @@ struct QuotaSummary: View {
       remainingLabel
       if let paceText {
         StatusBadge(text: paceText, color: paceColor)
-          .help("Recorded remaining minus even pace at the latest reading.")
+          .burnTip(
+            tr(
+              "Recorded remaining minus even pace at the latest reading.",
+              "Restant relevé moins un rythme régulier, au dernier relevé."))
       }
       remainingBar
     }
@@ -70,7 +73,10 @@ struct QuotaSummary: View {
         VStack(alignment: .trailing, spacing: 6) {
           if let paceText {
             StatusBadge(text: paceText, color: paceColor)
-              .help("Recorded remaining minus even pace at the latest reading.")
+              .burnTip(
+                tr(
+                  "Recorded remaining minus even pace at the latest reading.",
+                  "Restant relevé moins un rythme régulier, au dernier relevé."))
           }
           Text("\(style.resetTitle) \(quotaTimeLeft(forecast, now: now))")
             .font(.system(size: 12))
@@ -81,13 +87,16 @@ struct QuotaSummary: View {
             .foregroundStyle(muted)
             .monospacedDigit()
             .lineLimit(1)
-            .help(style.resetHelp)
+            .burnTip(style.resetHelp)
           if let availableResets {
             Text(availableResets == 1 ? "1 reset" : "\(availableResets) resets")
               .font(.system(size: 12, weight: .medium))
               .foregroundStyle(BurnTheme.ink)
               .lineLimit(1)
-              .help("Codex rate-limit resets you can redeem now.")
+              .burnTip(
+                tr(
+                  "Codex rate-limit resets you can redeem now.",
+                  "Resets de limite Codex utilisables maintenant."))
           }
         }
         .accessibilityElement(children: .combine)
@@ -117,29 +126,33 @@ struct QuotaSummary: View {
           .lineLimit(1)
           .minimumScaleFactor(0.7)
         if !compact {
-          Text("remaining").font(.system(size: 13)).foregroundStyle(muted).fixedSize()
+          Text(tr("remaining", "restants")).font(.system(size: 13)).foregroundStyle(muted)
+            .fixedSize()
         }
       }
     }
-    .help(
-      "Updated \(forecast.observedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute().second()))"
+    .burnTip(
+      tr("Updated ", "Mis à jour le ")
+        + forecast.observedAt.formatted(
+          .appDateTime.month(.abbreviated).day().hour().minute().second())
     )
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("Remaining quota")
+    .accessibilityLabel(tr("Remaining quota", "Quota restant"))
     .accessibilityValue(quotaChartPercentLabel(forecast.remaining))
   }
 
   @ViewBuilder private var staleMark: some View {
     Image(systemName: "clock.badge.exclamationmark")
       .foregroundStyle(.orange)
-      .help(staleHelp ?? "Showing the last known reading. Update pending.")
-      .accessibilityLabel("Last known quota; update pending")
+      .burnTip(staleHelp ?? lastKnownReadingText)
+      .accessibilityLabel(
+        tr("Last known quota; update pending", "Dernier quota connu ; mise à jour en attente"))
   }
 
   /// Weekday reads faster than a date inside one window; beyond six days it would be ambiguous.
   private var resetDetail: String {
     forecast.reset.timeIntervalSince(now) < 6 * 86_400
-      ? forecast.reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+      ? forecast.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
       : quotaDayLabel(forecast.reset)
   }
 
@@ -150,32 +163,42 @@ struct QuotaSummary: View {
         detail: resetDetail,
         help: "\(style.resetHelp) \(quotaDateText(forecast.reset)).")
       row(
-        "Used",
-        "\(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(1))))%",
-        detail: "since \(quotaDayLabel(forecast.start))",
+        tr("Used", "Utilisé"),
+        "\(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(1)))))",
+        detail: tr("since ", "depuis le ") + quotaDayLabel(forecast.start),
         help: style.usedHelp
       )
       row(
-        "Daily",
-        "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day",
-        help: "Remaining quota divided by the time until reset.")
+        tr("Daily", "Par jour"),
+        percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1))))
+          + tr("\u{00A0}/ day", "\u{00A0}/ jour"),
+        help: tr(
+          "Remaining quota divided by the time until reset.",
+          "Quota restant divisé par le temps jusqu'au reset."))
       if let dollars = quotaDollarsPerPercentLabel(rates?.dollarsPerPercent) {
         row(
-          "Avg $ / %", dollars,
+          tr("Avg $ / %", "$ moyen / %"), dollars,
           detail: quotaTokensPerUnitLabel(rates?.tokensPerDollar, unit: "$"),
           help:
-            "API-equivalent spend this cycle divided by used quota percent. Tokens / $ uses logged tokens for the same days, or the last 30 days of model usage when cycle tokens are missing."
+            tr(
+              "API-equivalent spend this cycle divided by used quota percent. Tokens / $ uses logged tokens for the same days, or the last 30 days of model usage when cycle tokens are missing.",
+              "Dépense équivalente API de ce cycle divisée par la part de quota utilisée. Tokens / $ prend les tokens journalisés des mêmes jours, ou les 30 derniers jours d'usage des modèles si ceux du cycle manquent."
+            )
         )
       } else if let tokensPer = quotaTokensPerUnitLabel(rates?.tokensPerDollar, unit: "$") {
         row(
-          "Avg tokens / $", tokensPer,
-          help: "Logged tokens divided by API-equivalent spend.")
+          tr("Avg tokens / $", "Tokens moyens / $"), tokensPer,
+          help: tr(
+            "Logged tokens divided by API-equivalent spend.",
+            "Tokens journalisés divisés par la dépense équivalente API."))
       }
       if let available = availableResets {
         row(
           "Resets", "\(available)",
-          detail: "banked",
-          help: "Codex rate-limit resets you can redeem now.")
+          detail: tr("banked", "en stock"),
+          help: tr(
+            "Codex rate-limit resets you can redeem now.",
+            "Resets de limite Codex utilisables maintenant."))
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 9)
@@ -208,7 +231,7 @@ struct QuotaSummary: View {
       }
     }
     .font(.system(size: 12))
-    .help(help)
+    .burnTip(help)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(title)
     .accessibilityValue(detail.map { "\(value). \($0)" } ?? value)
@@ -224,6 +247,7 @@ struct DailySpendChart: View {
   var showsGranularity = true
   @State private var selected: Date?
   @State private var granularityOverride: SpendGranularity?
+  @State private var plotWidth: CGFloat = 0
   private var points: [(date: Date, usage: DailyUsage)] {
     days.compactMap { usage in
       guard let date = usageDayDate(usage.date) else { return nil }
@@ -237,6 +261,13 @@ struct DailySpendChart: View {
     }
     let today = Calendar(identifier: .gregorian).startOfDay(for: .now)
     return today...today
+  }
+  private var plotDomain: ClosedRange<Date> {
+    spendPlotDomain(scale, granularity: effective, calendar: spendCalendar())
+  }
+  private var barWidth: MarkDimension {
+    let slots = spendSlotCount(plotDomain, granularity: effective, calendar: spendCalendar())
+    return chartBarWidth(plotWidth: plotWidth, slots: slots).map { .fixed($0) } ?? .automatic
   }
   private var spanDays: Int { spendSpanDays(lower: scale.lowerBound, upper: scale.upperBound) }
   private var effective: SpendGranularity {
@@ -255,14 +286,14 @@ struct DailySpendChart: View {
       )
     }
   }
-  private var headerTitle: String { showsGranularity ? effective.spendTitle : title }
+  private var headerTitle: String { showsGranularity ? tr("Spend", "Dépense") : title }
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        SectionLabel(title: headerTitle, detail: "API-equivalent USD")
+        SectionLabel(title: headerTitle, detail: tr("API-equivalent USD", "USD équivalent API"))
         Spacer()
         if showsGranularity {
-          Picker("Granularity", selection: granularityBinding) {
+          Picker(tr("Granularity", "Granularité"), selection: granularityBinding) {
             ForEach(SpendGranularity.allCases) { option in
               Text(option.label).tag(option)
             }
@@ -270,10 +301,10 @@ struct DailySpendChart: View {
           .pickerStyle(.segmented)
           .frame(width: 220)
           .labelsHidden()
-          .accessibilityLabel("Spend granularity")
+          .accessibilityLabel(tr("Spend granularity", "Granularité de la dépense"))
         }
         if let scope {
-          Picker("Models", selection: scope) {
+          Picker(tr("Models", "Modèles"), selection: scope) {
             ForEach(CursorModelScope.allCases) { option in
               Text(option.label).tag(option)
             }
@@ -281,14 +312,15 @@ struct DailySpendChart: View {
           .pickerStyle(.segmented)
           .frame(maxWidth: 240)
           .labelsHidden()
-          .accessibilityLabel("Daily spend models")
+          .accessibilityLabel(tr("Daily spend models", "Modèles de la dépense quotidienne"))
         }
       }
       Chart {
         ForEach(buckets, id: \.usage.id) { bucket in
           BarMark(
-            x: .value("Day", bucket.date, unit: effective.unit),
-            y: .value("Usage", bucket.usage.cost)
+            x: .value("Day", bucket.date, unit: effective.unit, calendar: spendCalendar()),
+            y: .value("Usage", bucket.usage.cost),
+            width: barWidth
           )
           .foregroundStyle(color).cornerRadius(3)
           .accessibilityLabel(bucket.usage.date).accessibilityValue(currency(bucket.usage.cost))
@@ -298,7 +330,13 @@ struct DailySpendChart: View {
         }
       }
       .chartXSelection(value: $selected)
-      .chartXScale(domain: scale)
+      .chartXScale(domain: plotDomain)
+      .readingPlotWidth(
+        $plotWidth,
+        axisLabels: spendAxisLabels(
+          in: plotDomain, granularity: effective, calendar: spendCalendar()
+        ).map { ($0.middle, $0.text(effective)) }, labelColor: BurnTheme.muted
+      )
       .chartYAxis {
         AxisMarks(position: .leading) { _ in
           AxisGridLine().foregroundStyle(BurnTheme.line)
@@ -306,14 +344,9 @@ struct DailySpendChart: View {
         }
       }
       .chartXAxis {
-        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-          if effective == .monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year()).foregroundStyle(
-              BurnTheme.muted)
-          } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(
-              BurnTheme.muted)
-          }
+        // Keeps the row of the labels, which `readingPlotWidth` draws centred on their bars.
+        AxisMarks(values: [plotDomain.lowerBound]) { _ in
+          AxisValueLabel { Text("0").foregroundStyle(.clear).accessibilityHidden(true) }
         }
       }
       .frame(height: 150)
@@ -330,19 +363,24 @@ struct HarnessSpendDetails: View {
     VStack(alignment: .leading, spacing: 26) {
       if !report.daily.isEmpty {
         DailySpendChart(
-          title: "Daily usage · current cycle", days: report.daily,
+          title: tr("Daily usage · current cycle", "Usage quotidien · cycle en cours"),
+          days: report.daily,
           color: BurnTheme.color(for: report.agent))
       }
       if let mix = report.spendMix, !mix.isEmpty {
         VStack(alignment: .leading, spacing: 14) {
-          SectionLabel(title: "Spend by token type", detail: "Past 30 days")
+          SectionLabel(
+            title: tr("Spend by token type", "Dépense par type de token"),
+            detail: tr("Past 30 days", "30 derniers jours"))
           ForEach(mix) { category in
             HStack {
               Text(category.label.capitalized).frame(maxWidth: .infinity, alignment: .leading)
               Text(tokens(category.tokens)).foregroundStyle(BurnTheme.muted).frame(
                 width: 85, alignment: .trailing)
-              Text("\(category.costPercent.formatted(.number.precision(.fractionLength(1))))%")
-                .foregroundStyle(BurnTheme.muted).frame(width: 60, alignment: .trailing)
+              Text(
+                "\(percentText(category.costPercent.formatted(.appNumber.precision(.fractionLength(1)))))"
+              )
+              .foregroundStyle(BurnTheme.muted).frame(width: 60, alignment: .trailing)
               Text(currency(category.costUSD)).frame(width: 90, alignment: .trailing)
             }.font(.system(size: 12)).monospacedDigit()
           }
@@ -350,34 +388,46 @@ struct HarnessSpendDetails: View {
       }
       if let trend = report.weeklyTrend, !trend.isEmpty {
         DailySpendChart(
-          title: "Weekly trend", days: trend.map { DailyUsage(date: $0.weekStart, cost: $0.cost) },
+          title: tr("Weekly trend", "Tendance hebdomadaire"),
+          days: trend.map { DailyUsage(date: $0.weekStart, cost: $0.cost) },
           color: BurnTheme.color(for: report.agent), showsGranularity: false)
       }
       if let estimate = report.estimate {
         VStack(alignment: .leading, spacing: 14) {
-          SectionLabel(title: "Quota value estimate", detail: "Based on current cycle")
-          detail("Full quota value", currency(estimate.fullQuotaValue))
-          if let dollars = quotaDollarsPerPercentLabel(estimate.fullQuotaValue / 100) {
-            detail("Average $ / %", dollars)
-          }
-          detail("Monthly quota value", currency(estimate.monthlyValue))
+          SectionLabel(
+            title: tr("Quota value estimate", "Estimation de la valeur du quota"),
+            detail: tr("Based on current cycle", "D'après le cycle en cours"))
           detail(
-            "Projected quota consumption",
-            "\(estimate.projectedUsePercent.formatted(.number.precision(.fractionLength(0))))%")
+            tr("Full quota value", "Valeur du quota complet"), currency(estimate.fullQuotaValue))
+          if let dollars = quotaDollarsPerPercentLabel(estimate.fullQuotaValue / 100) {
+            detail(tr("Average $ / %", "Moyenne $ / %"), dollars)
+          }
+          detail(
+            tr("Monthly quota value", "Valeur mensuelle du quota"), currency(estimate.monthlyValue))
+          detail(
+            tr("Projected quota consumption", "Consommation projetée du quota"),
+            "\(percentText(estimate.projectedUsePercent.formatted(.appNumber.precision(.fractionLength(0)))))"
+          )
           if let multiple = estimate.valueMultiple {
             detail(
-              "Quota value / plan price",
-              "\(multiple.formatted(.number.precision(.fractionLength(1))))×")
+              tr("Quota value / plan price", "Valeur du quota / prix du forfait"),
+              "\(multiple.formatted(.appNumber.precision(.fractionLength(1))))×")
           }
         }
       }
       if let images = report.imageGenerations, report.agent == "codex" {
         VStack(alignment: .leading, spacing: 14) {
-          SectionLabel(title: "Image generations", detail: "Past 30 days")
-          detail("Generated images", images.count.formatted())
-          detail("Estimated image cost", currency(images.estimatedCost))
+          SectionLabel(
+            title: tr("Image generations", "Générations d'images"),
+            detail: tr("Past 30 days", "30 derniers jours"))
+          detail(tr("Generated images", "Images générées"), images.count.formatted(.appNumber))
+          detail(
+            tr("Estimated image cost", "Coût estimé des images"), currency(images.estimatedCost))
           Text(
-            "\(currency(images.pricePerImageEstimate)) per image estimate. Separate from token usage."
+            tr(
+              "\(currency(images.pricePerImageEstimate)) per image estimate. Separate from token usage.",
+              "Estimation : \(currency(images.pricePerImageEstimate)) par image. Compté à part des tokens."
+            )
           )
           .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
         }
@@ -400,9 +450,9 @@ struct SourceUsageView: View {
   let agent: String
   var compact = false
   @State private var cursorScope = CursorModelScope.allModels
-  private var usage: AgentUsage? { store.summary?.agents.first { $0.agent == agent } }
+  private var usage: AgentUsage? { store.ownSummary?.agents.first { $0.agent == agent } }
   private var subscription: SubscriptionAgent? {
-    store.summary?.subscription?.agents.first { $0.agent == agent }
+    store.ownSummary?.subscription?.agents.first { $0.agent == agent }
   }
 
   var body: some View {
@@ -411,7 +461,9 @@ struct SourceUsageView: View {
         HarnessIcon(agent: agent, size: 28)
         VStack(alignment: .leading, spacing: 2) {
           Text(harnessName(agent)).font(.system(size: 15, weight: .semibold))
-          Text(subscription?.plan ?? "Harness usage").font(.system(size: 11)).foregroundStyle(
+          Text(subscription?.plan ?? tr("Harness usage", "Usage du harness")).font(
+            .system(size: 11)
+          ).foregroundStyle(
             BurnTheme.quotaMuted)
         }
         Spacer()
@@ -420,7 +472,7 @@ struct SourceUsageView: View {
       .padding(.horizontal, 4)
       if let error = store.errors["summary"] { ReportNotice(message: error) }
       if let usage {
-        if agent == "cursor", cursorHasPromotionalCredits(store.summary?.cursorAccount),
+        if agent == "cursor", cursorHasPromotionalCredits(store.ownSummary?.cursorAccount),
           let forecast = store.forecast(for: "cursor")
         {
           VStack(alignment: .leading, spacing: 14) {
@@ -432,7 +484,7 @@ struct SourceUsageView: View {
               stale: !forecast.isFresh(at: store.quotaCheckDate)
                 || store.quotaError(for: "cursor") != nil,
               staleHelp: store.quotaError(for: "cursor")
-                ?? "Showing the last known reading. Update pending.",
+                ?? lastKnownReadingText,
               compact: compact,
               rates: store.blendRates(for: "cursor"),
               style: .promotionalCredits)
@@ -447,53 +499,59 @@ struct SourceUsageView: View {
           }
           .burnCard(padding: 14, radius: 12)
         } else if agent == "cursor" {
-          CursorAccountView(account: store.summary?.cursorAccount, plan: subscription)
+          CursorAccountView(account: store.ownSummary?.cursorAccount, plan: subscription)
         } else if agent == "claude" {
-          ClaudeAccountView(account: store.summary?.claudeAccount, plan: subscription)
+          ClaudeAccountView(account: store.ownSummary?.claudeAccount)
         }
         HStack(spacing: 10) {
           MetricTile(
-            title: "Spend", value: currency(usage.totalCost),
-            detail: store.period.label + " · API-equivalent", symbol: "dollarsign",
+            title: tr("Spend", "Dépense"), value: currency(usage.totalCost),
+            detail: store.effectivePeriod.label + " · " + tr("API-equivalent", "équivalent API"),
+            symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
           MetricTile(
-            title: "Tokens", value: tokens(usage.totalTokens), detail: "Input, output and cache",
-            symbol: "square.stack.3d.up.fill", tint: .blue, compact: true
+            title: "Tokens", value: tokens(usage.totalTokens),
+            detail: tr("Input, output and cache", "Entrée, sortie et cache"),
+            symbol: "tokens", tint: BurnTheme.tokens, compact: true
           )
           .burnCard(padding: 12, radius: 12)
           if !compact, let price = subscription?.pricePerMonth {
             MetricTile(
-              title: "Monthly plan", value: currency(price), detail: subscription?.plan ?? "",
-              symbol: "creditcard.fill", tint: .purple, compact: true
+              title: tr("Monthly plan", "Forfait mensuel"), value: currency(price),
+              detail: subscription?.plan ?? "",
+              symbol: "subscription", tint: BurnTheme.subscription, compact: true
             )
             .burnCard(padding: 12, radius: 12)
           }
         }
         if let daily = usage.daily, !daily.isEmpty,
-          !(compact && cursorHasPromotionalCredits(store.summary?.cursorAccount))
+          !(compact && cursorHasPromotionalCredits(store.ownSummary?.cursorAccount))
         {
           DailySpendChart(
-            title: "Daily usage",
-            days: agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            title: tr("Daily usage", "Usage quotidien"),
+            days: agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? dailyUsage(daily, scope: cursorScope) : daily,
             color: BurnTheme.color(for: agent),
-            scope: agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            scope: agent == "cursor"
+              && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? $cursorScope : nil,
-            domain: store.chartDomain
+            domain: store.ownChartDomain
           )
           .burnCard(padding: 14, radius: 12)
         }
         if let models = usage.models, !models.isEmpty {
           let shown =
-            agent == "cursor" && !cursorHasPromotionalCredits(store.summary?.cursorAccount)
+            agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
             ? modelUsage(models, scope: cursorScope) : models
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: "Model breakdown", detail: store.period.label)
+            SectionLabel(
+              title: tr("Model breakdown", "Répartition par modèle"),
+              detail: store.effectivePeriod.label)
             ForEach(Array(shown.prefix(compact ? 3 : shown.count))) { model in
               HStack {
-                Text(model.model).lineLimit(1).help(model.model)
+                Text(model.model).lineLimit(1).burnTip(model.model)
                 Spacer()
                 Text(tokens(model.totalTokens)).foregroundStyle(BurnTheme.muted)
                 Text(currency(model.totalCost)).frame(width: 90, alignment: .trailing)
@@ -504,11 +562,14 @@ struct SourceUsageView: View {
         }
         if !compact, let breakdown = usage.tokenBreakdown {
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: "Token breakdown", detail: store.period.label)
+            SectionLabel(
+              title: tr("Token breakdown", "Répartition des tokens"),
+              detail: store.effectivePeriod.label)
             ForEach(
               [
-                ("input", "Input"), ("output", "Output"), ("cacheWrite", "Cache write"),
-                ("cacheRead", "Cache read"),
+                ("input", tr("Input", "Entrée")), ("output", tr("Output", "Sortie")),
+                ("cacheWrite", tr("Cache write", "Écriture cache")),
+                ("cacheRead", tr("Cache read", "Lecture cache")),
               ], id: \.0
             ) { key, label in
               HStack {
@@ -524,10 +585,16 @@ struct SourceUsageView: View {
       } else {
         ReportNotice(
           message: store.isLoading
-            ? "Reading harness usage…"
+            ? tr("Reading harness usage…", "Lecture de l'usage du harness…")
             : agent == "cursor" && store.offline
-              ? "Cursor usage requires its dashboard connection. Turn off cached mode in Settings to load it."
-              : "No usage found for this period. Choose a longer range and check that the harness is signed in."
+              ? tr(
+                "Cursor usage requires its dashboard connection. Turn off cached mode in Settings to load it.",
+                "L'usage de Cursor demande la connexion à son tableau de bord. Désactivez le mode hors ligne dans les Réglages pour le charger."
+              )
+              : tr(
+                "No usage found for this period. Choose a longer range and check that the harness is signed in.",
+                "Aucun usage trouvé sur cette période. Choisissez une période plus longue et vérifiez que le harness est connecté."
+              )
         )
       }
     }
@@ -539,9 +606,11 @@ struct PeriodPicker: View {
   var width: CGFloat = 160
   var body: some View {
     @Bindable var store = store
-    Picker("Period", selection: $store.period) {
+    Picker(tr("Period", "Période"), selection: $store.period) {
       ForEach(UsagePeriod.allCases) { period in Text(period.label).tag(period) }
-    }.labelsHidden().frame(width: width)
+    }
+    // Wider in French: "Depuis le jour du reset" is longer than any English period.
+    .labelsHidden().frame(width: Lang.current == .fr ? width + 45 : width)
   }
 }
 
@@ -549,14 +618,19 @@ struct QuotaChartRangePicker: View {
   @Binding var range: QuotaChartRange
   var width: CGFloat = 132
   var body: some View {
-    Picker("Quota chart range", selection: $range) {
+    Picker(tr("Quota chart range", "Plage du graphique de quota"), selection: $range) {
       ForEach(QuotaChartRange.allCases) { range in Text(range.label).tag(range) }
     }
     .labelsHidden()
     .pickerStyle(.menu)
     .controlSize(.small)
-    .frame(width: width)
-    .help("Changes only the weekly quota chart. Spend period stays independent.")
-    .accessibilityLabel("Quota chart range")
+    // Wider in French: "Du reset à aujourd'hui" is longer than any English range.
+    .frame(width: Lang.current == .fr ? width + 30 : width)
+    .burnTip(
+      tr(
+        "Changes only the quota chart. Spend period stays independent.",
+        "Ne change que le graphique de quota. La période des dépenses reste indépendante.")
+    )
+    .accessibilityLabel(tr("Quota chart range", "Plage du graphique de quota"))
   }
 }

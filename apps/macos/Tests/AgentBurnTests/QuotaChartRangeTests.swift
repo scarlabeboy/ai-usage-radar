@@ -319,10 +319,10 @@ private func utcDate(year: Int = 2027, month: Int = 1, day: Int, hour: Int = 0) 
   let marks = (8...15).map { utcDate(day: $0) }
   #expect(
     quotaChartAxisLabel(marks[0], range: .rte, marks: marks, compact: true, calendar: utc)
-      == marks[0].formatted(.dateTime.month(.abbreviated).day()))
+      == marks[0].formatted(.appDateTime.month(.abbreviated).day()))
   #expect(
     quotaChartAxisLabel(marks[1], range: .rte, marks: marks, compact: true, calendar: utc)
-      == marks[1].formatted(.dateTime.day()))
+      == marks[1].formatted(.appDateTime.day()))
 }
 
 @Test func quotaChartYearWindowKeepsAHandfulOfMonthAxisDates() {
@@ -335,7 +335,7 @@ private func utcDate(year: Int = 2027, month: Int = 1, day: Int, hour: Int = 0) 
   #expect(marks.count >= 2)
   #expect(
     quotaChartAxisLabel(marks[0], range: .rte, marks: marks)
-      == marks[0].formatted(.dateTime.month(.abbreviated)))
+      == marks[0].formatted(.appDateTime.month(.abbreviated)))
 }
 
 @Test func quotaChartMonthRangeSpacesAxisDates() {
@@ -355,7 +355,7 @@ private func utcDate(year: Int = 2027, month: Int = 1, day: Int, hour: Int = 0) 
   let marks = (8...15).map { utcDate(day: $0) }
   #expect(
     quotaChartAxisLabel(marks[1], range: .rte, marks: marks, calendar: utc)
-      == marks[1].formatted(.dateTime.weekday(.abbreviated).day()))
+      == marks[1].formatted(.appDateTime.weekday(.abbreviated).day()))
 }
 
 @Test func quotaChartAxisLabelUsesMonthOnTheFirstMarkAndDayOne() {
@@ -364,13 +364,13 @@ private func utcDate(year: Int = 2027, month: Int = 1, day: Int, hour: Int = 0) 
   #expect(marks.count == 31)
   #expect(
     quotaChartAxisLabel(marks[0], range: .month, marks: marks, calendar: utc)
-      == marks[0].formatted(.dateTime.month(.abbreviated).day()))
+      == marks[0].formatted(.appDateTime.month(.abbreviated).day()))
   #expect(
     quotaChartAxisLabel(marks[1], range: .month, marks: marks, calendar: utc)
-      == marks[1].formatted(.dateTime.day()))
+      == marks[1].formatted(.appDateTime.day()))
   #expect(
     quotaChartAxisLabel(utcDate(month: 1, day: 1), range: .month, marks: marks, calendar: utc)
-      == utcDate(month: 1, day: 1).formatted(.dateTime.month(.abbreviated).day()))
+      == utcDate(month: 1, day: 1).formatted(.appDateTime.month(.abbreviated).day()))
 }
 
 @Test func quotaRecordedLineConnectsLimitAcrossCollectorGaps() {

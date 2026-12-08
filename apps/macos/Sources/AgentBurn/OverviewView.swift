@@ -6,24 +6,26 @@ struct OverviewView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .center) {
-        Text("Overview").font(.system(size: 15, weight: .semibold))
+        Text(tr("Overview", "Vue d'ensemble")).font(.system(size: 15, weight: .semibold))
         Spacer()
         PeriodPicker(width: 130).controlSize(.small)
       }
       .padding(.horizontal, 4)
       if let error = store.errors["summary"] { ReportNotice(message: error) }
-      if let report = store.summary {
+      if let report = store.ownSummary {
         HStack(spacing: 10) {
           MetricTile(
-            title: "Spend", value: currency(report.totals.totalCost),
-            detail: "API-equivalent · \(store.period.label)", symbol: "dollarsign",
+            title: tr("Spend", "Dépense"), value: currency(report.totals.totalCost),
+            detail: tr("API-equivalent", "Équivalent API") + " · \(store.effectivePeriod.label)",
+            symbol: "spend",
             compact: true
           )
           .burnCard(padding: 12, radius: 12)
           MetricTile(
             title: "Tokens", value: tokens(report.totals.totalTokens),
-            detail: "\(report.agents.count) agents", symbol: "square.stack.3d.up.fill",
-            tint: .blue, compact: true
+            detail: "\(report.agents.count) agent" + (report.agents.count > 1 ? "s" : ""),
+            symbol: "tokens",
+            tint: BurnTheme.tokens, compact: true
           )
           .burnCard(padding: 12, radius: 12)
         }
@@ -31,12 +33,15 @@ struct OverviewView: View {
         busiest(report)
         if !report.models.isEmpty {
           VStack(alignment: .leading, spacing: 10) {
-            CardHeader(title: "Top models", symbol: "cpu", tint: .purple) {
-              Text("\(report.models.count) models")
+            CardHeader(
+              title: tr("Top models", "Modèles principaux"), symbol: "models",
+              tint: BurnTheme.models
+            ) {
+              Text(modelCountText(report.models.count))
             }
             ForEach(Array(report.models.prefix(3))) { model in
               HStack(spacing: 10) {
-                Text(model.model).lineLimit(1).help(model.model)
+                Text(model.model).lineLimit(1).burnTip(model.model)
                 Spacer()
                 Text(tokens(model.totalTokens)).foregroundStyle(BurnTheme.quotaMuted)
                 Text(currency(model.totalCost)).fontWeight(.medium)
@@ -48,7 +53,9 @@ struct OverviewView: View {
           .burnCard(padding: 12, radius: 12)
         }
         Label(
-          "API-equivalent usage estimates token value, not your subscription bill.",
+          tr(
+            "API-equivalent usage estimates token value, not your subscription bill.",
+            "L'usage équivalent API estime la valeur des tokens, pas votre facture d'abonnement."),
           systemImage: "info.circle"
         )
         .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted)
@@ -56,11 +63,17 @@ struct OverviewView: View {
         .padding(.horizontal, 4)
       } else {
         VStack(alignment: .leading, spacing: 10) {
-          IconBadge(symbol: "flame.fill", size: 34)
-          Text(store.isLoading ? "Gathering your local usage…" : "Connect your usage")
+          OverviewIcon(size: 34)
+          Text(
+            store.isLoading
+              ? tr("Gathering your local usage…", "Lecture de votre usage local…")
+              : tr("Connect your usage", "Configurez la lecture de votre usage"))
             .font(.system(size: 17, weight: .semibold))
           Text(
-            "Agent Burn reads the same local harness logs as the CLI. Choose the executable in Settings if it isn't detected automatically."
+            tr(
+              "AI Usage Radar reads the same local harness logs as the CLI. Choose the executable in Settings if it isn't detected automatically.",
+              "AI Usage Radar lit les mêmes journaux locaux des harness que la CLI. Choisissez l'exécutable dans les Réglages s'il n'est pas détecté automatiquement."
+            )
           )
           .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
           .fixedSize(horizontal: false, vertical: true)
@@ -75,13 +88,13 @@ struct OverviewView: View {
     let quotas = QuotaSource.allCases.compactMap { source -> (QuotaSource, Double)? in
       remainingQuota(
         for: source, forecast: store.forecast(for: source.rawValue),
-        cursorAccount: store.summary?.cursorAccount,
-        claudeAccount: store.summary?.claudeAccount
+        cursorAccount: store.ownSummary?.cursorAccount,
+        claudeAccount: store.ownSummary?.claudeAccount
       ).map { (source, $0) }
     }
     if !quotas.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
-        CardHeader(title: "Quota remaining", symbol: "gauge.with.dots.needle.67percent", tint: .green)
+        CardHeader(title: tr("Quota remaining", "Quota restant"), symbol: "rate", tint: BurnTheme.rate)
         HStack(spacing: 8) {
           ForEach(quotas, id: \.0) { source, remaining in
             quotaTile(source, remaining: remaining)
@@ -93,7 +106,8 @@ struct OverviewView: View {
   }
 
   private func quotaTile(_ source: QuotaSource, remaining: Double) -> some View {
-    let tone: Color = remaining < 15 ? BurnTheme.behind : remaining < 35 ? .orange : .green
+    // The thresholds and colours of the quota pills (side bar, overview).
+    let tone = BurnTheme.pill(quotaPillTone(remaining: remaining, stale: false)).solid
     return Button {
       withAnimation(.snappy) { store.selection = source.rawValue }
     } label: {
@@ -115,20 +129,27 @@ struct OverviewView: View {
       .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
     .buttonStyle(.plain)
-    .help("Open \(source.label)")
-    .accessibilityLabel("\(source.label) \(quotaChartPercentLabel(remaining)) remaining")
+    .burnTip(tr("Open \(source.label)", "Ouvrir \(source.label)"))
+    .accessibilityLabel(
+      tr(
+        "\(source.label) \(quotaChartPercentLabel(remaining)) remaining",
+        "\(source.label) \(quotaChartPercentLabel(remaining)) restant"))
   }
 
   private func busiest(_ report: SummaryReport) -> some View {
     let agents = Array(report.agents.sorted { $0.totalCost > $1.totalCost }.prefix(6))
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 6) {
-      CardHeader(title: "Busiest agents", symbol: "flame.fill") {
-        Text(store.period.label)
+      CardHeader(title: tr("Busiest agents", "Agents les plus actifs"), symbol: "bot") {
+        Text(store.effectivePeriod.label)
       }
       .padding(.bottom, 4)
       if agents.isEmpty {
-        Text("No local usage in this period. Run an agent session or choose a longer range.")
+        Text(
+          tr(
+            "No local usage in this period. Run an agent session or choose a longer range.",
+            "Aucun usage local sur cette période. Lancez une session d'agent ou choisissez une période plus longue."
+          ))
           .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
       }
       ForEach(agents) { agent in

@@ -25,10 +25,12 @@ struct AgentBurnApp: App {
     Task { await store.start() }
   }
   var body: some Scene {
-    Window("Agent Burn", id: "overview") {
-      DashboardView().environment(store)
+    Window("AI Usage Radar", id: "overview") {
+      DashboardView().environment(store).appLocale()
     }
     .defaultSize(width: 1240, height: 820)
+    // Never narrower than its content: below it, macOS would cut both sides of the window.
+    .windowResizability(.contentMinSize)
     .windowStyle(.titleBar)
     .windowToolbarStyle(.unified)
     .commands {
@@ -36,14 +38,13 @@ struct AgentBurnApp: App {
       UsageCommands(store: store)
     }
     MenuBarExtra {
-      MenuPopover().environment(store)
+      MenuPopover().environment(store).appLocale()
     } label: {
       // TimelineView in a MenuBarExtra label can continuously invalidate the status item.
-      MenuBarLabel(
-        remaining: store.remainingPercent, stale: store.quotaIsStale(at: store.quotaCheckDate))
+      MenuBarLabel(figure: store.menuBarFigure)
     }
     .menuBarExtraStyle(.window)
-    Settings { SettingsView().environment(store) }
+    Settings { SettingsView().environment(store).appLocale() }
   }
 }
 
@@ -52,25 +53,15 @@ struct UsageCommands: Commands {
 
   var body: some Commands {
     CommandMenu("Usage") {
-      Button("Refresh") { Task { await store.refreshAll() } }
-        .keyboardShortcut("r")
-      Button("Check Live Usage Now") { Task { await store.refreshAll(hard: true) } }
+      // As Ctrl+R on Windows: nothing while usage is read, the quotas alone can still be read.
+      // Checked when pressed rather than greyed out, which a menu may not redraw.
+      Button(tr("Refresh", "Actualiser")) {
+        guard !store.isLoading else { return }
+        Task { await store.refreshAll(hard: true) }
+      }
+      .keyboardShortcut("r")
+      Button(tr("Refresh Quotas Only", "Actualiser seulement les quotas")) { Task { await store.collectQuotasNow(force: true) } }
         .keyboardShortcut("r", modifiers: [.command, .shift])
     }
-  }
-}
-
-struct MenuBarLabel: View {
-  let remaining: Double?
-  var stale = false
-  var body: some View {
-    HStack(spacing: 4) {
-      Image(nsImage: AppLogo.menuBar)
-        .resizable()
-        .renderingMode(.original)
-        .frame(width: 18, height: 18)
-      Text(menuBarQuotaText(remaining, stale: stale)).monospacedDigit()
-    }
-    .accessibilityLabel("Agent Burn \(menuBarQuotaText(remaining, stale: stale))")
   }
 }

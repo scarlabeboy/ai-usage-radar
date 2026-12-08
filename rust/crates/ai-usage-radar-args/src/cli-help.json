@@ -105,7 +105,7 @@
 		},
 		{
 			"flags": "--claude-plan <claude-plan>",
-			"description": "Claude plan for value calculation: pro | max-5x | max-20x | a monthly price"
+			"description": "Claude plan for value calculation: pro | max-5x | max-20x | ultra | a monthly price"
 		},
 		{
 			"flags": "--codex-plan <codex-plan>",
@@ -139,7 +139,7 @@
 		},
 		{
 			"flags": "--claude-plan <claude-plan>",
-			"description": "Claude plan for value calculation: pro | max-5x | max-20x | a monthly price"
+			"description": "Claude plan for value calculation: pro | max-5x | max-20x | ultra | a monthly price"
 		},
 		{
 			"flags": "--codex-plan <codex-plan>",

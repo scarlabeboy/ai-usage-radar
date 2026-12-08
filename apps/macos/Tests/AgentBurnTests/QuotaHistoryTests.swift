@@ -70,6 +70,54 @@ private func reading(
   #expect(history.samples(agent: "codex", source: "test").map(\.remaining) == [50, 50, 0, 0])
 }
 
+@Test func aClosedCycleDoesNotEndOnAnOverCount() {
+  var history = QuotaHistory()
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  let week = 10080.0 * 60
+  for (offset, used) in [(0.0, 49.0), (600, 99)] {
+    history.record(
+      reading(used, elapsed: 50 + offset / week * 100, date: start.addingTimeInterval(offset)),
+      source: "test")
+  }
+  // The next cycle starts before any lower reading confirmed or contradicted the 99%.
+  history.record(reading(1, elapsed: 0.5, date: start.addingTimeInterval(4_800)), source: "test")
+  #expect(history.samples(agent: "codex", source: "test").map(\.remaining) == [51, 99])
+}
+
+@Test func theMeterAndTheHistoryWeighTheSameRecentReadings() {
+  var history = QuotaHistory()
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  let week = 10080.0 * 60
+  func record(_ used: Double, after offset: TimeInterval) {
+    history.record(
+      reading(used, elapsed: 50 + offset / week * 100, date: start.addingTimeInterval(offset)),
+      source: "test")
+  }
+  // The end of the previous cycle, then a replay of it between two readings of the current one.
+  history.record(reading(60, elapsed: 98, date: start.addingTimeInterval(-600)), source: "test")
+  record(8, after: 0)
+  history.record(
+    reading(70, elapsed: 98 + 900 / week * 100, date: start.addingTimeInterval(300)),
+    source: "test")
+  record(10, after: 600)
+  record(24, after: 900)
+  #expect(history.current(agent: "codex", source: "test")?.window.usedPercent == 10)
+  #expect(history.samples(agent: "codex", source: "test").last?.remaining == 90)
+}
+
+@Test func aWeeklyRiseNearZeroIsNotHeldBack() {
+  var history = QuotaHistory()
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  let week = 10080.0 * 60
+  for (index, used) in [1.0, 7].enumerated() {
+    let offset = Double(index) * 600
+    history.record(
+      reading(used, elapsed: 10 + offset / week * 100, date: start.addingTimeInterval(offset)),
+      source: "test")
+  }
+  #expect(history.current(agent: "codex", source: "test")?.window.usedPercent == 7)
+}
+
 @Test func quotaHistoryShowsFastSessionGrowthAsIs() {
   var history = QuotaHistory()
   let start = Date(timeIntervalSince1970: 1_000_000)
@@ -182,7 +230,7 @@ private func reading(
   try Data(
     """
     #!/bin/sh
-    [ "$AGENT_BURN_QUOTA_ONLY" = 1 ] || exit 3
+    [ "$AI_USAGE_RADAR_QUOTA_ONLY" = 1 ] || exit 3
     [ "$2" = codex ] || exit 4
     printf '%s' '\(json)'
     """.utf8
@@ -195,6 +243,75 @@ private func reading(
   #expect(saved.latest(agent: "codex", source: config.source)?.window.usedPercent == 14)
   #expect(saved.failures[config.source]?["claude"] != nil)
   #expect(saved.samples(agent: "claude", source: config.source).isEmpty)
+}
+
+/// A disabled harness's quota is not read by the background collector; a config written before
+/// the setting existed reads everything.
+@Test func theCollectorSkipsDisabledHarnesses() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  let executable = directory.appendingPathComponent("quota fixture")
+  let json = String(decoding: try JSONEncoder().encode(reading()), as: UTF8.self)
+  try Data(
+    """
+    #!/bin/sh
+    [ "$2" = codex ] || exit 4
+    printf '%s' '\(json)'
+    """.utf8
+  ).write(to: executable)
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+  let config = QuotaCollectorConfig(
+    customPath: executable.path, codexHomes: "/test", disabled: ["claude", "cursor"])
+  try config.save(directory: directory)
+  try await QuotaCollector.collect(directory: directory)
+  let saved = try #require(try QuotaHistoryFile(directory: directory).load())
+  #expect(saved.latest(agent: "codex", source: config.source) != nil)
+  #expect(saved.failures[config.source]?.keys.contains("claude") != true)
+  #expect(saved.failures[config.source]?.keys.contains("cursor") != true)
+  let old = try JSONDecoder().decode(
+    QuotaCollectorConfig.self, from: Data(#"{"customPath":"","codexHomes":"/x"}"#.utf8))
+  #expect(old.disabled == nil)
+}
+
+/// What the collector stores from one `harness codex` reading that carries the given session.
+private func collectedSession(used: Double, elapsed: Double) async throws -> (
+  history: QuotaHistory, source: String
+) {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  var payload = try #require(
+    try JSONSerialization.jsonObject(with: JSONEncoder().encode(reading())) as? [String: Any])
+  payload["sessionWindow"] = [
+    "windowMinutes": 300, "usedPercent": used, "elapsedPercent": elapsed,
+    "apiEquivalentSpent": 0,
+  ]
+  let json = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+  let executable = directory.appendingPathComponent("quota fixture")
+  try Data(
+    """
+    #!/bin/sh
+    [ "$2" = codex ] || exit 4
+    printf '%s' '\(json)'
+    """.utf8
+  ).write(to: executable)
+  try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+  let config = QuotaCollectorConfig(customPath: executable.path, codexHomes: "/test")
+  try config.save(directory: directory)
+  try await QuotaCollector.collect(directory: directory)
+  return (try #require(try QuotaHistoryFile(directory: directory).load()), config.source)
+}
+
+@Test func collectorStoresAUsedCodexSessionBesideTheWeek() async throws {
+  let active = try await collectedSession(used: 20, elapsed: 30)
+  #expect(
+    active.history.latest(agent: "codex-session", source: active.source)?.window.usedPercent == 20)
+  #expect(active.history.latest(agent: "codex", source: active.source)?.window.usedPercent == 14)
+  // An untouched session resets a full window from now at every reading: nothing to store.
+  let idle = try await collectedSession(used: 0, elapsed: 0.5)
+  #expect(idle.history.latest(agent: "codex-session", source: idle.source) == nil)
+  #expect(idle.history.latest(agent: "codex", source: idle.source) != nil)
 }
 
 @Test @MainActor func enabledButStalledCollectorRefreshesDisplayedQuota() async throws {
@@ -211,7 +328,7 @@ private func reading(
   try Data(
     """
     #!/bin/sh
-    [ "$AGENT_BURN_QUOTA_ONLY" = 1 ] || exit 3
+    [ "$AI_USAGE_RADAR_QUOTA_ONLY" = 1 ] || exit 3
     [ "$2" = codex ] || exit 4
     cat '\(payload.path)'
     """.utf8

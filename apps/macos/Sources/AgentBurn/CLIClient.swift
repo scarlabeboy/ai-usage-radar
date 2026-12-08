@@ -6,13 +6,11 @@ enum CLIError: LocalizedError {
   case timedOut, invalidOutput
   var errorDescription: String? {
     switch self {
-    case .missing: "Agent Burn CLI not found. Choose the native agent-burn executable in Settings."
+    case .missing: AppMessage.cliMissing.rawValue
     case .failed(let code):
-      "Agent Burn exited with status \(code). Check your CLI configuration and harness sign-in, then retry."
-    case .timedOut:
-      "Usage could not be updated in time. Please try again shortly."
-    case .invalidOutput:
-      "The CLI returned an unsupported report. Rebuild the app with the current Agent Burn CLI."
+      cliExitPrefix + "\(code)" + cliExitSuffix
+    case .timedOut: AppMessage.cliTimedOut.rawValue
+    case .invalidOutput: AppMessage.cliInvalidOutput.rawValue
     }
   }
 }
@@ -23,18 +21,20 @@ enum CLIClient {
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     let bundledCLI: String
     if executable.deletingLastPathComponent().lastPathComponent == "Resources" {
-      bundledCLI = executable.deletingLastPathComponent().appendingPathComponent("agent-burn").path
+      bundledCLI =
+        executable.deletingLastPathComponent().appendingPathComponent("ai-usage-radar-cli").path
     } else {
       bundledCLI =
         executable.deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Resources/agent-burn").path
+        .appendingPathComponent("Resources/ai-usage-radar-cli").path
     }
     let candidates =
       customPath.isEmpty
       ? [
-        bundledCLI, Bundle.main.resourceURL?.appendingPathComponent("agent-burn").path ?? "",
-        "/opt/homebrew/bin/agent-burn", "/usr/local/bin/agent-burn",
-        "\(home)/.local/bin/agent-burn", "\(home)/.cargo/bin/agent-burn",
+        bundledCLI,
+        Bundle.main.resourceURL?.appendingPathComponent("ai-usage-radar-cli").path ?? "",
+        "/opt/homebrew/bin/ai-usage-radar-cli", "/usr/local/bin/ai-usage-radar-cli",
+        "\(home)/.local/bin/ai-usage-radar-cli", "\(home)/.cargo/bin/ai-usage-radar-cli",
       ] : [NSString(string: customPath).expandingTildeInPath]
     guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
     else {
@@ -47,16 +47,50 @@ enum CLIClient {
     _ type: T.Type, executable: URL, arguments: [String], offline: Bool,
     environment: [String: String] = [:], timeout: TimeInterval = 120
   ) async throws -> T {
+    try await readWithOutput(
+      type, executable: executable, arguments: arguments, offline: offline,
+      environment: environment, timeout: timeout
+    ).value
+  }
+
+  /// The report and the CLI's output as it came, for a file another app reads as it would its own.
+  static func readWithOutput<T: Decodable & Sendable>(
+    _ type: T.Type, executable: URL, arguments: [String], offline: Bool,
+    environment: [String: String] = [:], timeout: TimeInterval = 120
+  ) async throws -> (value: T, output: Data) {
     try await Task.detached(priority: .utility) {
       let data = try run(
         executable: executable,
         arguments: arguments + ["--json", "--no-color"] + (offline ? ["--offline"] : []),
         environment: environment, timeout: timeout)
-      do { return try JSONDecoder().decode(type, from: data) } catch {
+      do { return (try JSONDecoder().decode(type, from: data), data) } catch {
         throw CLIError.invalidOutput
       }
     }.value
   }
+
+  /// Settings → Accounts → "Renew the Claude Code sign-in", off by default as in the Windows app.
+  /// The app and its background quota agent share these defaults, so both follow it.
+  static var renewsClaudeSignIn: Bool { UserDefaults.standard.bool(forKey: "claudeRenew") }
+
+  /// The CLI's environment. A renewal can sign out a running `claude` command, so the CLI only
+  /// renews the Claude Code sign-in when the user turned it on; a caller's value still wins.
+  /// The test build keeps the CLI's cache (Claude usage readings) apart from the installed
+  /// app's, unless one is already set.
+  static func childEnvironment(
+    _ environment: [String: String], renew: Bool = renewsClaudeSignIn, test: Bool = isTestBuild
+  ) -> [String: String] {
+    var child = ProcessInfo.processInfo.environment
+      .merging(["AI_USAGE_RADAR_NO_RENEW": renew ? "0" : "1"]) { _, override in override }
+    if test, child["AI_USAGE_RADAR_CACHE_DIR"] == nil {
+      child["AI_USAGE_RADAR_CACHE_DIR"] =
+        FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Caches/ai-usage-radar-test").path
+    }
+    return child.merging(environment) { _, override in override }
+  }
+
+  static var isTestBuild: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".test") == true }
 
   private static func run(
     executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval
@@ -75,9 +109,7 @@ enum CLIClient {
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, override in
-      override
-    }
+    process.environment = childEnvironment(environment)
     process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
     process.standardOutput = handle
     process.standardError = FileHandle.nullDevice

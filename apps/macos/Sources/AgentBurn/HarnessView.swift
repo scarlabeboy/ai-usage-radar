@@ -43,7 +43,7 @@ struct HarnessView: View {
           if !compact, let economics = report.economics {
             SpendMetric(
               title: "Subscription value",
-              value: "\(economics.valueMultiple.formatted(.number.precision(.fractionLength(2))))×",
+              value: "\(economics.valueMultiple.formatted(.appNumber.precision(.fractionLength(2))))×",
               detail: "Usage / monthly price")
           }
         }
@@ -52,7 +52,7 @@ struct HarnessView: View {
             Text("API-equivalent minus plan: \(currency(economics.subsidyPerMonth))")
             Spacer()
             Text(
-              "API pricing discount: \(economics.discountPercent.formatted(.number.precision(.fractionLength(1))))%"
+              "API pricing discount: \(percentText(economics.discountPercent.formatted(.appNumber.precision(.fractionLength(1)))))"
             )
           }.font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
         }
@@ -76,14 +76,14 @@ struct HarnessView: View {
           }.padding(.vertical, 10)
         }
         resetDetails(forecast)
-        if let short = store.summary?.subscription?.agents.first(where: { $0.agent == agent })?
+        if let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
           .shortWindow
         {
           HStack {
             Text("\(short.label) limit").foregroundStyle(BurnTheme.muted)
             Spacer()
             Text(
-              "\(max(0, 100 - short.usedPercent).formatted(.number.precision(.fractionLength(0))))% remaining"
+              "\(percentText(max(0, 100 - short.usedPercent).formatted(.appNumber.precision(.fractionLength(0))))) remaining"
             )
           }.font(.system(size: 12))
         }
@@ -94,7 +94,8 @@ struct HarnessView: View {
           Text(
             store.isLoading
               ? "Loading local logs and subscription limits. This can take a moment."
-              : "Sign in to this harness and run a session to record limits. Your available spend data appears below."
+              : store.quotaOffReason
+                ?? "Sign in to this harness and run a session to record limits. Your available spend data appears below."
           )
           .font(.system(size: 13)).foregroundStyle(BurnTheme.muted)
           .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +107,7 @@ struct HarnessView: View {
           SectionLabel(title: "Model usage", detail: "API-equivalent · past 30 days")
           ForEach(Array(report.topModels.prefix(compact ? 2 : 6))) { model in
             HStack {
-              Text(model.model).lineLimit(1).help(model.model)
+              Text(model.model).lineLimit(1).burnTip(model.model)
               Spacer()
               Text(tokens(model.tokens)).foregroundStyle(BurnTheme.muted)
               Text(currency(model.cost)).frame(width: 80, alignment: .trailing)
@@ -122,7 +123,7 @@ struct HarnessView: View {
   private func quotaHeader(_ forecast: Forecast) -> some View {
     VStack(alignment: .leading, spacing: 13) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(forecast.remaining.formatted(.number.precision(.fractionLength(0))))
+        Text(forecast.remaining.formatted(.appNumber.precision(.fractionLength(0))))
           .font(.system(size: compact ? 52 : 64, weight: .medium, design: .rounded))
           .monospacedDigit()
         Text("% remaining").font(.system(size: 16)).foregroundStyle(BurnTheme.muted)
@@ -143,7 +144,7 @@ struct HarnessView: View {
           forecast.projectedUse == nil
             ? "A forecast will appear once this cycle has recorded usage."
             : forecast.daysEarly > 0.1
-              ? "At this pace, your quota may run out \(forecast.daysEarly.formatted(.number.precision(.fractionLength(1)))) days early."
+              ? "At this pace, your quota may run out \(forecast.daysEarly.formatted(.appNumber.precision(.fractionLength(1)))) days early."
               : "Your current pace should carry you through the reset."
         )
         .font(.system(size: 12)).foregroundStyle(BurnTheme.muted)
@@ -157,7 +158,7 @@ struct HarnessView: View {
       HStack {
         Label("Resets around", systemImage: "clock").foregroundStyle(BurnTheme.muted)
         Spacer()
-        Text(forecast.reset.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+        Text(forecast.reset.formatted(.appDateTime.month(.abbreviated).day().hour().minute()))
       }
       HStack {
         Label("Recorded resets", systemImage: "arrow.counterclockwise").foregroundStyle(
@@ -165,13 +166,13 @@ struct HarnessView: View {
         Spacer()
         Text(resetSummary(store.resets(for: agent)))
       }
-      .help(
+      .burnTip(
         "Scheduled resets happen near the cycle end. A possible reset is a remaining jump mid-cycle, which can be a manual reset or a provider correction."
       )
       HStack {
         Label("Suggested pace", systemImage: "speedometer").foregroundStyle(BurnTheme.muted)
         Spacer()
-        Text("\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))% / day")
+        Text("\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1))))) / day")
           .foregroundStyle(color)
       }
     }

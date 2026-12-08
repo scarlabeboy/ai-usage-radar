@@ -27,7 +27,6 @@ import Testing
   }
   defaults.set("/nonexistent/render-only-cli", forKey: "cliPath")
   defaults.set("/render", forKey: "codexHomes")
-  defaults.set(true, forKey: "offline")
   let summary = try JSONDecoder().decode(
     SummaryReport.self,
     from: Data(contentsOf: input.appendingPathComponent("agent-burn-summary.json")))
@@ -40,7 +39,7 @@ import Testing
   let storage = output.appendingPathComponent("storage")
   try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
   let cache = ReportCache(
-    source: "/nonexistent/render-only-cli|/render|true",
+    source: "/nonexistent/render-only-cli|/render|false",
     summaries: ["all": CachedReport(report: summary, date: .now)],
     harnesses: [
       "codex": CachedReport(report: codex, date: .now),
@@ -210,13 +209,10 @@ import Testing
       sessionUsedPercent: state.session.used, weeklyUsedPercent: state.weekly.used,
       scoped: [ClaudeScopedLimit(name: "Fable", usedPercent: 0, resetsAtMs: nil)],
       extraEnabled: false)
-    let plan = SubscriptionAgent(
-      agent: "claude", plan: "Max 20x", pricePerMonth: 200, periodUsage: 0, liveLimits: true,
-      shortWindow: nil)
     for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
       NSApplication.shared.appearance = NSAppearance(named: appearance)
       try render(
-        ClaudeAccountView(account: account, plan: plan).environment(store).padding(24)
+        ClaudeAccountView(account: account).environment(store).padding(24)
           .frame(width: 920, height: 540, alignment: .top).background(BurnTheme.background),
         size: NSSize(width: 920, height: 540),
         to: output.appendingPathComponent("claude-\(state.name)-\(name).png"))

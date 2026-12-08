@@ -2,8 +2,8 @@
 
 Read `README.md` first for the build, release and runtime notes. This file adds agent rules
 for changes under `apps/windows/`, the Windows desktop app of this fork. The CLI in `rust/`
-comes from Melvynx's Agent Burn and is changed here; `apps/macos/` is Melvynx's macOS app,
-kept for now and not built.
+comes from Melvynx's Agent Burn and is changed here; `apps/macos/` is the macOS app, adapted
+from Melvynx's and built and released on its own (`apps/macos/README.md`).
 
 ## Layout
 
@@ -38,7 +38,12 @@ kept for now and not built.
   sign-in (`SAVE_RETRY_DELAYS` in `claude/oauth_refresh.rs`), the sign-in file of a WSL
   source rewritten in place to keep its 600 rights (`write_in_place` in
   `claude/credentials.rs`), `pricingFallback` in `summary --json` when the current prices could
-  not be downloaded (`refresh_failed` in `pricing.rs`), plus security updates in
+  not be downloaded (`refresh_failed` in `pricing.rs`), the Claude plan read past a generic
+  account tier such as `default_claude_ai` (`names_a_plan` in `claude/plan.rs`), and only within the
+  first signed-in account (`plan_tier_from_files`), the plan names and prices of `src/plans.ts`
+  (`resolve_claude_plan`, `resolve_claude_tier`, `codex_plan_from_type` in
+  `adapter/all/subscription.rs`) with no value ratio for a $0 plan there and `ultra` in the help
+  of `--claude-plan` (`cli-help.json` and its snapshots), plus security updates in
   `rust/Cargo.lock`. Upstream changes are no longer merged: take an upstream CLI fix by hand
   when it is needed. The root `LICENSE` is a real MIT file with our copyright line and keeps
   the upstream ones.

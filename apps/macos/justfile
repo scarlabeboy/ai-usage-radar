@@ -8,7 +8,7 @@ build:
 
 # Open the built app
 run: build
-    open 'dist/Agent Burn.app'
+    open 'dist/AI Usage Radar.app'
 
 # Run native model, forecast, and CLI integration tests
 test:

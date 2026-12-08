@@ -39,13 +39,28 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     observedAt: now, isLive: true)
 }
 
-@Test func claudeVerdictIsOnTrackWhenBothLimitsLastUntilReset() {
+/// As Windows: what the weekly window keeps at the reset and the pace that lasts until it.
+@Test func claudeVerdictIsOnTrackWhenTheWeekLastsUntilReset() throws {
   let now = Date(timeIntervalSince1970: 1_790_000_000)
-  let verdict = claudeVerdict(
-    session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now),
-    weekly: claudeForecast(minutes: 10080, elapsed: 25, used: 3, at: now), now: now)
-  #expect(verdict?.atRisk == false)
-  #expect(verdict?.detail == "At this pace both limits last until they reset.")
+  let weekly = claudeForecast(minutes: 10080, elapsed: 25, used: 3, at: now)
+  let verdict = try #require(
+    claudeVerdict(
+      session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: weekly,
+      now: now))
+  // Under six days away: the weekday alone, written here without the function under test.
+  let reset = weekly.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
+  #expect(!verdict.atRisk)
+  #expect(verdict.headline == "On track.")
+  // 12% by the reset; 97% left over the remaining 5.25 days.
+  #expect(
+    verdict.detail
+      == "At the current pace, ≈ 88% will be left at the reset (\(reset)). You can use up to \(18.5.formatted(.appNumber.precision(.fractionLength(1))))%/day."
+  )
+  // The session alone says nothing, as on Windows.
+  #expect(
+    claudeVerdict(
+      session: claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now), weekly: nil, now: now)
+      == nil)
 }
 
 @Test func claudeVerdictNamesSessionRunOutAndHourlyPace() throws {
@@ -55,7 +70,7 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: session, weekly: claudeForecast(minutes: 10080, elapsed: 25, used: 34, at: now),
       now: now))
-  let empty = session.projectedEnd.formatted(date: .omitted, time: .shortened)
+  let empty = session.projectedEnd.formatted(.app(date: .omitted, time: .shortened))
   #expect(verdict.atRisk)
   #expect(verdict.headline == "Session runs out ≈ \(empty).")
   // 62% left over the remaining 4 hours.
@@ -68,9 +83,9 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
     claudeVerdict(
       session: nil, weekly: claudeForecast(minutes: 10080, elapsed: 50, used: 80, at: now),
       now: now))
-  #expect(verdict.headline.hasPrefix("Weekly limit runs out ≈ "))
+  #expect(verdict.headline.hasPrefix("The weekly limit will be reached ≈ "))
   // 20% left over the remaining 3.5 days.
-  #expect(verdict.detail.hasPrefix("Keep under 5.7%/day"))
+  #expect(verdict.detail.hasPrefix("Stay under 5.7%/day to last until the reset ("))
   #expect(claudeVerdict(session: nil, weekly: nil, now: now) == nil)
 }
 
@@ -176,4 +191,186 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(weekly.window.windowMinutes == 10080)
   #expect(abs(weekly.window.elapsedPercent - 25) < 0.001)
   #expect(claudeWeeklyReading(ClaudeAccount(weeklyUsedPercent: 20)) == nil)
+}
+
+@Test func noForecastRightAfterAResetExceptForCursorCredits() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 1% used half a percent into the week: Windows projects nothing yet.
+  var early = claudeForecast(minutes: 10080, elapsed: 0.5, used: 1, at: now)
+  #expect(early.projectedUse == nil)
+  #expect(early.projectedEnd == early.reset)
+  #expect(claudeVerdict(session: nil, weekly: early, now: now) == nil)
+  let cursor = quotaChartReading(
+    at: early.reset, samples: [QuotaSample(date: now, remaining: 99)], forecast: early,
+    range: .rte)
+  #expect(cursor.value == nil)
+  #expect(!cursor.projected)
+  // Cursor's credits span a whole year: they project from the first use, as before.
+  early.projectsFromFirstUse = true
+  #expect(early.projectedUse != nil)
+}
+
+@Test func onTrackNeedsHalfAPointLeftAtTheReset() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 49.9% used halfway: 99.8% by the reset, 0.2% left.
+  let tight = claudeForecast(minutes: 10080, elapsed: 50, used: 49.9, at: now)
+  #expect(claudeVerdict(session: nil, weekly: tight, now: now) == nil)
+}
+
+@Test func aStaleReadingSaysWhenItWasReadAndWhy() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let read = now.addingTimeInterval(-600)
+  let waiting = quotaStaleVerdict(observedAt: read, now: now, failure: nil)
+  #expect(waiting.stale && !waiting.atRisk)
+  #expect(waiting.headline == "No longer live.")
+  #expect(
+    waiting.detail.hasSuffix("The figures and the projection will update with the next read."))
+  let failed = quotaStaleVerdict(observedAt: read, now: now, failure: "Network unavailable")
+  #expect(failed.detail.hasSuffix("Last read failed: Network unavailable."))
+}
+
+@Test func aMonthlyQuotaIsNamedSoInTheVerdict() throws {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let verdict = try #require(
+    claudeVerdict(
+      session: nil, weekly: claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now),
+      now: now, monthly: true))
+  let monthly = claudeForecast(minutes: 43_200, elapsed: 20, used: 60, at: now)
+  // Runs out four days from now, the weekday alone; resets in 24 days, with its date as Windows.
+  let empty = monthly.projectedEnd.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
+  let reset = monthly.reset.formatted(
+    .appDateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute())
+  #expect(verdict.headline == "The monthly limit will be reached ≈ \(empty).")
+  // 40% left over 24 days.
+  #expect(
+    verdict.detail
+      == "Stay under \((40.0 / 24).formatted(.appNumber.precision(.fractionLength(1))))%/day to last until the reset (\(reset))."
+  )
+}
+
+/// With less than a day to the reset, the pace is the whole remaining share, as on Windows.
+@Test func theLastDayGivesTheRemainingShare() throws {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  // 90% of a week passed: 16.8 hours left.
+  let late = claudeForecast(minutes: 10080, elapsed: 90, used: 95, at: now)
+  let verdict = try #require(claudeVerdict(session: nil, weekly: late, now: now))
+  let reset = late.reset.formatted(.appDateTime.weekday(.abbreviated).hour().minute())
+  #expect(verdict.detail == "5% left to last until the reset (\(reset)).")
+  // On track on the last day: no daily pace to offer.
+  let calm = claudeForecast(minutes: 10080, elapsed: 90, used: 50, at: now)
+  #expect(
+    claudeVerdict(session: nil, weekly: calm, now: now)?.detail
+      == "At the current pace, ≈ 44% will be left at the reset (\(reset)).")
+}
+
+@Test func bannerDatesAreDatedSixDaysAway() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  let near = now.addingTimeInterval(5 * 86_400)
+  let far = now.addingTimeInterval(6 * 86_400)
+  #expect(
+    quotaBannerDay(near, now: now)
+      == near.formatted(.appDateTime.weekday(.abbreviated).hour().minute()))
+  #expect(
+    quotaBannerDay(far, now: now)
+      == far.formatted(
+        .appDateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).hour().minute()))
+}
+
+/// A meter use without a reset says a session is under way only while it can be the current one.
+@Test func anOldSessionMeterSaysNothing() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  func meter(hoursAgo: Double, reset: Double? = nil) -> ClaudeAccount {
+    ClaudeAccount(
+      sessionUsedPercent: 40, sessionResetsAtMs: reset,
+      observedAtMs: (now.timeIntervalSince1970 - hoursAgo * 3_600) * 1000)
+  }
+  #expect(sessionMeterUse(meter(hoursAgo: 1), now: now) == 40)
+  #expect(sessionMeterUse(meter(hoursAgo: 6), now: now) == nil)
+  #expect(sessionMeterUse(meter(hoursAgo: 5), now: now) == nil)
+  #expect(sessionMeterUse(meter(hoursAgo: 1, reset: 1), now: now) == nil)
+  #expect(sessionMeterUse(nil, now: now) == nil)
+}
+
+/// The cases of Windows' quota.test.ts for the session layout, and what the Mac adds: a reading
+/// that is no longer live and an account meter without a reset.
+@Test func theSessionLayoutFollowsWindows() {
+  let now = Date(timeIntervalSince1970: 1_790_000_000)
+  func layout(
+    session: Forecast? = nil, reset: Date? = nil, meterUse: Double? = nil, live: Bool = true,
+    monthly: Bool = false, noSession: Bool = false
+  ) -> QuotaSessionLayout {
+    quotaSessionLayout(
+      session: session, sessionReset: reset, meterUse: meterUse, live: live, monthly: monthly,
+      noSession: noSession, now: now)
+  }
+  let running = claudeForecast(minutes: 300, elapsed: 20, used: 10, at: now)
+  // A paid plan at rest: the session panel stays, full until the first message.
+  #expect(layout() == QuotaSessionLayout(idle: true, sessionless: false))
+  // Codex Free and Claude Ultra without a session: the long window alone.
+  #expect(layout(monthly: true) == QuotaSessionLayout(idle: true, sessionless: true))
+  #expect(layout(noSession: true) == QuotaSessionLayout(idle: true, sessionless: true))
+  // A session under way, read or only known by its reset, is shown, even on Ultra.
+  #expect(
+    layout(session: running, noSession: true) == QuotaSessionLayout(idle: false, sessionless: false)
+  )
+  #expect(
+    layout(reset: now.addingTimeInterval(3_600), noSession: true)
+      == QuotaSessionLayout(idle: false, sessionless: false))
+  // A past reset does not keep a session under way.
+  #expect(layout(reset: now.addingTimeInterval(-60)).idle)
+  // An account meter with use but no reset is a session under way.
+  #expect(layout(meterUse: 40) == QuotaSessionLayout(idle: false, sessionless: false))
+  // Without a live reading a session may have started since: not called idle.
+  #expect(layout(live: false) == QuotaSessionLayout(idle: false, sessionless: false))
+  #expect(
+    layout(live: false, noSession: true) == QuotaSessionLayout(idle: false, sessionless: true))
+}
+
+/// A period without Claude usage carries no plan: the last one named still says Ultra.
+@Test @MainActor func thePlanOutlivesAPeriodWithoutUsage() throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let suite = "AgentBurn.plan.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  defaults.set("/missing/cli", forKey: "cliPath")
+  defaults.set("/test/codex", forKey: "codexHomes")
+  let ultra = SubscriptionAgent(
+    agent: "claude", plan: "max20", pricePerMonth: 200, periodUsage: 50, liveLimits: true,
+    shortWindow: nil)
+  func report(_ subscription: SubscriptionReport?) -> SummaryReport {
+    SummaryReport(
+      totals: Totals(totalCost: 0, totalTokens: 0), agents: [], models: [], daily: nil,
+      subscription: subscription)
+  }
+  try ReportCacheFile(directory: directory).save(
+    ReportCache(
+      source: "/missing/cli|/test/codex|false",
+      summaries: [
+        "all": CachedReport(
+          report: report(SubscriptionReport(agents: [ultra])), date: .now.addingTimeInterval(-60)),
+        "today": CachedReport(report: report(nil), date: .now),
+      ], harnesses: [:]))
+  let store = UsageStore(defaults: defaults, period: .today, storageDirectory: directory)
+  #expect(store.summary?.subscription == nil)
+  #expect(store.knownPlan(for: "claude")?.plan == "max20")
+  #expect(store.knownPlan(for: "codex") == nil)
+}
+
+/// A refused Claude Code sign-in stays said until a reading collected after the report that saw
+/// it, however old that reading gets: a `/login` is not forgotten when the collector stalls.
+@Test func aRefusedSignInEndsWithAReadingCollectedAfterIt() {
+  let report = Date(timeIntervalSince1970: 1_000_000)
+  let now = report.addingTimeInterval(3_600)
+  func refused(_ status: String?, readAt offset: TimeInterval?) -> Bool {
+    claudeSignInRefused(
+      status: status, statusDate: report, readAt: offset.map { report.addingTimeInterval($0) },
+      now: now)
+  }
+  #expect(!refused(nil, readAt: nil))
+  #expect(refused("signInExpired", readAt: nil))
+  #expect(refused("signInExpired", readAt: -30))
+  #expect(!refused("signInExpired", readAt: 60))
+  // A reading dated in the future, the clock set back, does not end it.
+  #expect(refused("signInExpired", readAt: 7_200))
 }

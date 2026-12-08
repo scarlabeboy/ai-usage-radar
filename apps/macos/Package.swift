@@ -9,7 +9,10 @@ let package = Package(
   targets: [
     .executableTarget(
       name: "AgentBurn", dependencies: [.product(name: "Sparkle", package: "Sparkle")],
-      resources: [.copy("Resources/AppIcon.icns"), .copy("Resources/Brands")]),
+      resources: [
+        .copy("Resources/AppIcon.icns"), .copy("Resources/Overview.svg"), .copy("Resources/Brands"),
+        .copy("Resources/Glyphs"), .copy("Resources/Logos"),
+      ]),
     .testTarget(name: "AgentBurnTests", dependencies: ["AgentBurn"]),
   ]
 )

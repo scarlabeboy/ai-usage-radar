@@ -30,3 +30,12 @@ import Testing
   #expect(item.errorMessage != nil)
   #expect(!item.isUpdating)
 }
+
+@Test @MainActor func loginItemFailureSaysWhatCouldNotBeChanged() async {
+  let item = LoginItem(
+    readStatus: { .notRegistered },
+    register: { throw NSError(domain: "LoginItemTest", code: 1) }, unregister: {},
+    failureTitle: { "Background title" })
+  await item.setEnabled(true)
+  #expect(item.errorMessage?.hasPrefix("Background title") == true)
+}

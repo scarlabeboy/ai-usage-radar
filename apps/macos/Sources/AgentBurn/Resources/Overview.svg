@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<!-- OverviewIcon of the Windows app (apps/windows/src/views.tsx), Aquamarine theme colours. -->
+  <defs>
+    <linearGradient id="overview-badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ad0d8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect width="24" height="24" rx="6" fill="url(#overview-badge)"/>
+  <path d="M11 5.6a6.6 6.6 0 1 0 7.4 7.4H11z" fill="#fff"/>
+  <path d="M13 3.8V11h7.2A7.2 7.2 0 0 0 13 3.8z" fill="#fff" fill-opacity="0.7"/>
+</svg>

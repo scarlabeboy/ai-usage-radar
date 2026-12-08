@@ -10,6 +10,8 @@ struct SummaryReport: Codable, Sendable {
   var claudeAccount: ClaudeAccount? = nil
   /// `signInExpired` when Claude Code's token lapsed and the meters cannot update.
   var claudeAccountStatus: String? = nil
+  /// Reference rates by model name, in US$ per million tokens.
+  var pricing: [String: ModelPricing]? = nil
 }
 
 struct Totals: Codable, Sendable {
@@ -25,6 +27,15 @@ struct AgentUsage: Codable, Identifiable, Sendable {
   let daily: [DailyUsage]?
   let tokenBreakdown: [String: UInt64]?
   var id: String { agent }
+}
+
+/// All harnesses' token splits added up, as the Windows overview does; nil when none has one.
+func sumTokenBreakdowns(_ agents: [AgentUsage]) -> [String: UInt64]? {
+  let splits = agents.compactMap(\.tokenBreakdown)
+  guard !splits.isEmpty else { return nil }
+  return splits.reduce(into: [:]) { total, split in
+    for (key, value) in split { total[key, default: 0] += value }
+  }
 }
 
 struct ModelUsage: Codable, Identifiable, Sendable {
@@ -64,7 +75,62 @@ struct SubscriptionAgent: Codable, Identifiable, Sendable {
   let liveLimits: Bool
   let shortWindow: ShortWindow?
   var resetCreditsAvailable: Int? = nil
+  /// What the quota is worth, from `summary --value`; missing until the quota is used.
+  var estimate: QuotaEstimate? = nil
   var id: String { agent }
+}
+
+/// A plan's name and monthly price as the Windows app shows them (`plans.ts`), whatever name
+/// the CLI gives it.
+struct PlanProfile: Equatable {
+  let label: String
+  /// US dollars per month; nil when unknown.
+  let price: Double?
+  /// The plan has no 5-hour session, only its weekly limit (Claude Ultra), as in `plans.ts`.
+  var noSession = false
+}
+
+/// Windows this long or longer are monthly ones (Codex Free: 30 days); shorter long ones are
+/// weekly, as `isMonthly` in the Windows app.
+func isMonthlyQuota(_ windowMinutes: Double) -> Bool { windowMinutes >= 14 * 24 * 60 }
+
+// Keys are names without case, spaces or signs: the CLI's labels ("Max 20×" gives "max20"), the
+// server's plan types ("prolite") and the names shown here ("Pro 100").
+private let codexPlans: [String: PlanProfile] = [
+  "free": PlanProfile(label: "Free", price: 0),
+  "go": PlanProfile(label: "Go", price: 8),
+  "plus": PlanProfile(label: "Plus", price: 20),
+  // Codex names them "Pro", "Pro (More)" and "Pro (Max)": the 100, 200 and 500 $ plans.
+  "prolite": PlanProfile(label: "Pro 100", price: 100),
+  "pro100": PlanProfile(label: "Pro 100", price: 100),
+  "pro": PlanProfile(label: "Pro 200", price: 200),
+  "promore": PlanProfile(label: "Pro 200", price: 200),
+  "pro200": PlanProfile(label: "Pro 200", price: 200),
+  "promax": PlanProfile(label: "Pro 500", price: 500),
+  "pro500": PlanProfile(label: "Pro 500", price: 500),
+]
+
+private let claudePlans: [String: PlanProfile] = [
+  "pro": PlanProfile(label: "Pro", price: 20),
+  "max": PlanProfile(label: "Max", price: 100),
+  "max5": PlanProfile(label: "Max", price: 100),
+  "max5x": PlanProfile(label: "Max", price: 100),
+  // Max 20× became Ultra on 30/10/2026.
+  "max20": PlanProfile(label: "Ultra", price: 200, noSession: true),
+  "max20x": PlanProfile(label: "Ultra", price: 200, noSession: true),
+  "ultra": PlanProfile(label: "Ultra", price: 200, noSession: true),
+]
+
+/// The profile of a harness's plan, from the CLI's name and price. Unknown plans keep both;
+/// nil when no plan was detected.
+func planProfile(agent: String, plan: String?, price: Double?) -> PlanProfile? {
+  guard let plan, !plan.isEmpty else { return nil }
+  let key = String(
+    plan.lowercased().unicodeScalars.filter {
+      $0.isASCII && CharacterSet.alphanumerics.contains($0)
+    })
+  let table = agent == "codex" ? codexPlans : agent == "claude" ? claudePlans : [:]
+  return table[key] ?? PlanProfile(label: plan, price: price)
 }
 
 struct ShortWindow: Codable, Sendable {
@@ -131,13 +197,18 @@ struct DailyUsage: Codable, Identifiable, Sendable {
   var id: String { date }
 }
 
+/// "1 model", "2 models": singular for one, in either language.
+func modelCountText(_ count: Int) -> String {
+  count > 1 ? tr("\(count) models", "\(count) modèles") : tr("\(count) model", "\(count) modèle")
+}
+
 enum CursorModelScope: String, CaseIterable, Identifiable {
   case allModels, cursorModels
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .allModels: "All models"
-    case .cursorModels: "Cursor models"
+    case .allModels: tr("All models", "Tous les modèles")
+    case .cursorModels: tr("Cursor models", "Modèles Cursor")
     }
   }
 }
@@ -147,16 +218,9 @@ enum SpendGranularity: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .daily: "Daily"
-    case .weekly: "Weekly"
-    case .monthly: "Monthly"
-    }
-  }
-  var spendTitle: String {
-    switch self {
-    case .daily: "Daily spend"
-    case .weekly: "Weekly spend"
-    case .monthly: "Monthly spend"
+    case .daily: tr("Day", "Jour")
+    case .weekly: tr("Week", "Semaine")
+    case .monthly: tr("Month", "Mois")
     }
   }
   var unit: Calendar.Component {
@@ -165,6 +229,20 @@ enum SpendGranularity: String, CaseIterable, Identifiable {
     case .weekly: .weekOfYear
     case .monthly: .month
     }
+  }
+}
+
+/// What the spend chart shows, as on Windows: API-equivalent USD or tokens.
+enum ChartMetric: String, CaseIterable, Identifiable {
+  case cost, tokens
+  var id: String { rawValue }
+  var label: String { self == .cost ? "USD" : "Tokens" }
+  var title: String { self == .cost ? tr("Spend", "Dépense") : "Tokens" }
+  func value(_ usage: DailyUsage) -> Double {
+    self == .cost ? usage.cost : Double(usage.tokens ?? 0)
+  }
+  func format(_ value: Double) -> String {
+    self == .cost ? currency(value) : AgentBurn.tokens(UInt64(max(0, value.rounded())))
   }
 }
 
@@ -200,6 +278,74 @@ func spendBucketStart(for date: Date, granularity: SpendGranularity, calendar: C
     return calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: 1))
       ?? calendar.startOfDay(for: date)
   }
+}
+
+/// The chart range for a spend period: from the start of its first bar to the end of its last,
+/// so the bars of the first and last day, week or month stay inside the plot.
+func spendPlotDomain(
+  _ scale: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar
+) -> ClosedRange<Date> {
+  let start = spendBucketStart(for: scale.lowerBound, granularity: granularity, calendar: calendar)
+  let last = spendBucketStart(for: scale.upperBound, granularity: granularity, calendar: calendar)
+  let end = spendBucketEnd(start: last, granularity: granularity, calendar: calendar)
+    .addingTimeInterval(1)
+  return start...max(start, end)
+}
+
+/// How many bars fit in a spend chart range: days, weeks or months.
+func spendSlotCount(
+  _ domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar
+) -> Int {
+  let unit: Calendar.Component = granularity == .weekly ? .day : granularity.unit
+  let count =
+    calendar.dateComponents([unit], from: domain.lowerBound, to: domain.upperBound)
+    .value(for: unit) ?? 1
+  return max(1, granularity == .weekly ? (count + 6) / 7 : count)
+}
+
+/// The widest a bar may grow, as on Windows (`MAX_BAR_SIZE`), so a chart with one or two bars
+/// does not draw them full width. Otherwise a bar takes 80 % of its slot, as Windows draws it.
+let chartMaxBarWidth: CGFloat = 48
+
+func chartBarWidth(plotWidth: CGFloat, slots: Int) -> CGFloat? {
+  guard plotWidth > 0, slots > 0 else { return nil }
+  return min(chartMaxBarWidth, plotWidth / CGFloat(slots) * 0.8)
+}
+
+/// Axis labels under the middle of the bars, as on Windows: one per day, week or month, every few
+/// bars when there are many, so no label shows twice.
+/// A label of the spend chart's x axis: its bucket's first day, drawn over the bucket's middle.
+struct SpendAxisLabel: Equatable {
+  let start: Date
+  let middle: Date
+  func text(_ granularity: SpendGranularity) -> String {
+    start.formatted(
+      granularity == .monthly
+        ? .appDateTime.month(.abbreviated).year() : .appDateTime.month(.abbreviated).day())
+  }
+}
+
+/// The x-axis labels, at most `maxCount`, evenly spaced. The chart's overlay draws them at the
+/// middle of their bars: Swift Charts centres a label only between two labelled marks, so a label
+/// on every other bar would sit between two bars.
+func spendAxisLabels(
+  in domain: ClosedRange<Date>, granularity: SpendGranularity, calendar: Calendar,
+  maxCount: Int = 6
+) -> [SpendAxisLabel] {
+  var labels: [SpendAxisLabel] = []
+  var start = spendBucketStart(for: domain.lowerBound, granularity: granularity, calendar: calendar)
+  while start < domain.upperBound {
+    let end = spendBucketEnd(start: start, granularity: granularity, calendar: calendar)
+      .addingTimeInterval(1)
+    if start >= domain.lowerBound {
+      labels.append(
+        SpendAxisLabel(
+          start: start, middle: start.addingTimeInterval(end.timeIntervalSince(start) / 2)))
+    }
+    start = end
+  }
+  let step = max(1, (labels.count + maxCount - 1) / maxCount)
+  return stride(from: 0, to: labels.count, by: step).map { labels[$0] }
 }
 
 func spendBucketEnd(
@@ -254,64 +400,96 @@ func bucketDailyUsage(
   }
 }
 
-func spendBucketTooltip(
-  start: Date, granularity: SpendGranularity, cost: Double,
-  calendar: Calendar = spendCalendar()
+/// The day, week or month a bar covers, at the top of its chart bubble as on Windows.
+func spendBucketLabel(
+  start: Date, granularity: SpendGranularity, calendar: Calendar = spendCalendar()
 ) -> String {
   switch granularity {
   case .daily:
-    return quotaDayKey(start) + " · " + currency(cost)
+    return dayMonthText(start)
   case .weekly:
     let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
-    let label =
-      start.formatted(.dateTime.month(.abbreviated).day()) + " – "
-      + end.formatted(.dateTime.month(.abbreviated).day())
-    return label + " · " + currency(cost)
+    return start.formatted(.appDateTime.month(.abbreviated).day()) + " – "
+      + end.formatted(.appDateTime.month(.abbreviated).day())
   case .monthly:
-    return start.formatted(.dateTime.month(.abbreviated).year()) + " · " + currency(cost)
+    return start.formatted(.appDateTime.month(.abbreviated).year())
   }
 }
 
 enum QuotaMeterStyle {
-  case weekly, promotionalCredits
+  case weekly, monthly, promotionalCredits
+  /// The long quota's style: monthly on Codex Free, weekly otherwise.
+  static func longQuota(_ forecast: Forecast) -> QuotaMeterStyle {
+    isMonthlyQuota(forecast.window.windowMinutes) ? .monthly : .weekly
+  }
   var title: String {
     switch self {
-    case .weekly: "Weekly quota"
-    case .promotionalCredits: "Promotional credits"
+    case .weekly: tr("Weekly quota", "Quota hebdomadaire")
+    case .monthly: tr("Monthly quota", "Quota mensuel")
+    case .promotionalCredits: tr("Promotional credits", "Crédits promotionnels")
     }
   }
   var remainingCaption: String {
     switch self {
-    case .weekly: "Weekly remaining"
-    case .promotionalCredits: "Credits remaining"
+    case .weekly: tr("Weekly remaining", "Restant cette semaine")
+    case .monthly: tr("Monthly remaining", "Quota mensuel restant")
+    case .promotionalCredits: tr("Credits remaining", "Crédits restants")
     }
   }
   var resetTitle: String {
     switch self {
-    case .weekly: "Reset in"
-    case .promotionalCredits: "Expires in"
+    case .weekly, .monthly: tr("Reset in", "Reset dans")
+    case .promotionalCredits: tr("Expires in", "Expire dans")
     }
   }
   var resetHelp: String {
     switch self {
-    case .weekly: "Time left in this weekly limit window."
-    case .promotionalCredits: "Time left before promotional credits expire."
+    case .weekly:
+      tr(
+        "Time left in this weekly limit window.",
+        "Temps restant dans cette fenêtre de limite hebdomadaire.")
+    case .monthly:
+      tr(
+        "Time left in this monthly limit window.",
+        "Temps restant dans cette fenêtre de limite mensuelle.")
+    case .promotionalCredits:
+      tr(
+        "Time left before promotional credits expire.",
+        "Temps restant avant l'expiration des crédits promotionnels.")
     }
   }
   var usedHelp: String {
     switch self {
     case .weekly:
-      "The current weekly limit started at this time. Used percent is measured against that full limit."
+      tr(
+        "The current weekly limit started at this time. Used percent is measured against that full limit.",
+        "La limite hebdomadaire en cours a démarré à cette heure. La part utilisée est mesurée sur cette limite entière."
+      )
+    case .monthly:
+      tr(
+        "The current monthly limit started at this time. Used percent is measured against that full limit.",
+        "La limite mensuelle en cours a démarré à cette heure. La part utilisée est mesurée sur cette limite entière."
+      )
     case .promotionalCredits:
-      "Used percent is measured against the promotional credit grant. The window runs until those credits expire."
+      tr(
+        "Used percent is measured against the promotional credit grant. The window runs until those credits expire.",
+        "La part utilisée est mesurée sur les crédits promotionnels accordés. La fenêtre court jusqu'à leur expiration."
+      )
     }
   }
   var chartResetLabel: String {
     switch self {
-    case .weekly: "Reset"
-    case .promotionalCredits: "Expires"
+    case .weekly, .monthly: "Reset"
+    case .promotionalCredits: tr("Expires", "Expiration")
     }
   }
+}
+
+/// The help of a quota no longer live, while its next reading is awaited.
+var lastKnownReadingText: String {
+  tr(
+    "Showing the last known reading. Update pending.",
+    "Dernier relevé connu affiché. Mise à jour en attente.")
 }
 
 struct HarnessModel: Codable, Identifiable, Sendable {
@@ -325,6 +503,9 @@ struct Forecast {
   let window: QuotaWindow
   let observedAt: Date
   var isLive = false
+  /// Projects from the first use: Cursor's credits, whose window is a whole year, would otherwise
+  /// show no forecast for most of it. Claude and Codex wait as the Windows app does.
+  var projectsFromFirstUse = false
   func isFresh(at date: Date) -> Bool {
     let age = date.timeIntervalSince(observedAt)
     return isLive && window.isValid && age >= 0 && age <= 90 && date < reset
@@ -339,8 +520,11 @@ struct Forecast {
   var elapsed: Double { max(0, min(1, window.elapsedPercent / 100)) }
   var start: Date { observedAt.addingTimeInterval(-duration * elapsed) }
   var reset: Date { start.addingTimeInterval(duration) }
+  /// `nil` until a tenth of the window passed or a tenth of the quota was used, as the Windows
+  /// app: right after a reset, 1% used would announce the limit for the next day.
   var projectedUse: Double? {
-    guard elapsed > 0, window.usedPercent > 0 else { return nil }
+    guard elapsed > 0, window.usedPercent > 0, projectsFromFirstUse || quotaProjectable(window)
+    else { return nil }
     return window.usedPercent / elapsed
   }
   var daysEarly: Double {
@@ -367,11 +551,11 @@ enum QuotaChartRange: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .rte: "Until reset"
-    case .rtd: "Reset to today"
-    case .today: "Today"
-    case .week: "Last 7 days"
-    case .month: "Last 30 days"
+    case .rte: tr("Until reset", "Jusqu'au reset")
+    case .rtd: tr("Reset to today", "Du reset à aujourd'hui")
+    case .today: tr("Today", "Aujourd'hui")
+    case .week: tr("Last 7 days", "7 derniers jours")
+    case .month: tr("Last 30 days", "30 derniers jours")
     }
   }
   var connectsRecordedGaps: Bool { true }
@@ -556,13 +740,18 @@ func quotaChartForecastRemaining(at date: Date, forecast: Forecast) -> Double? {
 func quotaChartReading(
   at date: Date, samples: [QuotaSample], forecast: Forecast, range: QuotaChartRange
 ) -> QuotaChartReading {
-  QuotaChartReading(
+  let projection =
+    range == .rte ? quotaChartForecastRemaining(at: date, forecast: forecast) : nil
+  // Until reset, past the last reading only a projection says anything: without one (too early,
+  // or a closed cycle) the cursor shows nothing rather than the last value called projected.
+  let unknown = range == .rte && date > forecast.observedAt && projection == nil
+  return QuotaChartReading(
     date: date,
-    recorded: quotaChartRecordedRemaining(at: date, samples: samples),
+    recorded: unknown ? nil : quotaChartRecordedRemaining(at: date, samples: samples),
     ideal: range == .rte || range == .rtd
       ? quotaChartIdealRemaining(at: date, forecast: forecast) : nil,
-    forecast: range == .rte ? quotaChartForecastRemaining(at: date, forecast: forecast) : nil,
-    projected: date > forecast.observedAt)
+    forecast: projection,
+    projected: date > forecast.observedAt && !unknown)
 }
 
 func quotaChartDeltaSegments(samples: [QuotaSample], forecast: Forecast) -> [QuotaDeltaSegment] {
@@ -605,9 +794,11 @@ private func quotaChartDeltaPoints(samples: [QuotaSample], forecast: Forecast)
 
 func quotaChartDeltaText(_ delta: Double?) -> String? {
   guard let delta else { return nil }
-  if abs(delta) < 0.05 { return "On pace" }
-  let magnitude = abs(delta).formatted(.number.precision(.fractionLength(1)))
-  return delta > 0 ? "+\(magnitude)% ahead" : "−\(magnitude)% behind"
+  if abs(delta) < 0.05 { return tr("On pace", "Au rythme") }
+  let magnitude = percentText(abs(delta).formatted(.appNumber.precision(.fractionLength(1))))
+  return delta > 0
+    ? tr("+\(magnitude) ahead", "+\(magnitude) d'avance")
+    : tr("−\(magnitude) behind", "−\(magnitude) de retard")
 }
 
 func quotaChartStep(from date: Date, forward: Bool, marks: [Date], domain: ClosedRange<Date>)
@@ -621,26 +812,26 @@ func quotaChartStep(from date: Date, forward: Bool, marks: [Date], domain: Close
 }
 
 func quotaChartCursorLabel(_ date: Date, range: QuotaChartRange) -> String {
-  if range == .today { return date.formatted(.dateTime.hour().minute()) }
-  return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+  if range == .today { return date.formatted(.appDateTime.hour().minute()) }
+  return date.formatted(.appDateTime.month(.abbreviated).day().hour().minute())
 }
 
 func quotaChartPercentLabel(_ value: Double?) -> String {
-  value.map { "\($0.formatted(.number.precision(.fractionLength(1))))%" } ?? "—"
+  value.map { "\(percentText($0.formatted(.appNumber.precision(.fractionLength(1)))))" } ?? "—"
 }
 
 func quotaChartAxisLabel(
   _ date: Date, range: QuotaChartRange, marks: [Date], compact: Bool = false,
   calendar: Calendar = .current
 ) -> String {
-  if range == .today { return date.formatted(.dateTime.hour()) }
+  if range == .today { return date.formatted(.appDateTime.hour()) }
   if let first = marks.first, let last = marks.last, last.timeIntervalSince(first) < 86_400 {
-    return date.formatted(.dateTime.hour())
+    return date.formatted(.appDateTime.hour())
   }
   if let first = marks.first, let last = marks.last,
     last.timeIntervalSince(first) > 45 * 86_400
   {
-    return date.formatted(.dateTime.month(.abbreviated))
+    return date.formatted(.appDateTime.month(.abbreviated))
   }
   let spansWeeks = (marks.last?.timeIntervalSince(marks.first ?? date) ?? 0) > 10 * 86_400
   let short = compact || marks.count > 10 || spansWeeks
@@ -649,11 +840,11 @@ func quotaChartAxisLabel(
   let monthChanged = previous.map { !calendar.isDate($0, equalTo: date, toGranularity: .month) }
   if short {
     if date == marks.first || isMonthStart || monthChanged == true {
-      return date.formatted(.dateTime.month(.abbreviated).day())
+      return date.formatted(.appDateTime.month(.abbreviated).day())
     }
-    return date.formatted(.dateTime.day())
+    return date.formatted(.appDateTime.day())
   }
-  return date.formatted(.dateTime.weekday(.abbreviated).day())
+  return date.formatted(.appDateTime.weekday(.abbreviated).day())
 }
 
 struct QuotaChartBand: Equatable {
@@ -688,15 +879,15 @@ struct QuotaDeltaSegment: Equatable {
 }
 
 func quotaDateText(_ date: Date) -> String {
-  date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+  date.formatted(.appDateTime.month(.abbreviated).day().hour().minute())
 }
 
 func quotaDayLabel(_ date: Date) -> String {
-  date.formatted(.dateTime.month(.abbreviated).day())
+  date.formatted(.appDateTime.month(.abbreviated).day())
 }
 
 func quotaTimeLabel(_ date: Date) -> String {
-  date.formatted(.dateTime.hour().minute())
+  date.formatted(.appDateTime.hour().minute())
 }
 
 func quotaDateCompact(_ date: Date) -> String {
@@ -708,15 +899,15 @@ func quotaUsedPercent(_ forecast: Forecast) -> Double {
 }
 
 func quotaLimitSummary(_ forecast: Forecast) -> String {
-  "Limit: \(quotaDateText(forecast.start)) · \(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(0))))% used"
+  "Limit: \(quotaDateText(forecast.start)) · \(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(0))))) used"
 }
 
 func quotaTimeLeft(_ forecast: Forecast, now: Date) -> String {
   let seconds = max(0, forecast.reset.timeIntervalSince(min(now, forecast.reset)))
   let days = Int(seconds / 86_400)
   let hours = Int((seconds - Double(days) * 86_400) / 3_600)
-  if days > 0 && hours > 0 { return "\(days)d \(hours)h" }
-  if days > 0 { return "\(days)d" }
+  if days > 0 && hours > 0 { return tr("\(days)d \(hours)h", "\(days)\u{00A0}j \(hours)\u{00A0}h") }
+  if days > 0 { return tr("\(days)d", "\(days)\u{00A0}j") }
   if hours > 0 { return "\(hours)h" }
   return "<1h"
 }
@@ -809,9 +1000,9 @@ func quotaAvailableResetsLabel(_ count: Int?) -> String? {
 
 func quotaCompactStats(_ forecast: Forecast, availableResets: Int? = nil) -> String {
   let used =
-    "\(quotaUsedPercent(forecast).formatted(.number.precision(.fractionLength(1))))% used"
+    "\(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(1))))) used"
   let daily =
-    "\(forecast.dailyAllowance.formatted(.number.precision(.fractionLength(1))))%\u{00A0}/ day"
+    "\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1)))))\u{00A0}/ day"
   guard let resets = quotaAvailableResetsLabel(availableResets) else { return "\(used) · \(daily)" }
   return "\(used) · \(daily) · \(resets)"
 }
@@ -883,9 +1074,12 @@ func modelUsage(_ models: [ModelUsage], scope: CursorModelScope) -> [ModelUsage]
 }
 
 func cursorMeterForecast(account: CursorAccount?, now: Date, stored: Forecast?) -> Forecast? {
-  if let stored { return stored }
-  guard let account, let reading = cursorQuotaReading(account, now: now) else { return nil }
-  return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
+  var forecast = stored
+  if forecast == nil, let account, let reading = cursorQuotaReading(account, now: now) {
+    forecast = Forecast(window: reading.window, observedAt: reading.date, isLive: true)
+  }
+  forecast?.projectsFromFirstUse = true
+  return forecast
 }
 
 func claudeSessionReading(_ account: ClaudeAccount, now current: Date = .now) -> QuotaReading? {
@@ -953,18 +1147,16 @@ private func cursorGrantUsedPercent(_ account: CursorAccount) -> Double? {
   return max(0, min(100, (total - remaining) / total * 100))
 }
 
-func menuBarQuotaText(_ remaining: Double?, stale: Bool = false) -> String {
-  remaining.map { "\(Int($0))%" + (stale ? " · stale" : "") } ?? "Burn"
+func menuBarQuotaText(_ remaining: Double?) -> String {
+  remaining.map { percentText("\(Int($0))") } ?? "Burn"
 }
 
-func appVersionText(short: String, build: String = "") -> String {
-  build.isEmpty ? "v\(short)" : "v\(short) (\(build))"
-}
+/// "v0.9.0": our versions carry no build number.
+func appVersionText(short: String) -> String { "v\(short)" }
 
 func bundleVersionText(bundle: Bundle = .main) -> String {
   let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-  let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-  return appVersionText(short: short ?? "0.0.0", build: build ?? "")
+  return appVersionText(short: short ?? "0.0.0")
 }
 
 func harnessName(_ key: String) -> String {
@@ -1005,6 +1197,21 @@ func activityChartDomain(
     return nil
   }
   return start...end
+}
+
+/// A day without its year, as `bucketLabel` writes it on Windows: "08/12" in French, "12/08" in
+/// English.
+func dayMonthText(_ date: Date, _ lang: Lang = .current) -> String {
+  let key = quotaDayKey(date)
+  let month = key.dropFirst(5).prefix(2)
+  let day = key.suffix(2)
+  return lang == .fr ? "\(day)/\(month)" : "\(month)/\(day)"
+}
+
+/// A day key ("2026-12-08") written the chosen language's short way: "08/12/2026" in French,
+/// "12/8/2026" in English. A key that is not a day is shown as it is.
+func dayKeyText(_ key: String) -> String {
+  usageDayDate(key).map { $0.formatted(.app(date: .numeric, time: .omitted)) } ?? key
 }
 
 func quotaDayKey(_ date: Date) -> String {
@@ -1072,13 +1279,20 @@ func quotaTokensPerUnitLabel(_ value: Double?, unit: String) -> String? {
 }
 
 func currency(_ value: Double) -> String {
-  value.formatted(.currency(code: "USD").precision(.fractionLength(2)))
+  value.formatted(.currency(code: "USD").locale(Lang.current.locale).precision(.fractionLength(2)))
 }
 
-func tokens(_ value: UInt64) -> String {
+/// Token counts in short form, the language's way as on Windows: "1.49B" or "1,49 Md",
+/// "6.5K" or "6,5 k".
+func tokens(_ value: UInt64, _ lang: Lang = .current) -> String {
   let number = Double(value)
-  if number >= 1_000_000_000 { return String(format: "%.2fB", number / 1_000_000_000) }
-  if number >= 1_000_000 { return String(format: "%.1fM", number / 1_000_000) }
-  if number >= 1000 { return String(format: "%.1fK", number / 1000) }
-  return value.formatted()
+  func short(_ scaled: Double, _ decimals: Int, _ en: String, _ fr: String) -> String {
+    let text = scaled.formatted(
+      .number.locale(lang.locale).precision(.fractionLength(decimals)).grouping(.never))
+    return lang == .fr ? text + "\u{00A0}" + fr : text + en
+  }
+  if number >= 1_000_000_000 { return short(number / 1_000_000_000, 2, "B", "Md") }
+  if number >= 1_000_000 { return short(number / 1_000_000, 2, "M", "M") }
+  if number >= 1000 { return short(number / 1000, 1, "K", "k") }
+  return Int(value).formatted(.number.locale(lang.locale))
 }
