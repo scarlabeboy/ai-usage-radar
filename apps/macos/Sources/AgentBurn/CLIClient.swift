@@ -21,7 +21,8 @@ enum CLIClient {
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     let bundledCLI: String
     if executable.deletingLastPathComponent().lastPathComponent == "Resources" {
-      bundledCLI = executable.deletingLastPathComponent().appendingPathComponent("ai-usage-radar-cli").path
+      bundledCLI =
+        executable.deletingLastPathComponent().appendingPathComponent("ai-usage-radar-cli").path
     } else {
       bundledCLI =
         executable.deletingLastPathComponent().deletingLastPathComponent()
@@ -30,7 +31,8 @@ enum CLIClient {
     let candidates =
       customPath.isEmpty
       ? [
-        bundledCLI, Bundle.main.resourceURL?.appendingPathComponent("ai-usage-radar-cli").path ?? "",
+        bundledCLI,
+        Bundle.main.resourceURL?.appendingPathComponent("ai-usage-radar-cli").path ?? "",
         "/opt/homebrew/bin/ai-usage-radar-cli", "/usr/local/bin/ai-usage-radar-cli",
         "\(home)/.local/bin/ai-usage-radar-cli", "\(home)/.cargo/bin/ai-usage-radar-cli",
       ] : [NSString(string: customPath).expandingTildeInPath]
@@ -67,19 +69,28 @@ enum CLIClient {
     }.value
   }
 
-  /// Settings → Data → "Renew the Claude Code sign-in", off by default as in the Windows app.
+  /// Settings → Accounts → "Renew the Claude Code sign-in", off by default as in the Windows app.
   /// The app and its background quota agent share these defaults, so both follow it.
   static var renewsClaudeSignIn: Bool { UserDefaults.standard.bool(forKey: "claudeRenew") }
 
   /// The CLI's environment. A renewal can sign out a running `claude` command, so the CLI only
   /// renews the Claude Code sign-in when the user turned it on; a caller's value still wins.
-  static func childEnvironment(_ environment: [String: String], renew: Bool = renewsClaudeSignIn)
-    -> [String: String]
-  {
-    ProcessInfo.processInfo.environment
+  /// The test build keeps the CLI's cache (Claude usage readings) apart from the installed
+  /// app's, unless one is already set.
+  static func childEnvironment(
+    _ environment: [String: String], renew: Bool = renewsClaudeSignIn, test: Bool = isTestBuild
+  ) -> [String: String] {
+    var child = ProcessInfo.processInfo.environment
       .merging(["AI_USAGE_RADAR_NO_RENEW": renew ? "0" : "1"]) { _, override in override }
-      .merging(environment) { _, override in override }
+    if test, child["AI_USAGE_RADAR_CACHE_DIR"] == nil {
+      child["AI_USAGE_RADAR_CACHE_DIR"] =
+        FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Caches/ai-usage-radar-test").path
+    }
+    return child.merging(environment) { _, override in override }
   }
+
+  static var isTestBuild: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".test") == true }
 
   private static func run(
     executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval

@@ -111,23 +111,34 @@ else
   gh release create "$tag" "dist/$archive_name" dist/appcast.xml dist/SHA256SUMS --repo "$repo" \
     --target "$commit" --title "AI Usage Radar for macOS $version" --notes-file "$work/notes.md" --latest=false
 fi
+# From here $tag is published and a rerun stops at it: if the update channel is not finished,
+# say how to finish it by hand from the copies in apps/macos/dist.
+channel_notes='Current Mac download and signed update feed. Versioned archives are in the macos-v* releases.'
+finish_by_hand() {
+  local files="$root/apps/macos/dist"
+  echo "$tag is published, but the macos update channel is not up to date. Finish it with:" >&2
+  if [[ -z "$channel" ]]; then
+    echo "gh release create macos --repo $repo --target $commit --title 'macOS update channel' --notes '$channel_notes' --prerelease --latest=false" >&2
+  fi
+  echo "gh release upload macos '$files/$archive_name' '$files/SHA256SUMS' --repo $repo --clobber" >&2
+  echo "gh release upload macos '$files/appcast.xml' --repo $repo --clobber" >&2
+}
+trap finish_by_hand ERR
 latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
 if [[ "$latest" == macos* ]]; then
-  echo "GitHub made $latest its latest release, which the Windows app reads. Mark the Windows release latest again (gh release edit <tag> --latest) before the update channel." >&2
+  echo "GitHub made $latest its latest release, which the Windows app reads. Mark the Windows release latest again (gh release edit <tag> --latest) first." >&2
+  finish_by_hand
   exit 1
 fi
 # The update channel, last: installed apps see the version only once its feed is here. Its
 # enclosure points to the versioned archive above.
 if [[ -z "$channel" ]]; then
   gh release create macos --repo "$repo" --target "$commit" --title 'macOS update channel' \
-    --notes 'Current Mac download and signed update feed. Versioned archives are in the macos-v* releases.' \
-    --prerelease --latest=false
+    --notes "$channel_notes" --prerelease --latest=false
+  channel="false true"
 fi
 gh release upload macos "dist/$archive_name" dist/SHA256SUMS --repo "$repo" --clobber
 # The feed alone and last: replacing it removes the old one first.
-if ! gh release upload macos dist/appcast.xml --repo "$repo" --clobber; then
-  echo "The feed did not reach the macos release. Send it again:" >&2
-  echo "gh release upload macos '$root/apps/macos/dist/appcast.xml' --repo $repo --clobber" >&2
-  exit 1
-fi
+gh release upload macos dist/appcast.xml --repo "$repo" --clobber
+trap - ERR
 echo "Published $tag."

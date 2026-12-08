@@ -18,13 +18,13 @@ A downloaded version will come as a zip from this repository's `macos-v…`
 releases: unzip it and move `AI Usage Radar.app` to Applications. As it is not
 notarized, macOS blocks its first launch: open **System Settings › Privacy &
 Security** and click **Open Anyway**. Later versions install themselves through
-the app's updates. Enable **Settings → Startup → Launch at login** to start automatically
+the app's updates. Enable **Settings → Background → Launch at login** to start automatically
 when you sign in. Registration uses macOS Login Items; any required approval is
 shown in Settings. Disable the option to remove the login item. Menu-bar-only mode
 is respected at startup.
 
 Use Settings to configure sources. The menu-bar percentage can show Codex, Claude, or Cursor remaining
-quota; change it from the percentage menu or **Settings → Menu bar quota**. Enable **Settings → Appearance → Menu bar only** to hide the app from
+quota; change it from the percentage menu or **Settings → Background → Menu bar icon**. Enable **Settings → Background → Menu bar only** to hide the app from
 the Dock and Command-Tab. The preference survives restarts; the dashboard and
 Settings remain accessible from the menu-bar icon. Disable it to restore Dock
 visibility.
@@ -44,19 +44,18 @@ open 'dist/AI Usage Radar.app'
 swift test --disable-keychain --disable-xctest
 ```
 
-Xcode 16 or newer and Rust are required; the Rust version is pinned by
+Xcode 26 or newer and Rust are required; the Rust version is pinned by
 `rust-toolchain.toml` at the repository root. `just build` and `just test` run the
 same commands. Swift dependencies are pinned in Package.resolved. The default build
 is ad-hoc signed for local development.
 
 To try a change without touching an installed copy, build the test app. It has its
 own bundle identifier (`dev.scarlabeboy.aiusageradar.test`), settings, data folder
-(`~/Library/Application Support/AI Usage Radar Test`) and background agent. It
-registers that agent on launch unless told not to:
+(`~/Library/Application Support/AI Usage Radar Test`), CLI cache and background
+agent:
 
 ```sh
 ./build.sh --test
-defaults write dev.scarlabeboy.aiusageradar.test backgroundQuotas -bool false
 open 'dist/AI Usage Radar Test.app'
 ```
 
@@ -68,19 +67,19 @@ rapid changes load the latest selected period. Harness tabs read only their own
 source; General reads all sources. Automatic refresh maintains history and recovery
 files without dashboard controls. If a refresh fails, saved data stays visible.
 
-**Refresh** (⌘R, footer and toolbar) reloads reports and live quotas. **Check
-live usage now** (⇧⌘R, the gauge button, or **Check now** on the Claude card)
-is a hard refresh: it waits for any running collection, bypasses shared
+**Refresh** (⌘R, footer and toolbar) reloads reports and live quotas. **Refresh
+Quotas Only** (⇧⌘R, Usage menu) is a hard refresh of the quotas: it waits for any running collection, bypasses shared
 readings, and retries every fallback. By default the app does not renew Claude
 Code's sign-in: it runs the CLI with `AI_USAGE_RADAR_NO_RENEW=1`, as the Windows
 app does, because a renewal can sign out a running `claude` command. When the
-sign-in has expired, run `claude` and `/login`. **Settings → Data → Renew the
+sign-in has expired, run `claude` and `/login`. **Settings → Accounts → Renew the
 Claude Code sign-in** lets the app and its background agent renew it, which keeps
 the Claude quota readable if you only use the Claude apps.
 
-Codex, Claude, and Cursor promotional-credit quotas are collected every minute by a macOS background agent,
-even after the app quits. Enable or disable this in **Settings → Background quota
-history**; allow background activity in macOS Settings if requested. The agent
+Turned on in **Settings → Background → Collect quotas every minute** (off by
+default), a macOS background agent collects Codex, Claude, and Cursor
+promotional-credit quotas every minute, even after the app quits; allow
+background activity in macOS Settings if requested. Turn it off to remove it. The agent
 reads live provider counters independently of full spend reports and cached mode.
 Collection resumes after sleep or login. During outages, the last valid reading
 and its timestamp remain visible; missed measurements are not fabricated.
@@ -109,7 +108,8 @@ picker does not change the spend period.
 
 Metrics are stored under `~/Library/Application Support/AI Usage Radar/`, apart
 from Agent Burn's folder; nothing is copied from it.
-`metrics-history.json` keeps days providers stop returning. Days still present
+`daily-metrics.json`, in the Windows app's format, keeps days providers stop
+returning; an older `metrics-history.json` is read once, while it does not exist yet. Days still present
 in an all-time snapshot follow that latest report, so a stale `today` or
 `month` cache cannot double the same day's spend. Filtered period snapshots
 only fill missing dates. There is no expiration. Its `.bak` is the previous valid copy. No prompts or

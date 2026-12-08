@@ -19,7 +19,8 @@ enum QuotaService {
 }
 
 struct QuotaCollectionSettings: View {
-  @AppStorage("backgroundQuotas") private var enabled = true
+  /// Off until turned on here, as Launch at login: the agent keeps running after the app quits.
+  @AppStorage("backgroundQuotas") private var enabled = false
   @State private var item = LoginItem(
     readStatus: { QuotaService.service.status },
     register: { try QuotaService.service.register() },

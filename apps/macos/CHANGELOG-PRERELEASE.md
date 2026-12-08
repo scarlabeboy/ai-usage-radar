@@ -70,7 +70,7 @@ Each part covers the work of one day. It has an English block and a French block
 - Harnesses can be turned on and off, as on Windows.
 - The menu bar shows the quota you choose, like the Windows tray icon.
 - Settings laid out like the Windows app: Background, Data and the other tabs in its order. Offline mode, quota reading settings, and extra Claude Code and Codex folders, as on Windows. The collector can be paused from the app's settings.
-- The app keeps the data files of the Windows app (daily-metrics.json, report-cache.json, with the source mac), so a Windows PC can read this Mac as another device.
+- The app keeps the data files of the Windows app (daily-metrics.json, report-cache.json, with the source mac), so that a Windows PC can read this Mac as another device once the Windows app accepts that source.
 - Other devices: the app shows the usage and cost of other computers from copies of their files put in a folder, like Windows 0.10.0: a Windows PC running AI Usage Radar, or a Hermes server or VM from a copy of its database. Side bar with All devices, Other devices and This Mac.
 
 ### Improvements
@@ -104,7 +104,7 @@ Each part covers the work of one day. It has an English block and a French block
 - Les harness peuvent être activés et désactivés, comme sous Windows.
 - La barre des menus affiche le quota choisi, comme l'icône de la zone de notification de Windows.
 - Réglages disposés comme dans l'app Windows : Background, Data et les autres onglets dans son ordre. Mode hors ligne, réglages de lecture des quotas, et dossiers Claude Code et Codex supplémentaires, comme sous Windows. Le collecteur peut être mis en pause depuis les réglages de l'app.
-- L'app tient les fichiers de données de l'app Windows (daily-metrics.json, report-cache.json, avec la source mac), pour qu'un PC Windows puisse lire ce Mac comme un autre appareil.
+- L'app tient les fichiers de données de l'app Windows (daily-metrics.json, report-cache.json, avec la source mac), pour qu'un PC Windows puisse lire ce Mac comme un autre appareil, une fois que l'app Windows acceptera cette source.
 - Autres appareils : l'app affiche l'usage et le coût d'autres ordinateurs à partir de copies de leurs fichiers déposées dans un dossier, comme Windows 0.10.0 : un PC Windows avec AI Usage Radar, ou un serveur ou une VM Hermes à partir d'une copie de sa base. Barre latérale avec All devices, Other devices et This Mac.
 
 ### Améliorations
@@ -162,6 +162,9 @@ Each part covers the work of one day. It has an English block and a French block
 - The window's minimum width is 1,077 pt in every language, so the Overview in French is no longer cut on both sides at that width.
 - The share bars of the models table all start at the same place, whatever the percentage beside them.
 - The side bar's device names take the room up to their spend: "Tous les appareils" and "Autres appareils" are no longer cut.
+- The background quota agent is off until turned on in Settings › Background, like Launch at login: it is no longer registered at first launch.
+- The test app keeps the CLI's cache apart from the installed app's.
+- Claude plan: when a Claude Code profile is signed in to an account without a plan (Team), its plan is no longer taken from another profile's account.
 
 #### Français
 
@@ -197,3 +200,6 @@ Each part covers the work of one day. It has an English block and a French block
 - La largeur minimale de la fenêtre est de 1 077 pt dans toutes les langues : la Vue d'ensemble en français n'est plus coupée des deux côtés à cette largeur.
 - Les barres de part du tableau des modèles commencent toutes au même endroit, quel que soit le pourcentage à côté.
 - Les noms des appareils de la barre latérale prennent la place jusqu'à leur montant : « Tous les appareils » et « Autres appareils » ne sont plus coupés.
+- L'agent de relevé des quotas en arrière-plan reste désactivé tant qu'il n'est pas activé dans Réglages › Arrière-plan, comme l'ouverture à la connexion : il n'est plus inscrit au premier lancement.
+- L'app de test garde le cache du CLI à part de celui de l'app installée.
+- Forfait Claude : quand un profil Claude Code est connecté à un compte sans forfait (Team), son forfait n'est plus pris dans le compte d'un autre profil.

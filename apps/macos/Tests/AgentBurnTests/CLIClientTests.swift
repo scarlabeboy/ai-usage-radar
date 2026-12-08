@@ -81,6 +81,15 @@ import Testing
   #expect(collector["AI_USAGE_RADAR_QUOTA_ONLY"] == "1")
 }
 
+@Test func theTestBuildKeepsItsOwnCLICache() {
+  let test = CLIClient.childEnvironment([:], renew: false, test: true)
+  #expect(test["AI_USAGE_RADAR_CACHE_DIR"]?.hasSuffix("/Library/Caches/ai-usage-radar-test") == true)
+  let installed = CLIClient.childEnvironment([:], renew: false, test: false)
+  #expect(
+    installed["AI_USAGE_RADAR_CACHE_DIR"]
+      == ProcessInfo.processInfo.environment["AI_USAGE_RADAR_CACHE_DIR"])
+}
+
 @Test func invalidJSONReportsAnErrorInsteadOfEmptyUsage() async {
   await #expect(throws: CLIError.self) {
     try await CLIClient.read(

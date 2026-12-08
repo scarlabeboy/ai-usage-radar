@@ -431,7 +431,8 @@ final class UsageStore {
     guard !started else { return }
     started = true
     configureQuotaCollector()
-    if defaults.object(forKey: "backgroundQuotas") as? Bool != false {
+    // Only once turned on in Settings: the agent keeps reading quotas after the app quits.
+    if defaults.bool(forKey: "backgroundQuotas") {
       do { try await QuotaService.registerForCurrentBundle() } catch {
         errors["quotaService"] =
           AppMessage.backgroundStart.rawValue
@@ -478,7 +479,7 @@ final class UsageStore {
       quotaCheckDate = .now
       configureQuotaCollector()
       await reloadQuotasInBackground()
-      let backgroundEnabled = defaults.object(forKey: "backgroundQuotas") as? Bool != false
+      let backgroundEnabled = defaults.bool(forKey: "backgroundQuotas")
       let status = QuotaService.service.status
       if collectsInBackground != (status == .enabled) { collectsInBackground = status == .enabled }
       if status == .enabled {

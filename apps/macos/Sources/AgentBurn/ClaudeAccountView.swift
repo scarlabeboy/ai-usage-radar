@@ -187,7 +187,7 @@ struct ClaudeAccountView: View {
         Text(
           store.quotaOffReason
             ?? tr(
-              "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters.",
+              "Live account limits are unavailable. Refresh with live data turned on to load Claude’s meters.",
               "Les limites du compte ne sont pas lues en direct. Actualisez avec la lecture en ligne activée pour charger les jauges de Claude."
             )
         )

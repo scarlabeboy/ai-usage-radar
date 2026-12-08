@@ -13,9 +13,16 @@ use crate::home;
 /// account's `oauthAccount`, whose rate-limit tier reveals the plan
 /// (e.g. `default_claude_max_20x`).
 pub(crate) fn detected_plan_tier() -> Option<String> {
-    candidate_files()
+    plan_tier_from_files(&candidate_files())
+}
+
+/// The first file with a signed-in account decides: an account without a plan word
+/// does not let another account's file (another profile) give its plan.
+fn plan_tier_from_files(files: &[PathBuf]) -> Option<String> {
+    files
         .iter()
-        .find_map(|path| plan_tier_from_file(path))
+        .find_map(|path| account_from_file(path))
+        .and_then(|account| plan_tier_from_account(&account))
 }
 
 fn candidate_files() -> Vec<PathBuf> {
@@ -31,10 +38,13 @@ fn candidate_files() -> Vec<PathBuf> {
     files
 }
 
-fn plan_tier_from_file(path: &Path) -> Option<String> {
+fn account_from_file(path: &Path) -> Option<Value> {
     let contents = fs::read_to_string(path).ok()?;
-    let value = serde_json::from_str::<Value>(&contents).ok()?;
-    plan_tier_from_account(value.get("oauthAccount")?)
+    let mut value = serde_json::from_str::<Value>(&contents).ok()?;
+    value
+        .get_mut("oauthAccount")
+        .filter(|account| account.is_object())
+        .map(Value::take)
 }
 
 fn plan_tier_from_account(account: &Value) -> Option<String> {
@@ -131,5 +141,38 @@ mod tests {
             plan_tier_from_account(&ultra).as_deref(),
             Some("claude_ultra")
         );
+    }
+
+    #[test]
+    fn the_first_signed_in_account_decides() {
+        let dir =
+            std::env::temp_dir().join(format!("ai-usage-radar-claude-plan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, contents: Value| {
+            let path = dir.join(name);
+            std::fs::write(&path, contents.to_string()).unwrap();
+            path
+        };
+        let signed_out = write("signed-out.json", json!({ "numStartups": 3 }));
+        let team = write(
+            "team.json",
+            json!({ "oauthAccount": {
+                "organizationRateLimitTier": "default_claude_ai",
+                "organizationType": "claude_team",
+            } }),
+        );
+        let ultra = write(
+            "ultra.json",
+            json!({ "oauthAccount": { "organizationType": "claude_ultra" } }),
+        );
+        let missing = dir.join("missing.json");
+
+        let team_first = plan_tier_from_files(&[team.clone(), ultra.clone()]);
+        let skips_files_without_account =
+            plan_tier_from_files(&[missing, signed_out, ultra.clone()]);
+
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(team_first, None);
+        assert_eq!(skips_files_without_account.as_deref(), Some("claude_ultra"));
     }
 }
