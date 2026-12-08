@@ -104,8 +104,16 @@ import Testing
   #expect(appearance.language == .fr)
   appearance.apply()
   #expect(applied == [.fr])
+  // The app's own preferred language (update notes, macOS's menus): untouched until one is chosen,
+  // so a language set for the app in System Settings stays.
+  let own = { defaults.persistentDomain(forName: suite)?["AppleLanguages"] as? [String] }
+  #expect(own() == nil)
+  defaults.set(["de"], forKey: "AppleLanguages")
+  appearance.apply()
+  #expect(own() == ["de"])
   appearance.language = .en
   #expect(applied.last == .en)
+  #expect(own() == ["en"])
   // Chosen once, it no longer follows macOS.
   #expect(quietAppearance(defaults, system: .fr).language == .en)
   defaults.set("de", forKey: "language")

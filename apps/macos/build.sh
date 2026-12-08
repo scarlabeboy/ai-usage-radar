@@ -72,7 +72,17 @@ icon="$resources/Contents/Resources/AppIcon.icns"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp ../../LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
-# No SUFeedURL: Sparkle stays off until AI Usage Radar has its own signed update feed.
+# Updates: the GitHub releases' feed, checked by default as on Windows. The feed must be signed
+# with our key (generate_appcast signs it, as it reads this Info.plist), and an update archive is
+# checked before it is opened. The test app has none, so it never replaces itself with a release.
+updates=""
+if [[ "${1:-}" != "--test" ]]; then
+  updates="<key>SUFeedURL</key><string>https://github.com/scarlabeboy/ai-usage-radar/releases/download/macos/appcast.xml</string>
+<key>SUPublicEDKey</key><string>$(tr -d '\n' < Config/sparkle-public-key)</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SUEnableAutomaticChecks</key><true/>"
+fi
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -91,6 +101,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>LSUIElement</key><false/>
 <key>NSHighResolutionCapable</key><true/>
+$updates
 </dict></plist>
 PLIST
 identity="${AGENT_BURN_SIGN_IDENTITY:--}"

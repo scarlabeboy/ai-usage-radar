@@ -112,8 +112,11 @@ Old data absent from every source cannot be reconstructed. Model breakdowns
 reflect available source data, rather than invented historical precision.
 
 The app sends usage to no server of ours. Live CLI mode can contact provider
-endpoints and pricing sources. Automatic updates are off: Sparkle is still
-bundled, but the app has no update feed yet.
+endpoints and pricing sources. Updates come through Sparkle from the signed
+feed of this repository's GitHub releases (`macos` release, `appcast.xml`),
+checked automatically unless turned off in Settings › Updates or in offline
+mode. No macOS version is published yet. The test app (`./build.sh --test`) has
+no feed and never updates itself.
 
 ## Release
 

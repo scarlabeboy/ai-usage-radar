@@ -74,7 +74,16 @@ enum AppTheme: String, CaseIterable {
     didSet {
       defaults.set(language.rawValue, forKey: "language")
       applyLanguage(language)
+      preferLanguage()
     }
+  }
+
+  /// A language chosen here is also the app's own preferred language: Sparkle picks the update
+  /// notes in it, and macOS writes its menus in it from the next launch. Until one is chosen,
+  /// nothing is written, so a language set for the app in System Settings stays.
+  private func preferLanguage() {
+    guard defaults.string(forKey: "language").flatMap(Lang.init(rawValue:)) != nil else { return }
+    defaults.set([language.rawValue], forKey: "AppleLanguages")
   }
 
   init(
@@ -104,6 +113,7 @@ enum AppTheme: String, CaseIterable {
     applyTheme(theme.appearance)
     applyLogo()
     applyLanguage(language)
+    preferLanguage()
   }
 }
 
@@ -132,8 +142,9 @@ struct ThemeSettings: View {
       Text(
         tr(
           "Language of the interface, amounts and dates.",
-          "Langue de l'interface, des montants et des dates."))
-        .font(.caption).foregroundStyle(.secondary)
+          "Langue de l'interface, des montants et des dates.")
+      )
+      .font(.caption).foregroundStyle(.secondary)
       Picker(tr("Theme", "Thème"), selection: $appearance.theme) {
         ForEach(AppTheme.allCases, id: \.self) { Text($0.label).tag($0) }
       }
@@ -152,8 +163,9 @@ struct ThemeSettings: View {
         Text(
           tr(
             "Accent color of the interface, in light and dark mode alike.",
-            "Couleur d'accent de l'interface, en mode clair comme en sombre."))
-          .font(.caption).foregroundStyle(.secondary)
+            "Couleur d'accent de l'interface, en mode clair comme en sombre.")
+        )
+        .font(.caption).foregroundStyle(.secondary)
       }
     }
   }

@@ -148,6 +148,8 @@ Each part covers the work of one day. It has an English block and a French block
 - The status bar works as on Windows: a dot for the state of the reading, "Updated at … · … ago (next in … min)" or the failed read in red, an Offline tag, and the version. The menu bar popover shows the same and keeps its ⟳; a text too long for it ends with "…" and is shown whole in its tooltip.
 - ⟳ in the toolbar shows "…" and is greyed out while usage is read, and ⌘R does nothing until the reading ends; ⇧⌘R still reads the quotas.
 - The app has its own version, 0.9.0, shown without a build number ("v0.9.0"); macOS and update checks read the same number.
+- Updates are wired again, with the app's own signing key: Sparkle reads the signed feed of the GitHub releases, checks each update's signature before opening it, checks automatically by default as on Windows, and checks nothing in offline mode. No version is published yet; the test app has no feed.
+- A language chosen in Settings is also the app's preferred language: update notes come in it, and macOS's own menus follow it from the next launch. Until one is chosen, a language set for the app in System Settings is kept.
 
 ### Fixes
 - A refused Claude sign-in is said in the menu bar popover too, and the alert ends once a newer quota reading is collected.
@@ -179,6 +181,8 @@ Each part covers the work of one day. It has an English block and a French block
 - La barre d'état fonctionne comme sous Windows : un point pour l'état de la lecture, « Updated at … · … ago (next in … min) » ou la lecture échouée en rouge, une pastille Offline, et la version. La fenêtre de la barre des menus affiche la même chose et garde son ⟳ ; un texte trop long pour elle finit par « … » et s'affiche en entier dans son infobulle.
 - ⟳ dans la barre d'outils affiche « … » et est grisé pendant la lecture de l'usage, et ⌘R ne fait rien tant que la lecture n'est pas finie ; ⇧⌘R lit toujours les quotas.
 - L'app a sa propre version, 0.9.0, affichée sans numéro de build (« v0.9.0 ») ; macOS et la recherche de mises à jour lisent le même numéro.
+- Les mises à jour sont rebranchées, avec la clé de signature de l'app : Sparkle lit le flux signé des versions publiées sur GitHub, vérifie la signature de chaque mise à jour avant de l'ouvrir, cherche automatiquement par défaut comme sous Windows, et ne cherche rien en mode hors ligne. Aucune version n'est encore publiée ; l'app de test n'a pas de flux.
+- Une langue choisie dans les Réglages est aussi la langue préférée de l'app : les notes de mise à jour arrivent dans cette langue, et les menus de macOS la suivent dès le lancement suivant. Tant qu'aucune n'est choisie, une langue réglée pour l'app dans les Réglages Système est gardée.
 
 ### Corrections
 - Une connexion Claude refusée est aussi signalée dans la fenêtre de la barre des menus, et l'alerte s'arrête dès qu'une lecture de quota plus récente est collectée.

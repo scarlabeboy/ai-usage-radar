@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor final class AppUpdater: ObservableObject {
   static let shared = AppUpdater()
   private let controller: SPUStandardUpdaterController
+  /// Held here: the controller keeps its delegate weakly.
+  private let gate = OfflineGate()
   @Published private(set) var canCheck = false
   private var observation: AnyCancellable?
 
@@ -12,7 +14,7 @@ import SwiftUI
     // Plain SwiftPM executables and render tests have no update configuration.
     let configured = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil
     controller = SPUStandardUpdaterController(
-      startingUpdater: configured, updaterDelegate: nil, userDriverDelegate: nil)
+      startingUpdater: configured, updaterDelegate: gate, userDriverDelegate: nil)
     observation = controller.updater.publisher(for: \.canCheckForUpdates)
       .receive(on: RunLoop.main)
       .sink { [weak self] in self?.canCheck = $0 }
@@ -29,10 +31,23 @@ import SwiftUI
   var lastCheck: Date? { controller.updater.lastUpdateCheckDate }
 }
 
+/// Offline mode pauses updates, as on Windows: no check on GitHub, automatic or asked for.
+private final class OfflineGate: NSObject, SPUUpdaterDelegate {
+  func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+    guard UserDefaults.standard.bool(forKey: "offline") else { return }
+    throw NSError(
+      domain: "AIUsageRadar", code: 1,
+      userInfo: [
+        NSLocalizedDescriptionKey: tr(
+          "Off in offline mode: no check on GitHub.",
+          "Désactivé en mode hors ligne : aucune recherche sur GitHub.")
+      ])
+  }
+}
+
 struct UpdateSettings: View {
   @ObservedObject private var updater = AppUpdater.shared
-  /// Offline mode pauses updates, as on Windows. Sparkle has no feed yet (build.sh), so it never
-  /// checks by itself; once it has one, its checks must wait for the end of offline mode too.
+  /// Offline mode pauses updates, as on Windows: greyed out here, refused by `OfflineGate`.
   @AppStorage("offline") private var offline = false
   var body: some View {
     // The Updates card of the Windows app: the switch, then the installed version and the check.
@@ -51,7 +66,8 @@ struct UpdateSettings: View {
             "Désactivé en mode hors ligne : aucune recherche sur GitHub.")
           : tr(
             "Signed updates are delivered from the open-source GitHub releases.",
-            "Les mises à jour signées viennent des versions publiées sur le dépôt GitHub open source.")
+            "Les mises à jour signées viennent des versions publiées sur le dépôt GitHub open source."
+          )
       )
       .font(.caption).foregroundStyle(.secondary)
       LabeledContent(
@@ -59,7 +75,8 @@ struct UpdateSettings: View {
           "Installed version: \(bundleVersionText())",
           "Version installée : \(bundleVersionText())")
       ) {
-        Button(tr("Check now", "Rechercher maintenant")) { updater.check() }.disabled(offline || !updater.canCheck)
+        Button(tr("Check now", "Rechercher maintenant")) { updater.check() }.disabled(
+          offline || !updater.canCheck)
       }
       Text(
         updater.lastCheck.map {
@@ -77,7 +94,8 @@ struct UpdateCommands: Commands {
   @AppStorage("offline") private var offline = false
   var body: some Commands {
     CommandGroup(after: .appInfo) {
-      Button(tr("Check for Updates…", "Rechercher les mises à jour…")) { updater.check() }.disabled(offline || !updater.canCheck)
+      Button(tr("Check for Updates…", "Rechercher les mises à jour…")) { updater.check() }.disabled(
+        offline || !updater.canCheck)
     }
   }
 }

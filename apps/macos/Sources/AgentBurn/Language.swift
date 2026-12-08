@@ -17,7 +17,8 @@ enum Lang: String, CaseIterable {
 
   var locale: Locale { Locale(identifier: self == .fr ? "fr_FR" : "en_US") }
 
-  /// macOS's own language, used until a language is chosen in Settings.
+  /// macOS's own language, or the one System Settings sets for the app, used until a language is
+  /// chosen in Settings.
   static func system(_ preferred: [String] = Locale.preferredLanguages) -> Lang {
     preferred.first?.lowercased().hasPrefix("fr") == true ? .fr : .en
   }
