@@ -57,6 +57,8 @@ export const fr = {
     copiedOn: (date: string) => `copie du ${date}`,
     deviceLate: (name: string, date: string) =>
       `${name} : dernière copie du ${date}, il y a plus de 2 jours. Ses chiffres s'arrêtent là ; refaites une copie dans son dossier.`,
+    deviceReportUnreadable: (name: string) =>
+      `${name} : le détail de son rapport (report-cache.json) est illisible, seuls ses jours sont comptés ; refaites une copie dans son dossier.`,
     /** `detail`: the error in words, for a cause without a text of its own. */
     deviceProblem: (name: string, problem: string, detail: string): string =>
       `${name} : ${
@@ -129,6 +131,8 @@ export const fr = {
     foldersAdd: "Ajouter un dossier…",
     foldersRemove: (path: string) => `Retirer ${path}`,
     foldersInvalid: (agent: string, mark: string) => `Ce dossier ne contient pas de données ${agent} (pas de dossier ${mark}) : il n'a pas été ajouté.`,
+    foldersPathInvalid:
+      "Le chemin de ce dossier contient une virgule, ou commence ou finit par une espace, ce que la lecture ne permet pas : il n'a pas été ajouté.",
     foldersNote:
       "Seuls l'usage et les coûts sont lus dans ces dossiers. Les quotas et le forfait restent ceux de la connexion habituelle, pour ne jamais mélanger le quota d'un autre compte. Les distributions WSL gardent leurs propres dossiers. Retirer un dossier ne retire pas les jours déjà gardés dans l'historique.",
     devicesCard: "Autres appareils",
@@ -382,7 +386,7 @@ export const fr = {
     spend: "Dépense",
     granularity: { daily: "Jour", weekly: "Semaine", monthly: "Mois" },
     byHarness: "Par harness",
-    activeCount: (count: number) => `${count} actifs`,
+    activeCount: (count: number) => (count > 1 ? `${count} actifs` : `${count} actif`),
     detailUnavailable: (error: string) => `Détail indisponible pour cette période : ${error}`,
     detailPending: "Calcul du détail pour cette période en cours… Les totaux et le graphique sont déjà exacts.",
     columns: { model: "Modèle", tokens: "Tokens", cost: "Dépense", share: "Part" },

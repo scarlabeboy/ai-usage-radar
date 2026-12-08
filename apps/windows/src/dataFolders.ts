@@ -17,6 +17,12 @@ const normalized = (path: string) => {
   return /^[A-Za-z]:$/.test(trimmed) ? `${trimmed}\\` : trimmed;
 };
 
+/**
+ * Whether the CLI can read `path` as it is: it cuts its list of folders on commas and trims each,
+ * so a comma, or a space at either end, would make it read another folder or none.
+ */
+export const readablePath = (path: string) => path === path.trim() && !path.includes(",");
+
 /** The stored folders, checked one by one: anything but a usable path is dropped, as are repeats. */
 export function readDataFolders(stored: unknown): DataFolders | undefined {
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return undefined;

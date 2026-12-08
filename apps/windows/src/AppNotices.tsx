@@ -110,7 +110,9 @@ export const formatCopiedAt = (ms: number) =>
 export const copyIssueText = (name: string, issue: CopyIssue) =>
   issue.kind === "late"
     ? t().app.deviceLate(name, formatCopiedAt(issue.copiedAt))
-    : t().app.deviceProblem(name, issue.problem, errorText(issue.problem));
+    : issue.kind === "report"
+      ? t().app.deviceReportUnreadable(name)
+      : t().app.deviceProblem(name, issue.problem, errorText(issue.problem));
 
 /** The other devices shown whose copy is late or could not be read, each named. */
 export function DeviceNotices({ issues }: { issues: { name: string; issue: CopyIssue }[] }) {

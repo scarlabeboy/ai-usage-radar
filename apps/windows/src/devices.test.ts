@@ -153,18 +153,27 @@ test("a Mac's files give its mac source, and a copy under the wrong kind shows n
   assert.deepEqual(pcAsMac.days, {});
 });
 
-test("the report cache is optional, an unknown format is refused", () => {
+test("the report cache is optional, unknown days are refused, an unreadable report left out", () => {
   const data = deviceData("abcd1234", "windows", { dailyMetrics: { version: 1, sources: { windows: day } }, reportCache: null, modifiedAt: null });
   assert.deepEqual(data.reports, {});
   assert.equal(data.copiedAt, null);
+  assert.equal(data.reportUnreadable, false);
 
   const refused = (files: Parameters<typeof deviceData>[2]) =>
     assert.throws(() => deviceData("abcd1234", "windows", files), new RegExp(UNKNOWN_FORMAT));
   refused({ dailyMetrics: { version: 2, sources: {} }, reportCache: null, modifiedAt: 1 });
   refused({ dailyMetrics: { version: 1, sources: [] }, reportCache: null, modifiedAt: 1 });
   refused({ dailyMetrics: { version: 1, sources: { windows: { claude: { "2026-12-01": { tokens: "x" } } } } }, reportCache: null, modifiedAt: 1 });
-  refused({ dailyMetrics: { version: 1, sources: {} }, reportCache: { version: 2, sources: {} }, modifiedAt: 1 });
-  refused({ dailyMetrics: { version: 1, sources: {} }, reportCache: { version: 1, sources: { windows: { report: {}, loadedAt: 1 } } }, modifiedAt: 1 });
+  // A report file it cannot read is left out: the device's days still count, with a flag.
+  const leftOut = (files: Parameters<typeof deviceData>[2]) => {
+    const read = deviceData("abcd1234", "windows", { ...files, dailyMetrics: { version: 1, sources: { windows: day } } });
+    assert.equal(read.reportUnreadable, true);
+    assert.deepEqual(read.reports, {});
+    assert.deepEqual(Object.keys(read.days), ["device:abcd1234:windows"]);
+  };
+  leftOut({ dailyMetrics: null, reportCache: { version: 2, sources: {} }, modifiedAt: 1 });
+  leftOut({ dailyMetrics: null, reportCache: "damaged", modifiedAt: 1 });
+  leftOut({ dailyMetrics: null, reportCache: { version: 1, sources: { windows: { report: {}, loadedAt: 1 } } }, modifiedAt: 1 });
   // Each row of a report counts: one damaged row would break every page.
   const agent = {
     agent: "claude",
@@ -179,15 +188,15 @@ test("the report cache is optional, an unknown format is refused", () => {
     reportCache: { version: 1, sources: { windows: { report: { ...report, agents: [agent], ...changed }, loadedAt: 1 } } },
     modifiedAt: 1,
   });
-  deviceData("abcd1234", "windows", withRows({ daily: agent.daily, models: agent.models }));
-  refused(withRows({ daily: [null] }));
-  refused(withRows({ models: [{ model: "opus", totalCost: "1", totalTokens: 10 }] }));
-  refused(withRows({ agents: [{ ...agent, daily: [{ date: 1, tokens: 1, cost: 1 }] }] }));
-  refused(withRows({ agents: [{ ...agent, tokenBreakdown: { input: 1 } }] }));
-  refused(withRows({ totals: { totalCost: 1 } }));
+  assert.equal(deviceData("abcd1234", "windows", withRows({ daily: agent.daily, models: agent.models })).reportUnreadable, false);
+  leftOut(withRows({ daily: [null] }));
+  leftOut(withRows({ models: [{ model: "opus", totalCost: "1", totalTokens: 10 }] }));
+  leftOut(withRows({ agents: [{ ...agent, daily: [{ date: 1, tokens: 1, cost: 1 }] }] }));
+  leftOut(withRows({ agents: [{ ...agent, tokenBreakdown: { input: 1 } }] }));
+  leftOut(withRows({ totals: { totalCost: 1 } }));
   // A date that is no day of the calendar would break the weekly chart.
-  refused(withRows({ daily: [{ date: "bad", tokens: 1, cost: 1 }] }));
-  refused(withRows({ agents: [{ ...agent, daily: [{ date: "2026-02-30", tokens: 1, cost: 1 }] }] }));
+  leftOut(withRows({ daily: [{ date: "bad", tokens: 1, cost: 1 }] }));
+  leftOut(withRows({ agents: [{ ...agent, daily: [{ date: "2026-02-30", tokens: 1, cost: 1 }] }] }));
   refused({ dailyMetrics: { version: 1, sources: { windows: { claude: { "2026-13-01": { tokens: 1, cost: 1 } } } } }, reportCache: null, modifiedAt: 1 });
   // A damaged entry of a source that is not the other app's own does not matter.
   deviceData("abcd1234", "windows", {
@@ -239,5 +248,11 @@ test("a failed read is flagged before a late copy, and a fresh copy not at all",
   assert.deepEqual(copyIssue({ copiedAt: now - STALE_MS - 1, problem: "device-not-found" }, now), {
     kind: "problem",
     problem: "device-not-found",
+  });
+  // Only its days read: flagged after a late copy.
+  assert.deepEqual(copyIssue({ copiedAt: now - 3600_000, reportUnreadable: true }, now), { kind: "report" });
+  assert.deepEqual(copyIssue({ copiedAt: now - STALE_MS - 1, reportUnreadable: true }, now), {
+    kind: "late",
+    copiedAt: now - STALE_MS - 1,
   });
 });

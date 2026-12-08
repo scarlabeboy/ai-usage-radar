@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { checkDataFolder } from "./api";
-import { FOLDER_HARNESSES, withFolder, type FolderHarness } from "./dataFolders";
+import { FOLDER_HARNESSES, readablePath, withFolder, type FolderHarness } from "./dataFolders";
 import { t } from "./i18n";
 import { SettingRow } from "./SettingsUi";
 import type { Settings, UpdateSettings } from "./types";
@@ -12,7 +12,8 @@ const MARK: Record<FolderHarness, string> = { claude: "projects", codex: "sessio
 
 /**
  * Extra data folders per harness: a button that opens the folder picker, the folders chosen, and
- * a cross to remove one. A folder without data of that harness is refused with a message.
+ * a cross to remove one. A folder without data of that harness, or whose path the CLI cannot
+ * take as it is, is refused with a message.
  */
 export function DataFolderSettings({
   settings,
@@ -22,7 +23,7 @@ export function DataFolderSettings({
   updateSettings: UpdateSettings;
 }) {
   const text = t().settings;
-  const [refused, setRefused] = useState<Partial<Record<FolderHarness, string>>>({});
+  const [refused, setRefused] = useState<Partial<Record<FolderHarness, "path" | "noData">>>({});
   // Applied to the settings of the moment: a folder check that ends late must not undo a change
   // made meanwhile, even if this page has closed since.
   const save = (harness: FolderHarness, change: (folders: string[]) => string[]) =>
@@ -34,8 +35,12 @@ export function DataFolderSettings({
   const add = async (harness: FolderHarness) => {
     const picked = await open({ directory: true, multiple: false, title: text.foldersTitle(agentLabel(harness)) });
     if (typeof picked !== "string") return;
+    if (!readablePath(picked)) {
+      setRefused((current) => ({ ...current, [harness]: "path" }));
+      return;
+    }
     if (!(await checkDataFolder(harness, picked))) {
-      setRefused((current) => ({ ...current, [harness]: picked }));
+      setRefused((current) => ({ ...current, [harness]: "noData" }));
       return;
     }
     setRefused(({ [harness]: _cleared, ...rest }) => rest);
@@ -55,7 +60,9 @@ export function DataFolderSettings({
               </button>
             </SettingRow>
             {refused[harness] && (
-              <p className="small set-note folder-refused">{text.foldersInvalid(name, MARK[harness])}</p>
+              <p className="small set-note folder-refused">
+                {refused[harness] === "path" ? text.foldersPathInvalid : text.foldersInvalid(name, MARK[harness])}
+              </p>
             )}
             {folders.map((path) => (
               <div key={path} className="set-row folder-row">

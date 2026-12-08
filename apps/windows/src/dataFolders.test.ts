@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readDataFolders, withFolder } from "./dataFolders";
+import { readDataFolders, readablePath, withFolder } from "./dataFolders";
 
 test("stored folders are checked one by one", () => {
   assert.equal(readDataFolders(undefined), undefined);
@@ -19,4 +19,12 @@ test("a folder is added once, at most ten", () => {
   assert.equal(withFolder([], ...many).length, 10);
   assert.deepEqual(withFolder([], "x".repeat(501)), [], "too long");
   assert.deepEqual(withFolder([], "D:\\", "E:/"), ["D:\\", "E:\\"], "a drive root keeps its separator");
+});
+
+test("a path the CLI cannot take as it is is refused", () => {
+  assert.ok(readablePath("D:/Sync/claude"));
+  assert.ok(readablePath("//wsl.localhost/Ubuntu/home/me/.claude"));
+  assert.ok(!readablePath("D:/Sync/claude "), "a space at the end");
+  assert.ok(!readablePath(" D:/Sync/claude"), "a space at the start");
+  assert.ok(!readablePath("D:/Sync/a,b"), "a comma");
 });

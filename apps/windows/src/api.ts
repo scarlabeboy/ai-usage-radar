@@ -109,7 +109,8 @@ const defaults: Settings = {
   harnessStates: {},
   theme: "system",
   palette: "aquamarine",
-  trayIcon: "logo",
+  // A new install shows every harness's quota, the lowest window first, as the Mac app does.
+  trayIcon: "all",
   trayWindow: "tightest",
 };
 
@@ -164,6 +165,7 @@ export function readSettings(): Settings {
     const theme = stored.theme === "dark" || stored.theme === "light" ? stored.theme : "system";
     // Aquamarine for everyone until another theme is chosen, the users of the orange versions included.
     const palette: Palette = (PALETTES as readonly string[]).includes(stored.palette) ? stored.palette : "aquamarine";
+    // Settings saved before the quota icon existed keep the logo they had.
     const trayIcon =
       stored.trayIcon === "all" || (QUOTA_HARNESSES as string[]).includes(stored.trayIcon) ? stored.trayIcon : "logo";
     const trayWindow = ["session", "weekly"].includes(stored.trayWindow) ? stored.trayWindow : "tightest";

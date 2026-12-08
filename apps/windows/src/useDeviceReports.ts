@@ -19,6 +19,7 @@ type Read =
       states: Record<string, SourceState>;
       ids: string[];
       copiedAt: number | null;
+      reportUnreadable?: boolean;
       /** Another computer's days, kept in memory once the read is known to be the current one. */
       days?: Record<string, DayStore>;
     }
@@ -39,7 +40,7 @@ async function readDevice(device: Device, offline: boolean): Promise<Read> {
       const cached = data.reports[id as `device:${string}`];
       states[id] = { status: "ready", report: cached?.report ?? EMPTY_REPORT, loadedAt: cached?.loadedAt ?? data.copiedAt ?? 0 };
     }
-    return { ok: true, states, ids, copiedAt: data.copiedAt, days: data.days };
+    return { ok: true, states, ids, copiedAt: data.copiedAt, days: data.days, reportUnreadable: data.reportUnreadable };
   } catch (error) {
     return { ok: false, problem: String(error) };
   }
@@ -126,7 +127,10 @@ export function useDeviceReports({
           return { ...next, ...read.states };
         });
         setIds((current) => ({ ...current, [device.id]: read.ids }));
-        setCopies((current) => ({ ...current, [device.id]: { copiedAt: read.copiedAt } }));
+        setCopies((current) => ({
+          ...current,
+          [device.id]: { copiedAt: read.copiedAt, ...(read.reportUnreadable ? { reportUnreadable: true } : {}) },
+        }));
       });
     }
   }, [archiveReady, devicesKey, offline, tick, reloads]);

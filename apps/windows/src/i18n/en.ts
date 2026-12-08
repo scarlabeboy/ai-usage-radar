@@ -55,6 +55,8 @@ export const en: Strings = {
     copiedOn: (date: string) => `copied ${date}`,
     deviceLate: (name: string, date: string) =>
       `${name}: last copied ${date}, more than 2 days ago. Its figures stop there; copy its files to its folder again.`,
+    deviceReportUnreadable: (name: string) =>
+      `${name}: the detail of its report (report-cache.json) cannot be read, only its days count; copy its files to its folder again.`,
     deviceProblem: (name: string, problem: string, detail: string) =>
       `${name}: ${
         problem.includes("device-not-found")
@@ -125,6 +127,8 @@ export const en: Strings = {
     foldersAdd: "Add a folder…",
     foldersRemove: (path: string) => `Remove ${path}`,
     foldersInvalid: (agent: string, mark: string) => `That folder holds no ${agent} data (no ${mark} folder inside): it was not added.`,
+    foldersPathInvalid:
+      "This folder's path has a comma, or starts or ends with a space, which the reading does not allow: it was not added.",
     foldersNote:
       "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. WSL distributions keep their own folders. Removing a folder does not remove the days already kept in the history.",
     devicesCard: "Other devices",

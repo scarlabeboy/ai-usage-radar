@@ -129,6 +129,8 @@ export interface DeviceData {
   /** Every day it kept, per harness. */
   days: Record<DeviceSourceId, DayStore>;
   copiedAt: number | null;
+  /** Its report file could not be read: only its days count. */
+  reportUnreadable: boolean;
 }
 
 /** The files are of a version this app does not know: the other one was updated, or this one. */
@@ -184,7 +186,8 @@ function validRows({ report }: CachedReport): boolean {
 
 /**
  * The figures of another AI Usage Radar from its files, checked as this app checks its own, and
- * each row of its reports too. Throws `UNKNOWN_FORMAT` for a version or a content it cannot read.
+ * each row of its reports too. Throws `UNKNOWN_FORMAT` for days it cannot read; a report file it
+ * cannot read is left out, its days still count (`reportUnreadable`).
  * Only the sources of `kind` are kept: a Mac's copy added as a PC shows nothing, and the reverse.
  */
 export function deviceData(deviceId: string, kind: CopyKind, files: DeviceFiles): DeviceData {
@@ -195,15 +198,20 @@ export function deviceData(deviceId: string, kind: CopyKind, files: DeviceFiles)
   const dates = Object.values(days).flatMap((harnesses) => Object.values(harnesses).flatMap(Object.keys));
   if (!dates.every(isDay)) throw new Error(UNKNOWN_FORMAT);
 
-  let reports: Record<DeviceSourceId, CachedReport> = {};
+  const copiedAt = typeof files.modifiedAt === "number" ? files.modifiedAt : null;
   const cache: unknown = files.reportCache;
-  if (cache !== null && cache !== undefined) {
-    if (!isDict(cache) || cache.version !== 1 || !isDict(cache.sources)) throw new Error(UNKNOWN_FORMAT);
-    reports = ownSources<CachedReport>(deviceId, kind, cache.sources);
-    if (!validReports({ version: 1, sources: reports } as ReportStore) || !Object.values(reports).every(validRows))
-      throw new Error(UNKNOWN_FORMAT);
-  }
-  return { reports, days, copiedAt: typeof files.modifiedAt === "number" ? files.modifiedAt : null };
+  if (cache === null || cache === undefined) return { reports: {}, days, copiedAt, reportUnreadable: false };
+  const reports =
+    isDict(cache) && cache.version === 1 && isDict(cache.sources)
+      ? ownSources<CachedReport>(deviceId, kind, cache.sources)
+      : undefined;
+  const readable =
+    reports !== undefined &&
+    validReports({ version: 1, sources: reports } as ReportStore) &&
+    Object.values(reports).every(validRows);
+  return readable
+    ? { reports, days, copiedAt, reportUnreadable: false }
+    : { reports: {}, days, copiedAt, reportUnreadable: true };
 }
 
 /** What a device's source tells of its harnesses: the agents of its report and of its days. */
@@ -236,13 +244,22 @@ export interface DeviceCopy {
   copiedAt: number | null;
   /** Why the last read failed, until one works: an error code (`device-…`) or a message. */
   problem?: string;
+  /** The last read kept the days only: the report file could not be read. */
+  reportUnreadable?: boolean;
 }
 
-/** What the page and the side bar flag about a device: its last read failed, or its copy is late. */
-export type CopyIssue = { kind: "problem"; problem: string } | { kind: "late"; copiedAt: number };
+/**
+ * What the page and the side bar flag about a device: its last read failed, its copy is late, or
+ * only its days could be read.
+ */
+export type CopyIssue =
+  | { kind: "problem"; problem: string }
+  | { kind: "late"; copiedAt: number }
+  | { kind: "report" };
 
 export function copyIssue(copy: DeviceCopy | undefined, now: number): CopyIssue | undefined {
   if (!copy) return undefined;
   if (copy.problem !== undefined) return { kind: "problem", problem: copy.problem };
-  return copy.copiedAt !== null && isLate(copy.copiedAt, now) ? { kind: "late", copiedAt: copy.copiedAt } : undefined;
+  if (copy.copiedAt !== null && isLate(copy.copiedAt, now)) return { kind: "late", copiedAt: copy.copiedAt };
+  return copy.reportUnreadable ? { kind: "report" } : undefined;
 }
