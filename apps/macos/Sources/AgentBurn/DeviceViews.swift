@@ -38,11 +38,13 @@ struct DeviceSettings: View {
   var body: some View {
     Section(tr("Other devices", "Autres appareils")) {
       LabeledContent {
-        TextField(tr("Name of this Mac", "Nom de ce Mac"), text: $ownName, prompt: Text(defaultDeviceName))
-          .labelsHidden().frame(width: 180)
-          .focused($ownNameFocused)
-          .onSubmit(saveOwnName)
-          .onChange(of: ownNameFocused) { _, focused in if !focused { saveOwnName() } }
+        TextField(
+          tr("Name of this Mac", "Nom de ce Mac"), text: $ownName, prompt: Text(defaultDeviceName)
+        )
+        .labelsHidden().frame(width: 180)
+        .focused($ownNameFocused)
+        .onSubmit(saveOwnName)
+        .onChange(of: ownNameFocused) { _, focused in if !focused { saveOwnName() } }
       } label: {
         Text(tr("Name of this Mac", "Nom de ce Mac"))
         Text(
@@ -53,8 +55,10 @@ struct DeviceSettings: View {
       if let ownProblem { Text(ownProblem()).font(.caption).foregroundStyle(.red) }
       LabeledContent {
         if store.devices.count < maxDevices {
-          Button(tr("Add a device…", "Ajouter un appareil…")) { start(DeviceDraft(kind: .windows, name: "", folder: "")) }
-            .disabled(draft != nil)
+          Button(tr("Add a device…", "Ajouter un appareil…")) {
+            start(DeviceDraft(kind: .windows, name: "", folder: ""))
+          }
+          .disabled(draft != nil)
         }
       } label: {
         Text(tr("Devices", "Appareils"))
@@ -152,8 +156,9 @@ struct DeviceSettings: View {
         checking = nil
       }
       Button(
-        current.id == nil ? tr("Add", "Ajouter") : tr("Save", "Enregistrer"), action: submit)
-        .buttonStyle(.borderedProminent).disabled(checking != nil)
+        current.id == nil ? tr("Add", "Ajouter") : tr("Save", "Enregistrer"), action: submit
+      )
+      .buttonStyle(.borderedProminent).disabled(checking != nil)
     }
   }
 
@@ -279,7 +284,10 @@ struct SidebarDevices: View {
   var body: some View {
     let choice = store.deviceChoice
     Section(tr("Devices", "Appareils")) {
-      row(title: tr("All devices", "Tous les appareils"), glyph: "devices", spend: allSpend, chosen: choice == .all) {
+      row(
+        title: tr("All devices", "Tous les appareils"), glyph: "devices", spend: allSpend,
+        chosen: choice == .all
+      ) {
         store.storedDeviceChoice = .all
       }
       othersCard(choice)
@@ -348,14 +356,16 @@ struct SidebarDevices: View {
               Text(
                 store.devices.count == 1
                   ? tr("1 device", "1 appareil")
-                  : tr("\(store.devices.count) devices", "\(store.devices.count) appareils"))
-                .font(.system(size: 10))
-                .foregroundStyle(chosen ? BurnTheme.onAccent.opacity(0.85) : .secondary)
+                  : tr("\(store.devices.count) devices", "\(store.devices.count) appareils")
+              )
+              .font(.system(size: 10))
+              .foregroundStyle(chosen ? BurnTheme.onAccent.opacity(0.85) : .secondary)
               // Folded, the card says that one of its devices needs a look.
               if folded, let flag = firstIssue { clockFlag(flag) }
             }
           }
-          Spacer(minLength: 6)
+          // The room up to the spend, without a spacer and its two extra gaps.
+          .frame(maxWidth: .infinity, alignment: .leading)
           spendText(store.devices.reduce(0) { $0 + store.deviceSpend($1.id) }, chosen: chosen)
         }
         .contentShape(Rectangle())
@@ -383,7 +393,8 @@ struct SidebarDevices: View {
       // Its two parts only while it is chosen: the list stays short.
       if here != nil, let distro = wslName(device.id) {
         HStack(spacing: 4) {
-          partButton(device.id, part: .windows, logo: ("windows", nil), chosen: here == .some(.windows))
+          partButton(
+            device.id, part: .windows, logo: ("windows", nil), chosen: here == .some(.windows))
           partButton(device.id, part: .wsl, logo: distroLogo(distro), chosen: here == .some(.wsl))
         }
       }
@@ -404,7 +415,8 @@ struct SidebarDevices: View {
     }
     .padding(4)
     .background(
-      BurnTheme.radar.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      BurnTheme.radar.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+    )
     .overlay(
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(choice == .this ? BurnTheme.radar : BurnTheme.radar.opacity(0.45)))
@@ -459,7 +471,8 @@ struct SidebarDevices: View {
       .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
       .background(
         chosen ? BurnTheme.radar : BurnTheme.hover,
-        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+      )
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -474,10 +487,14 @@ struct SidebarDevices: View {
       HStack(spacing: 7) {
         GlyphImage(name: glyph, size: 16).frame(width: 18, height: 18)
           .foregroundStyle(chosen ? BurnTheme.onAccent : .secondary)
-        Text(title).fontWeight(bold ? .semibold : .regular).lineLimit(1)
-        // Beside the name, outside it: a long name is cut, never its clock.
-        if let flag { clockFlag(flag) }
-        Spacer(minLength: 6)
+        // No spacer before the spend: with the stack's two gaps around it, it left 20 pt and cut
+        // names that fit. The name takes the room, its clock beside it.
+        HStack(spacing: 7) {
+          Text(title).fontWeight(bold ? .semibold : .regular).lineLimit(1)
+          // Beside the name, outside it: a long name is cut, never its clock.
+          if let flag { clockFlag(flag) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         spendText(spend, chosen: chosen)
       }
       .padding(.vertical, 4).padding(.leading, 6 + indent).padding(.trailing, 6)
