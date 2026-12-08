@@ -118,7 +118,9 @@ Old data absent from every source cannot be reconstructed. Model breakdowns
 reflect available source data, rather than invented historical precision.
 
 The app sends usage to no server of ours. Live CLI mode can contact provider
-endpoints and pricing sources. Updates come through Sparkle from the signed
+endpoints and pricing sources. Reading the Claude quota reads Claude Code's
+sign-in from the login keychain (item `Claude Code-credentials`), so macOS may ask
+to allow it. Updates come through Sparkle from the signed
 feed of this repository's GitHub releases (`macos` release, `appcast.xml`),
 checked automatically unless turned off in Settings › Updates or in offline
 mode. No macOS version is published yet. The test app (`./build.sh --test`) has

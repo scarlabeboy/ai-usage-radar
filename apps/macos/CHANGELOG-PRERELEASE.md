@@ -6,8 +6,7 @@ notes, appcast or GitHub release is made from it.
 The macOS app started from Melvynx's Agent Burn for macOS, version 0.1.13, a working app. This
 file lists what changed from that app before the first AI Usage Radar release for macOS. Work
 is on the `macos-app` branch. The aim is to match the Windows app (`apps/windows`), which is
-the reference. The app version is still 0.1.13, Melvynx's; the first release's number is not
-chosen yet.
+the reference. The app version is 0.9.0, the number of the first release.
 
 Each part covers the work of one day. It has an English block and a French block, like
 `apps/windows/CHANGELOG.md`.

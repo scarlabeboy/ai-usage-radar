@@ -116,12 +116,18 @@ fi
 channel_notes='Current Mac download and signed update feed. Versioned archives are in the macos-v* releases.'
 finish_by_hand() {
   local files="$root/apps/macos/dist"
-  echo "$tag is published, but the macos update channel is not up to date. Finish it with:" >&2
-  if [[ -z "$channel" ]]; then
-    echo "gh release create macos --repo $repo --target $commit --title 'macOS update channel' --notes '$channel_notes' --prerelease --latest=false" >&2
-  fi
-  echo "gh release upload macos '$files/$archive_name' '$files/SHA256SUMS' --repo $repo --clobber" >&2
-  echo "gh release upload macos '$files/appcast.xml' --repo $repo --clobber" >&2
+  {
+    echo "$tag is published, but the macos update channel is not up to date."
+    echo "First check that GitHub's latest release is still a Windows one:"
+    printf 'gh release view --repo %s --json tagName --jq .tagName\n' "$repo"
+    echo "Then finish the channel with:"
+    if [[ -z "$channel" ]]; then
+      printf 'gh release create macos --repo %s --target %s --title %q --notes %q --prerelease --latest=false\n' \
+        "$repo" "$commit" 'macOS update channel' "$channel_notes"
+    fi
+    printf 'gh release upload macos %q %q --repo %s --clobber\n' "$files/$archive_name" "$files/SHA256SUMS" "$repo"
+    printf 'gh release upload macos %q --repo %s --clobber\n' "$files/appcast.xml" "$repo"
+  } >&2
 }
 trap finish_by_hand ERR
 latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"

@@ -82,12 +82,15 @@ import Testing
 }
 
 @Test func theTestBuildKeepsItsOwnCLICache() {
-  let test = CLIClient.childEnvironment([:], renew: false, test: true)
-  #expect(test["AI_USAGE_RADAR_CACHE_DIR"]?.hasSuffix("/Library/Caches/ai-usage-radar-test") == true)
+  let given = ProcessInfo.processInfo.environment["AI_USAGE_RADAR_CACHE_DIR"]
+  let test = CLIClient.childEnvironment([:], renew: false, test: true)["AI_USAGE_RADAR_CACHE_DIR"]
+  // A folder already given wins, the test build's own otherwise.
+  #expect(given.map { test == $0 } ?? test?.hasSuffix("/Library/Caches/ai-usage-radar-test") == true)
   let installed = CLIClient.childEnvironment([:], renew: false, test: false)
-  #expect(
-    installed["AI_USAGE_RADAR_CACHE_DIR"]
-      == ProcessInfo.processInfo.environment["AI_USAGE_RADAR_CACHE_DIR"])
+  #expect(installed["AI_USAGE_RADAR_CACHE_DIR"] == given)
+  // A caller's value still wins.
+  let caller = CLIClient.childEnvironment(["AI_USAGE_RADAR_CACHE_DIR": "/x"], renew: false, test: true)
+  #expect(caller["AI_USAGE_RADAR_CACHE_DIR"] == "/x")
 }
 
 @Test func invalidJSONReportsAnErrorInsteadOfEmptyUsage() async {
