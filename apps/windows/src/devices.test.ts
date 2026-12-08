@@ -27,11 +27,13 @@ test("stored devices are checked one by one", () => {
   assert.equal(readDevices({ pc }), undefined, "an object is no list");
   assert.equal(readDevices([]), undefined);
   assert.deepEqual(readDevices([pc, vm]), [pc, vm]);
+  const mac: Device = { id: "mm11mm11", kind: "mac", name: "MacBook", folder: "D:\\Sync\\MacBook" };
+  assert.deepEqual(readDevices([pc, mac, vm]), [pc, mac, vm]);
   assert.deepEqual(
     readDevices([
       { ...pc, name: "  PC   bureau " },
       { ...vm, id: "short" },
-      { ...vm, kind: "mac" },
+      { ...vm, kind: "linux" },
       { ...vm, name: "" },
       { ...vm, name: "x".repeat(31) },
       { ...vm, folder: " " },
@@ -97,18 +99,24 @@ test("the sources of a device are named after it", () => {
 });
 
 test("only the other app's own sources count", () => {
-  assert.ok(isOwnSource("windows"));
-  assert.ok(isOwnSource("wsl:Ubuntu-24.04"));
-  assert.ok(!isOwnSource("wsl:"));
-  assert.ok(!isOwnSource("device:abcd1234"));
-  assert.ok(!isOwnSource("device:abcd1234:windows"));
+  assert.ok(isOwnSource("windows", "windows"));
+  assert.ok(isOwnSource("wsl:Ubuntu-24.04", "windows"));
+  assert.ok(!isOwnSource("wsl:", "windows"));
+  assert.ok(!isOwnSource("device:abcd1234", "windows"));
+  assert.ok(!isOwnSource("device:abcd1234:windows", "windows"));
+  assert.ok(!isOwnSource("mac", "windows"));
+  // A Mac has one source of its own.
+  assert.ok(isOwnSource("mac", "mac"));
+  assert.ok(!isOwnSource("windows", "mac"));
+  assert.ok(!isOwnSource("wsl:Ubuntu", "mac"));
+  assert.ok(!isOwnSource("device:abcd1234:mac", "mac"));
 });
 
 const report = { agents: [], daily: [], models: [], totals: { totalCost: 1, totalTokens: 10 } };
 const day = { claude: { "2026-12-01": { tokens: 10, cost: 1 } } };
 
 test("another app's files give its own sources only", () => {
-  const data = deviceData("abcd1234", {
+  const data = deviceData("abcd1234", "windows", {
     dailyMetrics: { version: 1, sources: { windows: day, "wsl:Ubuntu": day, "device:zz99zz99": day } },
     reportCache: {
       version: 1,
@@ -125,13 +133,32 @@ test("another app's files give its own sources only", () => {
   assert.equal(data.copiedAt, 7);
 });
 
+test("a Mac's files give its mac source, and a copy under the wrong kind shows nothing", () => {
+  const files = {
+    dailyMetrics: { version: 1, sources: { mac: day } },
+    reportCache: { version: 1, sources: { mac: { report, loadedAt: 5 } } },
+    modifiedAt: 7,
+  };
+  const mac = deviceData("abcd1234", "mac", files);
+  assert.deepEqual(Object.keys(mac.days), ["device:abcd1234:mac"]);
+  assert.deepEqual(Object.keys(mac.reports), ["device:abcd1234:mac"]);
+  const asPc = deviceData("abcd1234", "windows", files);
+  assert.deepEqual([asPc.days, asPc.reports], [{}, {}]);
+  const pcAsMac = deviceData("abcd1234", "mac", {
+    dailyMetrics: { version: 1, sources: { windows: day, "wsl:Ubuntu": day } },
+    reportCache: null,
+    modifiedAt: 7,
+  });
+  assert.deepEqual(pcAsMac.days, {});
+});
+
 test("the report cache is optional, an unknown format is refused", () => {
-  const data = deviceData("abcd1234", { dailyMetrics: { version: 1, sources: { windows: day } }, reportCache: null, modifiedAt: null });
+  const data = deviceData("abcd1234", "windows", { dailyMetrics: { version: 1, sources: { windows: day } }, reportCache: null, modifiedAt: null });
   assert.deepEqual(data.reports, {});
   assert.equal(data.copiedAt, null);
 
-  const refused = (files: Parameters<typeof deviceData>[1]) =>
-    assert.throws(() => deviceData("abcd1234", files), new RegExp(UNKNOWN_FORMAT));
+  const refused = (files: Parameters<typeof deviceData>[2]) =>
+    assert.throws(() => deviceData("abcd1234", "windows", files), new RegExp(UNKNOWN_FORMAT));
   refused({ dailyMetrics: { version: 2, sources: {} }, reportCache: null, modifiedAt: 1 });
   refused({ dailyMetrics: { version: 1, sources: [] }, reportCache: null, modifiedAt: 1 });
   refused({ dailyMetrics: { version: 1, sources: { windows: { claude: { "2026-12-01": { tokens: "x" } } } } }, reportCache: null, modifiedAt: 1 });
@@ -151,7 +178,7 @@ test("the report cache is optional, an unknown format is refused", () => {
     reportCache: { version: 1, sources: { windows: { report: { ...report, agents: [agent], ...changed }, loadedAt: 1 } } },
     modifiedAt: 1,
   });
-  deviceData("abcd1234", withRows({ daily: agent.daily, models: agent.models }));
+  deviceData("abcd1234", "windows", withRows({ daily: agent.daily, models: agent.models }));
   refused(withRows({ daily: [null] }));
   refused(withRows({ models: [{ model: "opus", totalCost: "1", totalTokens: 10 }] }));
   refused(withRows({ agents: [{ ...agent, daily: [{ date: 1, tokens: 1, cost: 1 }] }] }));
@@ -162,7 +189,7 @@ test("the report cache is optional, an unknown format is refused", () => {
   refused(withRows({ agents: [{ ...agent, daily: [{ date: "2026-02-30", tokens: 1, cost: 1 }] }] }));
   refused({ dailyMetrics: { version: 1, sources: { windows: { claude: { "2026-13-01": { tokens: 1, cost: 1 } } } } }, reportCache: null, modifiedAt: 1 });
   // A damaged entry of a source that is not the other app's own does not matter.
-  deviceData("abcd1234", {
+  deviceData("abcd1234", "windows", {
     dailyMetrics: { version: 1, sources: { "device:zz99zz99": "damaged" } },
     reportCache: null,
     modifiedAt: 1,

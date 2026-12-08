@@ -32,7 +32,7 @@ async function readDevice(device: Device, offline: boolean): Promise<Read> {
       const { report, copiedAt } = await loadDeviceUsage(device.folder, offline);
       return { ok: true, states: { [id]: { status: "ready", report, loadedAt: Date.now() } }, ids: [id], copiedAt };
     }
-    const data = deviceData(device.id, await loadDeviceFiles(device.folder));
+    const data = deviceData(device.id, device.kind, await loadDeviceFiles(device.folder));
     const ids = [...new Set([...Object.keys(data.reports), ...Object.keys(data.days)])].sort(bySource);
     const states: Record<string, SourceState> = {};
     for (const id of ids) {

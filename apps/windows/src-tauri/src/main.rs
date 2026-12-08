@@ -64,7 +64,7 @@ async fn check_data_folder(harness: String, path: String) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether `path` can be added as another device of `kind` ("windows" or "hermes"); the error is
+/// Whether `path` can be added as another device of `kind` ("windows", "mac" or "hermes"); the error is
 /// a code the page words (`devices.rs`). Run apart, like `check_data_folder`.
 #[tauri::command]
 async fn check_device_folder(kind: String, path: String) -> Result<(), String> {

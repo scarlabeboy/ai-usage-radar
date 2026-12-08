@@ -1,3 +1,4 @@
+import type { DeviceKind } from "../devices";
 import type { Strings } from "./fr";
 
 /** Every text of the interface, in English. Typed on the French one: nothing can be missing. */
@@ -135,16 +136,17 @@ export const en: Strings = {
     devicesEdit: (name: string) => `Edit ${name}`,
     devicesRemove: (name: string) => `Remove ${name}`,
     devicesKind: "Type",
-    devicesKinds: { windows: "Windows (AI Usage Radar)", hermes: "Hermes (server or VM)" },
-    devicesKindShort: { windows: "Windows", hermes: "Hermes" },
+    devicesKinds: { windows: "Windows (AI Usage Radar)", mac: "Mac (AI Usage Radar)", hermes: "Hermes (server or VM)" },
+    devicesKindShort: { windows: "Windows", mac: "Mac", hermes: "Hermes" },
     devicesName: "Name",
-    devicesNamePlaceholder: { windows: "Office PC", hermes: "Hermes VM" },
+    devicesNamePlaceholder: { windows: "Office PC", mac: "MacBook", hermes: "Hermes VM" },
     devicesFolder: "Folder",
     devicesFolderTitle: "Folder of this device's copies",
     devicesBrowse: "Browse…",
     devicesHelp: {
       windows:
         "Copy daily-metrics.json and report-cache.json into it; on the other PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive.",
+      mac: "Copy daily-metrics.json and report-cache.json into it; on the Mac they are in ~/Library/Application Support/AI Usage Radar.",
       hermes:
         "Put in it a copy of state.db made on the server with sqlite3 ~/.hermes/state.db \".backup state.db\", not a copy of the file in use.",
     },
@@ -156,13 +158,13 @@ export const en: Strings = {
     devicesNameTaken: "This name is already used in the menu.",
     devicesFolderMissing: "Choose the folder of its copies.",
     devicesFolderTaken: "This folder is already another device's.",
-    devicesRefused: (code: string, kind: "windows" | "hermes") =>
+    devicesRefused: (code: string, kind: DeviceKind) =>
       code.includes("device-own-data")
         ? "This is this app's data folder: its days would count twice."
         : code.includes("device-not-found")
-          ? kind === "windows"
-            ? "This folder holds no daily-metrics.json: make a first copy before adding the device."
-            : "This folder holds no state.db: make a first copy before adding the device."
+          ? kind === "hermes"
+            ? "This folder holds no state.db: make a first copy before adding the device."
+            : "This folder holds no daily-metrics.json: make a first copy before adding the device."
           : code.includes("device-comma")
             ? "This folder's path has a comma, which the reading does not allow."
             : code.includes("device-not-absolute")

@@ -33,6 +33,9 @@ const GLYPHS = {
       <path d="M12 16v3.5M8 20h8" />
     </>
   ),
+  laptop: (
+    <path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16" />
+  ),
   server: (
     <>
       <rect x="3" y="3" width="18" height="8" rx="1.6" />

@@ -25,7 +25,8 @@ interface Draft {
   folder: string;
 }
 
-export const deviceIcon = (kind: DeviceKind) => <Glyph kind={kind === "hermes" ? "server" : "monitor"} size={16} />;
+const DEVICE_GLYPHS = { windows: "monitor", mac: "laptop", hermes: "server" } as const;
+export const deviceIcon = (kind: DeviceKind) => <Glyph kind={DEVICE_GLYPHS[kind]} size={16} />;
 
 /**
  * Other devices (Settings › Other devices): this computer's name, then the other computers, each

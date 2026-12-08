@@ -1,6 +1,6 @@
 //! Other devices (Settings › Other devices): folders where the user puts copies made on another
-//! computer, by the means of their choice. Another AI Usage Radar on Windows leaves its own
-//! archive files there; a Hermes server or VM leaves a copy of its `state.db`, which the CLI reads.
+//! computer, by the means of their choice. Another AI Usage Radar, on Windows or on a Mac, leaves
+//! its own archive files there; a Hermes server or VM leaves a copy of its `state.db`, which the CLI reads.
 
 use std::{
     fs,
@@ -31,7 +31,7 @@ pub const UNREADABLE: &str = "device-unreadable";
 /// The file a folder of `kind` must hold.
 fn mark(kind: &str) -> Result<&'static str, String> {
     match kind {
-        "windows" => Ok(DAILY),
+        "windows" | "mac" => Ok(DAILY),
         "hermes" => Ok(HERMES_DB),
         _ => Err(UNKNOWN_KIND.to_string()),
     }
@@ -148,10 +148,11 @@ mod tests {
         let other = temp_folder("other");
         let text = |path: &Path| path.to_string_lossy().into_owned();
         assert_eq!(check_folder("windows", "relative\\folder", &own), Err(NOT_ABSOLUTE.to_string()));
-        assert_eq!(check_folder("mac", &text(&other), &own), Err(UNKNOWN_KIND.to_string()));
+        assert_eq!(check_folder("linux", &text(&other), &own), Err(UNKNOWN_KIND.to_string()));
         assert_eq!(check_folder("windows", &text(&other), &own), Err(NOT_FOUND.to_string()));
         fs::write(other.join(DAILY), "{}").unwrap();
         assert_eq!(check_folder("windows", &text(&other), &own), Ok(()));
+        assert_eq!(check_folder("mac", &text(&other), &own), Ok(()));
         assert_eq!(check_folder("hermes", &text(&other), &own), Err(NOT_FOUND.to_string()));
         fs::write(other.join(HERMES_DB), "").unwrap();
         assert_eq!(check_folder("hermes", &text(&other), &own), Ok(()));

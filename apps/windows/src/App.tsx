@@ -191,7 +191,9 @@ export default function App({ initialSettings, onThemeChange }: {
     if (!deviceId) return id === "windows" ? "Windows" : `WSL · ${id.slice(4)}`;
     const name = devices.find((device) => device.id === deviceId)?.name ?? deviceId;
     const own = id.slice(`device:${deviceId}:`.length);
-    return id === `device:${deviceId}` ? name : own === "windows" ? `${name} · Windows` : `${name} · WSL · ${own.slice(4)}`;
+    if (id === `device:${deviceId}`) return name;
+    if (own === "windows") return `${name} · Windows`;
+    return own === "mac" ? `${name} · macOS` : `${name} · WSL · ${own.slice(4)}`;
   };
   // With every device, this computer's sources take its name too.
   const partLabel = (id: string) => (choice.kind === "all" && !deviceOf(id) ? `${thisName} · ${label(id)}` : label(id));

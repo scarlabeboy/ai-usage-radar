@@ -1,3 +1,5 @@
+import type { DeviceKind } from "../devices";
+
 /**
  * Every text of the interface, in French. This is the reference: the English dictionary has the
  * type of this one, so a text missing there breaks the build.
@@ -138,16 +140,17 @@ export const fr = {
     devicesEdit: (name: string) => `Modifier ${name}`,
     devicesRemove: (name: string) => `Retirer ${name}`,
     devicesKind: "Type",
-    devicesKinds: { windows: "Windows (AI Usage Radar)", hermes: "Hermes (serveur ou VM)" },
-    devicesKindShort: { windows: "Windows", hermes: "Hermes" },
+    devicesKinds: { windows: "Windows (AI Usage Radar)", mac: "Mac (AI Usage Radar)", hermes: "Hermes (serveur ou VM)" },
+    devicesKindShort: { windows: "Windows", mac: "Mac", hermes: "Hermes" },
     devicesName: "Nom",
-    devicesNamePlaceholder: { windows: "PC bureau", hermes: "VM Hermes" },
+    devicesNamePlaceholder: { windows: "PC bureau", mac: "MacBook", hermes: "VM Hermes" },
     devicesFolder: "Dossier",
     devicesFolderTitle: "Dossier des copies de cet appareil",
     devicesBrowse: "Parcourir…",
     devicesHelp: {
       windows:
         "Copiez-y daily-metrics.json et report-cache.json, qui sont sur l'autre PC dans %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive.",
+      mac: "Copiez-y daily-metrics.json et report-cache.json, qui sont sur le Mac dans ~/Library/Application Support/AI Usage Radar.",
       hermes:
         "Déposez-y une copie de state.db faite sur le serveur par sqlite3 ~/.hermes/state.db \".backup state.db\", pas une copie du fichier en cours d'usage.",
     },
@@ -159,13 +162,13 @@ export const fr = {
     devicesNameTaken: "Ce nom est déjà pris dans le menu.",
     devicesFolderMissing: "Choisissez le dossier de ses copies.",
     devicesFolderTaken: "Ce dossier est déjà celui d'un autre appareil.",
-    devicesRefused: (code: string, kind: "windows" | "hermes"): string =>
+    devicesRefused: (code: string, kind: DeviceKind): string =>
       code.includes("device-own-data")
         ? "C'est le dossier de données de cette application : ses jours compteraient deux fois."
         : code.includes("device-not-found")
-          ? kind === "windows"
-            ? "Ce dossier ne contient pas daily-metrics.json : faites une première copie avant d'ajouter l'appareil."
-            : "Ce dossier ne contient pas state.db : faites une première copie avant d'ajouter l'appareil."
+          ? kind === "hermes"
+            ? "Ce dossier ne contient pas state.db : faites une première copie avant d'ajouter l'appareil."
+            : "Ce dossier ne contient pas daily-metrics.json : faites une première copie avant d'ajouter l'appareil."
           : code.includes("device-comma")
             ? "Le chemin de ce dossier contient une virgule, que la lecture ne permet pas."
             : code.includes("device-not-absolute")

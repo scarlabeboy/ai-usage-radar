@@ -3,11 +3,14 @@ import type { DayStore } from "./dailyArchive";
 
 /**
  * Other devices (Settings › Other devices): a folder where the user puts copies made on another
- * computer, by the means of their choice. `windows`: the archive files of another AI Usage Radar.
- * `hermes`: a copy of the `state.db` of a Hermes server or VM, which the CLI reads.
+ * computer, by the means of their choice. `windows` and `mac`: the archive files of another AI
+ * Usage Radar, on Windows or on a Mac (same files, same format). `hermes`: a copy of the
+ * `state.db` of a Hermes server or VM, which the CLI reads.
  */
-export const DEVICE_KINDS = ["windows", "hermes"] as const;
+export const DEVICE_KINDS = ["windows", "mac", "hermes"] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
+/** The kinds read from another AI Usage Radar's files. */
+export type CopyKind = Exclude<DeviceKind, "hermes">;
 
 export interface Device {
   /** Drawn at creation and never changed: renaming or moving a device keeps its history. */
@@ -90,7 +93,10 @@ export function newDeviceId(devices: Device[], random: () => number = Math.rando
   }
 }
 
-/** The sources of another device: `device:<id>` (Hermes), `device:<id>:windows`, `device:<id>:wsl:<name>`. */
+/**
+ * The sources of another device: `device:<id>` (Hermes), `device:<id>:windows`,
+ * `device:<id>:wsl:<name>`, `device:<id>:mac`.
+ */
 export type DeviceSourceId = `device:${string}`;
 
 export const deviceSource = (deviceId: string, own?: string): DeviceSourceId =>
@@ -101,10 +107,12 @@ export const deviceOf = (sourceId: string): string | undefined =>
   new RegExp(`^device:([a-z0-9]{${ID_LENGTH}})(?::|$)`).exec(sourceId)?.[1];
 
 /**
- * The sources another AI Usage Radar reads on its own computer. Its other devices are left out:
- * two computers that add each other would otherwise count each other's days twice, in a loop.
+ * The sources another AI Usage Radar reads on its own computer: Windows and WSL on a PC, `mac` on
+ * a Mac. Its other devices are left out: two computers that add each other would otherwise count
+ * each other's days twice, in a loop.
  */
-export const isOwnSource = (key: string) => key === "windows" || /^wsl:./.test(key);
+export const isOwnSource = (key: string, kind: CopyKind) =>
+  kind === "mac" ? key === "mac" : key === "windows" || /^wsl:./.test(key);
 
 /** What `read_device_files` returns (devices.rs). */
 export interface DeviceFiles {
@@ -127,10 +135,10 @@ export interface DeviceData {
 export const UNKNOWN_FORMAT = "device-unknown-format";
 
 /** The device's own sources of a store, renamed as sources of this device. */
-function ownSources<T>(deviceId: string, sources: Record<string, unknown>): Record<DeviceSourceId, T> {
+function ownSources<T>(deviceId: string, kind: CopyKind, sources: Record<string, unknown>): Record<DeviceSourceId, T> {
   const result: Record<DeviceSourceId, T> = {};
   for (const [key, value] of Object.entries(sources)) {
-    if (isOwnSource(key)) result[deviceSource(deviceId, key)] = value as T;
+    if (isOwnSource(key, kind)) result[deviceSource(deviceId, key)] = value as T;
   }
   return result;
 }
@@ -177,11 +185,12 @@ function validRows({ report }: CachedReport): boolean {
 /**
  * The figures of another AI Usage Radar from its files, checked as this app checks its own, and
  * each row of its reports too. Throws `UNKNOWN_FORMAT` for a version or a content it cannot read.
+ * Only the sources of `kind` are kept: a Mac's copy added as a PC shows nothing, and the reverse.
  */
-export function deviceData(deviceId: string, files: DeviceFiles): DeviceData {
+export function deviceData(deviceId: string, kind: CopyKind, files: DeviceFiles): DeviceData {
   const daily: unknown = files.dailyMetrics;
   if (!isDict(daily) || daily.version !== 1 || !isDict(daily.sources)) throw new Error(UNKNOWN_FORMAT);
-  const days = ownSources<DayStore>(deviceId, daily.sources);
+  const days = ownSources<DayStore>(deviceId, kind, daily.sources);
   if (!validDaily({ version: 1, sources: days } as DailyStore)) throw new Error(UNKNOWN_FORMAT);
   const dates = Object.values(days).flatMap((harnesses) => Object.values(harnesses).flatMap(Object.keys));
   if (!dates.every(isDay)) throw new Error(UNKNOWN_FORMAT);
@@ -190,7 +199,7 @@ export function deviceData(deviceId: string, files: DeviceFiles): DeviceData {
   const cache: unknown = files.reportCache;
   if (cache !== null && cache !== undefined) {
     if (!isDict(cache) || cache.version !== 1 || !isDict(cache.sources)) throw new Error(UNKNOWN_FORMAT);
-    reports = ownSources<CachedReport>(deviceId, cache.sources);
+    reports = ownSources<CachedReport>(deviceId, kind, cache.sources);
     if (!validReports({ version: 1, sources: reports } as ReportStore) || !Object.values(reports).every(validRows))
       throw new Error(UNKNOWN_FORMAT);
   }
