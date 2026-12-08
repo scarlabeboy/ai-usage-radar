@@ -91,18 +91,26 @@ for (const { seen, icon } of [
   { seen: null, icon: "all" },
   { seen: '["codex"]', icon: "logo" },
 ] as const) {
-  test(`readSettings without saved settings, seen harnesses ${seen}: tray icon ${icon}`, (context) => {
+  test(`readSettings without saved settings, seen harnesses ${seen}: tray icon ${icon}, kept at the next launch`, (context) => {
     const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     context.after(() => {
       if (original) Object.defineProperty(globalThis, "localStorage", original);
       else Reflect.deleteProperty(globalThis, "localStorage");
     });
+    const stored = new Map<string, string>(seen === null ? [] : [["abf.seen-harnesses", seen]]);
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
-      value: { getItem: (key: string) => (key === "abf.seen-harnesses" ? seen : null) },
+      value: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+      },
     });
 
     assert.equal(readSettings().trayIcon, icon);
+    // The first scan then marks harnesses as seen.
+    stored.set("abf.seen-harnesses", '["claude"]');
+    assert.equal(readSettings().trayIcon, icon);
+    assert.equal(readSettings().theme, "system");
   });
 }
 

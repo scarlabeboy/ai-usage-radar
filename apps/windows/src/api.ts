@@ -143,9 +143,15 @@ export const REFRESH_CHOICES = [5, 10, 30];
 export function readSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    // No saved settings and harnesses already seen: an install of 0.10.0 or older whose settings
-    // were never changed, which keeps the logo it had.
-    if (!raw) return localStorage.getItem(SEEN_KEY) === null ? defaults : { ...defaults, trayIcon: "logo" };
+    if (!raw) {
+      // No saved settings and harnesses already seen: an install of 0.10.0 or older whose
+      // settings were never changed, which keeps the logo it had.
+      if (localStorage.getItem(SEEN_KEY) !== null) return { ...defaults, trayIcon: "logo" };
+      // A new install: its icon is saved at once, as harnesses seen at the first scan would
+      // otherwise make the next launch take it for an old install.
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ trayIcon: defaults.trayIcon }));
+      return defaults;
+    }
     const stored = JSON.parse(raw);
     if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return defaults;
     const { wslEnabled: _old, ...rest } = stored;
