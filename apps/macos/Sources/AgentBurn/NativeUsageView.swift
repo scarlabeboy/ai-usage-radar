@@ -48,7 +48,7 @@ struct NativeUsageView: View {
       }
       // A price set in the CLI's config without a plan name, shown as Windows does.
       return entry.pricePerMonth.map {
-        (entry.agent, PlanProfile(label: "Unknown plan", price: $0))
+        (entry.agent, PlanProfile(label: tr("Unknown plan", "Forfait inconnu"), price: $0))
       }
     }
   }
@@ -96,7 +96,10 @@ struct NativeUsageView: View {
         // Another computer's copy only holds its last full scan: no per-model detail of a period.
         if !store.shownDeviceSources.isEmpty, store.effectivePeriod != .all {
           Label(
-            "Models and token types of a period: the copies of another computer only keep its last full report.",
+            tr(
+              "Models and token types of a period: the copies of another computer only keep its last full report.",
+              "Modèles et types de tokens d'une période : les copies d'un autre ordinateur ne gardent que son dernier rapport complet."
+            ),
             systemImage: "info.circle"
           )
           .font(.caption).foregroundStyle(.secondary)
@@ -107,10 +110,18 @@ struct NativeUsageView: View {
           let recovered = store.recoveredCursor,
           let models = recovered.models
         {
-          DisclosureGroup("Recovered model history · \(models.count) models") {
+          let snapshot =
+            "\(recovered.daily?.first.map { dayKeyText($0.date) } ?? "") – \(recovered.daily?.last.map { dayKeyText($0.date) } ?? "")"
+          DisclosureGroup(
+            tr(
+              "Recovered model history · \(modelCountText(models.count))",
+              "Historique des modèles récupéré · \(modelCountText(models.count))")
+          ) {
             VStack(alignment: .leading, spacing: 10) {
               Text(
-                "Snapshot: \(recovered.daily?.first.map { dayKeyText($0.date) } ?? "") – \(recovered.daily?.last.map { dayKeyText($0.date) } ?? ""). Current-cycle model data is shown above."
+                tr(
+                  "Snapshot: \(snapshot). Current-cycle model data is shown above.",
+                  "Instantané : \(snapshot). Les modèles du cycle en cours sont affichés plus haut.")
               )
               .font(.caption).foregroundStyle(.secondary)
               ModelUsageTable(
@@ -122,18 +133,23 @@ struct NativeUsageView: View {
         }
         if showsSubscriptionEconomics, let agent, let report = store.reports[agent] {
           Group {
-            DisclosureGroup("Subscription economics, token costs and weekly trends") {
+            DisclosureGroup(
+              tr(
+                "Subscription economics, token costs and weekly trends",
+                "Rentabilité de l'abonnement, coût des tokens et tendance hebdomadaire")
+            ) {
               VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                  SpendMetric(title: "Past 30 days", value: currency(report.apiEquivalentPerMonth))
                   SpendMetric(
-                    title: "Monthly plan",
-                    value: report.pricePerMonth.map(currency) ?? "Unavailable")
+                    title: tr("Past 30 days", "30 derniers jours"), value: currency(report.apiEquivalentPerMonth))
                   SpendMetric(
-                    title: "Subscription value",
+                    title: tr("Monthly plan", "Forfait mensuel"),
+                    value: report.pricePerMonth.map(currency) ?? tr("Unavailable", "Indisponible"))
+                  SpendMetric(
+                    title: tr("Subscription value", "Valeur de l'abonnement"),
                     value: report.economics.map {
                       $0.valueMultiple.formatted(.appNumber.precision(.fractionLength(2))) + "×"
-                    } ?? "Unavailable")
+                    } ?? tr("Unavailable", "Indisponible"))
                 }
                 HarnessSpendDetails(report: report)
               }.padding(.top, 18)
@@ -143,9 +159,11 @@ struct NativeUsageView: View {
         }
         if !planInAccountHeader, !subscriptionRows.isEmpty {
           VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Subscriptions", symbol: "subscription", tint: BurnTheme.subscription)
-            {
-              Text("Monthly plan prices")
+            CardHeader(
+              title: tr("Subscriptions", "Abonnements"), symbol: "subscription",
+              tint: BurnTheme.subscription
+            ) {
+              Text(tr("Monthly plan prices", "Prix mensuels des forfaits"))
             }
             HStack(spacing: 10) {
               ForEach(subscriptionRows, id: \.agent) { row in
@@ -157,7 +175,7 @@ struct NativeUsageView: View {
                       .foregroundStyle(.secondary)
                   }
                   Spacer(minLength: 8)
-                  Text((row.plan.price.map(currency) ?? "—") + "/mo")
+                  Text((row.plan.price.map(currency) ?? "—") + tr("/mo", "/mois"))
                     .font(.system(size: 12, weight: .semibold)).monospacedDigit()
                 }
                 .padding(10)
@@ -171,7 +189,10 @@ struct NativeUsageView: View {
         }
         HStack {
           Label(
-            "Spend is API-equivalent usage, not your subscription bill.", systemImage: "info.circle"
+            tr(
+              "Spend is API-equivalent usage, not your subscription bill.",
+              "La dépense affichée est un équivalent API, pas votre facture d'abonnement."),
+            systemImage: "info.circle"
           )
           Spacer()
           if let domain = store.chartDomain {
@@ -186,11 +207,15 @@ struct NativeUsageView: View {
         }
         ContentUnavailableView {
           Label(
-            store.isLoading ? "Loading usage history" : "No report available",
+            store.isLoading
+              ? tr("Loading usage history", "Chargement de l'historique d'usage")
+              : tr("No report available", "Aucun rapport disponible"),
             systemImage: "chart.bar.xaxis")
         } description: {
           Text(
-            "Your usage will appear here when it is ready."
+            tr(
+              "Your usage will appear here when it is ready.",
+              "Votre usage s'affichera ici dès qu'il sera prêt.")
           )
         }
         .frame(maxWidth: .infinity, minHeight: 380)
@@ -201,25 +226,27 @@ struct NativeUsageView: View {
   private var statStrip: some View {
     HStack(alignment: .top, spacing: 16) {
       MetricTile(
-        title: "Total spend", value: currency(cost), detail: "API-equivalent value",
+        title: tr("Total spend", "Dépense totale"), value: currency(cost),
+        detail: tr("API-equivalent value", "Valeur équivalente API"),
         symbol: "spend"
       )
       Divider()
       MetricTile(
-        title: "Tokens", value: tokens(tokenCount), detail: "Input, output and cache",
+        title: "Tokens", value: tokens(tokenCount),
+        detail: tr("Input, output and cache", "Entrée, sortie et cache"),
         symbol: "tokens", tint: BurnTheme.tokens
       )
       Divider()
       MetricTile(
-        title: "Avg tokens / $",
+        title: tr("Avg tokens / $", "Tokens moyens / $"),
         value: quotaTokensPerUnitLabel(
           quotaTokensPerDollar(tokens: tokenCount, cost: cost), unit: "$") ?? "—",
         detail: store.effectivePeriod.label, symbol: "rate", tint: BurnTheme.rate
       )
       Divider()
       MetricTile(
-        title: "Models", value: store.hasPeriodDetails ? models.count.formatted(.appNumber) : "—",
-        detail: agent.map(harnessName) ?? "Across all harnesses", symbol: "models",
+        title: tr("Models", "Modèles"), value: store.hasPeriodDetails ? models.count.formatted(.appNumber) : "—",
+        detail: agent.map(harnessName) ?? tr("Across all harnesses", "Tous les harness"), symbol: "models",
         tint: BurnTheme.models
       )
     }
@@ -231,13 +258,17 @@ struct NativeUsageView: View {
   /// share, then the bar that shows the split at a glance.
   private func tokenBreakdown(_ breakdown: [String: UInt64]) -> some View {
     let parts: [(key: String, label: String, color: Color)] = [
-      ("input", "Input", .blue), ("output", "Output", BurnTheme.warm),
-      ("cacheWrite", "Cache write", .purple), ("cacheRead", "Cache read", .teal),
+      ("input", tr("Input", "Entrée"), .blue), ("output", tr("Output", "Sortie"), BurnTheme.warm),
+      ("cacheWrite", tr("Cache write", "Écriture cache"), .purple),
+      ("cacheRead", tr("Cache read", "Lecture cache"), .teal),
     ]
     let total = max(1, parts.reduce(UInt64(0)) { $0 + (breakdown[$1.key] ?? 0) })
     return VStack(alignment: .leading, spacing: 14) {
-      CardHeader(title: "Token breakdown", symbol: "breakdown", tint: BurnTheme.tokens) {
-        Text("Available source data")
+      CardHeader(
+        title: tr("Token breakdown", "Répartition des tokens"), symbol: "breakdown",
+        tint: BurnTheme.tokens
+      ) {
+        Text(tr("Available source data", "Données sources disponibles"))
       }
       HStack(alignment: .top, spacing: 16) {
         ForEach(Array(parts.enumerated()), id: \.element.key) { index, part in
@@ -291,8 +322,8 @@ struct NativeUsageView: View {
     let agents = (store.summary?.agents ?? []).sorted { $0.totalCost > $1.totalCost }
     let top = max(agents.first?.totalCost ?? 0, 0.01)
     return VStack(alignment: .leading, spacing: 10) {
-      CardHeader(title: "By harness", symbol: "bot") {
-        Text("\(agents.count) active")
+      CardHeader(title: tr("By harness", "Par harness"), symbol: "bot") {
+        Text(tr("\(agents.count) active", "\(agents.count) actif" + (agents.count > 1 ? "s" : "")))
       }
       ThinScrollView {
         VStack(spacing: 2) {
@@ -326,7 +357,7 @@ struct NativeUsageView: View {
             }
             .buttonStyle(.plain)
             .hoverRow()
-            .burnTip("Open \(harnessName(usage.agent))")
+            .burnTip(tr("Open \(harnessName(usage.agent))", "Ouvrir \(harnessName(usage.agent))"))
           }
         }
       }
@@ -367,12 +398,15 @@ struct NativeUsageView: View {
 
   private var modelSection: some View {
     VStack(alignment: .leading, spacing: 12) {
-      CardHeader(title: "Models", symbol: "models", tint: BurnTheme.models) {
+      CardHeader(title: tr("Models", "Modèles"), symbol: "models", tint: BurnTheme.models) {
         HStack(spacing: 10) {
-          Text("\(models.count) · available source data")
+          Text(
+            tr(
+              "\(models.count) · available source data",
+              "\(models.count) · données sources disponibles"))
           HStack(spacing: 5) {
             Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-            TextField("Filter models", text: $modelSearch).textFieldStyle(.plain)
+            TextField(tr("Filter models", "Filtrer les modèles"), text: $modelSearch).textFieldStyle(.plain)
               .font(.system(size: 12))
           }
           .padding(.horizontal, 9).padding(.vertical, 5)
@@ -381,7 +415,12 @@ struct NativeUsageView: View {
         }
       }
       if models.isEmpty {
-        Label("No model usage recorded in this period.", systemImage: "cpu")
+        Label(
+          tr(
+            "No model usage recorded in this period.",
+            "Aucun usage de modèle enregistré sur cette période."),
+          systemImage: "cpu"
+        )
           .font(.system(size: 12)).foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, minHeight: 60)
       } else {
@@ -473,10 +512,10 @@ enum ModelSortKey: CaseIterable, Sendable {
   case model, tokens, spend, share
   var title: String {
     switch self {
-    case .model: "Model"
+    case .model: tr("Model", "Modèle")
     case .tokens: "Tokens"
-    case .spend: "Spend"
-    case .share: "Share"
+    case .spend: tr("Spend", "Dépense")
+    case .share: tr("Share", "Part")
     }
   }
   var numeric: Bool { self != .model }
@@ -561,7 +600,7 @@ private struct ModelUsageTable: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Sort by \(key.title)")
+    .accessibilityLabel(tr("Sort by \(key.title)", "Trier par \(key.title)"))
   }
 
   private func row(_ model: ModelUsage) -> some View {
@@ -605,7 +644,7 @@ private struct PricingBadge: View {
       .contentShape(Rectangle())
       .burnTip(tip.text)
       .accessibilityElement()
-      .accessibilityLabel("Model rates")
+      .accessibilityLabel(tr("Model rates", "Tarifs du modèle"))
       .accessibilityValue(tip.text)
   }
 }
@@ -685,7 +724,7 @@ private struct ActivityChart: View {
         // The title takes the theme colour on every page, as on Windows; the bars the harness's.
         IconBadge(symbol: "chart", tint: BurnTheme.titleAccent)
         Text(metric.title).font(.system(size: 13, weight: .semibold)).fixedSize()
-        Picker("Granularity", selection: granularityBinding) {
+        Picker(tr("Granularity", "Granularité"), selection: granularityBinding) {
           ForEach(SpendGranularity.allCases) { option in
             Text(option.label).tag(option)
           }
@@ -694,9 +733,9 @@ private struct ActivityChart: View {
         .controlSize(.small)
         .fixedSize()
         .labelsHidden()
-        .accessibilityLabel("Spend granularity")
+        .accessibilityLabel(tr("Spend granularity", "Granularité de la dépense"))
         if let scope {
-          Picker("Models", selection: scope) {
+          Picker(tr("Models", "Modèles"), selection: scope) {
             ForEach(CursorModelScope.allCases) { option in
               Text(option.label).tag(option)
             }
@@ -704,10 +743,10 @@ private struct ActivityChart: View {
           .pickerStyle(.segmented)
           .frame(maxWidth: 260)
           .labelsHidden()
-          .accessibilityLabel("Daily spend models")
+          .accessibilityLabel(tr("Daily spend models", "Modèles de la dépense quotidienne"))
         }
         Spacer()
-        Picker("Metric", selection: $metric) {
+        Picker(tr("Metric", "Mesure"), selection: $metric) {
           ForEach(ChartMetric.allCases) { option in
             Text(option.label).tag(option)
           }
@@ -716,7 +755,7 @@ private struct ActivityChart: View {
         .controlSize(.small)
         .fixedSize()
         .labelsHidden()
-        .accessibilityLabel("Chart metric")
+        .accessibilityLabel(tr("Chart metric", "Mesure du graphique"))
       }
       Chart {
         if stacked.isEmpty {
@@ -821,9 +860,15 @@ private struct ActivityChart: View {
           VStack(spacing: 6) {
             Image(systemName: "chart.bar.xaxis").font(.system(size: 22))
               .foregroundStyle(.tertiary)
-            Text(metric == .cost ? "No spend in this period" : "No tokens in this period")
+            Text(
+              metric == .cost
+                ? tr("No spend in this period", "Aucune dépense sur cette période")
+                : tr("No tokens in this period", "Aucun token sur cette période"))
               .font(.system(size: 13, weight: .medium))
-            Text("Choose a longer range or run a session with this agent.")
+            Text(
+              tr(
+                "Choose a longer range or run a session with this agent.",
+                "Choisissez une période plus longue ou lancez une session avec cet agent."))
               .font(.system(size: 11)).foregroundStyle(.secondary)
           }
           .padding(.horizontal, 16).padding(.vertical, 12)

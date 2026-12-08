@@ -37,29 +37,35 @@ func modelPricingTip(_ pricing: ModelPricing?, model: String) -> (text: String, 
   let intro =
     autoReviewPricedAs(model).map {
       [
-        "Codex Auto-review: it checks the agent's actions before allowing them. It has no rate of its own, so it is estimated at the rate of \($0), the model OpenAI announced for these reviews.",
+        tr(
+          "Codex Auto-review: it checks the agent's actions before allowing them. It has no rate of its own, so it is estimated at the rate of \($0), the model OpenAI announced for these reviews.",
+          "Revue automatique de Codex : elle vérifie les actions de l'agent avant de les autoriser. Sans tarif propre, elle est estimée au tarif de \($0), le modèle annoncé par OpenAI pour ces revues."
+        ),
         "",
       ]
     } ?? []
   func tip(_ body: String, muted: Bool) -> (text: String, muted: Bool) {
     ((intro + [body]).joined(separator: "\n"), muted)
   }
-  guard let pricing else { return tip("Unknown rate for this model.", muted: true) }
+  guard let pricing else { return tip(tr("Unknown rate for this model.", "Tarif inconnu pour ce modèle."), muted: true) }
   let rates: [(label: String, rate: Double, above: Double?)] = [
-    ("Input", pricing.input, pricing.inputAbove200k),
-    ("Output", pricing.output, pricing.outputAbove200k),
-    ("Cache write", pricing.cacheWrite, pricing.cacheWriteAbove200k),
-    ("Cache read", pricing.cacheRead, pricing.cacheReadAbove200k),
+    (tr("Input", "Entrée"), pricing.input, pricing.inputAbove200k),
+    (tr("Output", "Sortie"), pricing.output, pricing.outputAbove200k),
+    (tr("Cache write", "Écriture cache"), pricing.cacheWrite, pricing.cacheWriteAbove200k),
+    (tr("Cache read", "Lecture cache"), pricing.cacheRead, pricing.cacheReadAbove200k),
   ]
   if rates.allSatisfy({ $0.rate == 0 && ($0.above ?? 0) == 0 }) {
-    return tip("Rate of 0: free model or no rate listed.", muted: true)
+    return tip(tr("Rate of 0: free model or no rate listed.", "Tarif à 0 : modèle gratuit ou non tarifé."), muted: true)
   }
-  var lines = ["Reference rate:"] + rates.map { "\($0.label): \(rateText($0.rate)) US$ / M tokens" }
-  let above = rates.compactMap { rate in
-    rate.above.map { "\(rate.label): \(rateText($0)) US$ / M tokens" }
+  func rateLine(_ label: String, _ rate: Double) -> String {
+    tr("\(label): \(rateText(rate)) US$ / M tokens", "\(label) : \(rateText(rate)) $US / M tokens")
   }
-  if !above.isEmpty { lines += ["Above 200k tokens:"] + above }
-  if let fast = pricing.fastMultiplier { lines.append("Fast mode: ×\(rateText(fast))") }
-  lines += ["", "(may differ from the displayed cost)"]
+  var lines = [tr("Reference rate:", "Tarif de référence :")] + rates.map { rateLine($0.label, $0.rate) }
+  let above = rates.compactMap { rate in rate.above.map { rateLine(rate.label, $0) } }
+  if !above.isEmpty { lines += [tr("Above 200k tokens:", "Au-delà de 200\u{00A0}000 tokens :")] + above }
+  if let fast = pricing.fastMultiplier {
+    lines.append(tr("Fast mode: ×\(rateText(fast))", "Mode rapide : ×\(rateText(fast))"))
+  }
+  lines += ["", tr("(may differ from the displayed cost)", "(pas forcément celui du coût affiché)")]
   return tip(lines.joined(separator: "\n"), muted: false)
 }

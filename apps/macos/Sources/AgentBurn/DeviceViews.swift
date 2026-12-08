@@ -518,10 +518,12 @@ struct DeviceSplit: View {
     let devices = Set(parts.map { $0.id.split(separator: ":").prefix(2).joined(separator: ":") })
     VStack(alignment: .leading, spacing: 12) {
       CardHeader(
-        title: devices.count > 1 ? "By device" : "By environment", symbol: "monitor",
+        title: devices.count > 1
+          ? tr("By device", "Par appareil") : tr("By environment", "Par environnement"),
+        symbol: "monitor",
         tint: BurnTheme.monitor
       ) {
-        Text("Separate sources, added up")
+        Text(tr("Separate sources, added up", "Sources distinctes, additionnées"))
       }
       ForEach(parts) { part in
         VStack(alignment: .leading, spacing: 5) {

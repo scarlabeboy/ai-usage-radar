@@ -197,13 +197,18 @@ struct DailyUsage: Codable, Identifiable, Sendable {
   var id: String { date }
 }
 
+/// "1 model", "2 models": singular for one, in either language.
+func modelCountText(_ count: Int) -> String {
+  count > 1 ? tr("\(count) models", "\(count) modèles") : tr("\(count) model", "\(count) modèle")
+}
+
 enum CursorModelScope: String, CaseIterable, Identifiable {
   case allModels, cursorModels
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .allModels: "All models"
-    case .cursorModels: "Cursor models"
+    case .allModels: tr("All models", "Tous les modèles")
+    case .cursorModels: tr("Cursor models", "Modèles Cursor")
     }
   }
 }
@@ -213,9 +218,9 @@ enum SpendGranularity: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .daily: "Day"
-    case .weekly: "Week"
-    case .monthly: "Month"
+    case .daily: tr("Day", "Jour")
+    case .weekly: tr("Week", "Semaine")
+    case .monthly: tr("Month", "Mois")
     }
   }
   var unit: Calendar.Component {
@@ -232,7 +237,7 @@ enum ChartMetric: String, CaseIterable, Identifiable {
   case cost, tokens
   var id: String { rawValue }
   var label: String { self == .cost ? "USD" : "Tokens" }
-  var title: String { self == .cost ? "Spend" : "Tokens" }
+  var title: String { self == .cost ? tr("Spend", "Dépense") : "Tokens" }
   func value(_ usage: DailyUsage) -> Double {
     self == .cost ? usage.cost : Double(usage.tokens ?? 0)
   }
