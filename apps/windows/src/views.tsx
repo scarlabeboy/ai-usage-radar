@@ -1118,7 +1118,6 @@ export function SubscriptionCard({
           )}
         </p>
       )}
-      <p className="muted small hint-top">{text.apiNote}</p>
     </section>
   );
 }
@@ -1216,8 +1215,30 @@ export function MultiSubscriptionCard({
         )}
       </div>
       {reason && <p className="muted small hint-top">{reason}</p>}
-      <p className="muted small hint-top">{text.apiNote}</p>
     </section>
+  );
+}
+
+/** `YYYY-MM-DD` written the language's way, with its year: "27/11/2026" or "11/27/2026". */
+const longDate = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" });
+};
+
+/** The last line of a page, as on the Mac: what the spend is, and the dates it covers. */
+export function PageFooter({ dates }: { dates: { since: string; until: string } | null }) {
+  return (
+    <footer className="page-footer muted small">
+      <span className="page-footer-note">
+        <Glyph kind="about" size={13} />
+        {t().views.apiNote}
+      </span>
+      {dates && (
+        <span className="page-footer-dates">
+          {dates.since === dates.until ? longDate(dates.since) : `${longDate(dates.since)} → ${longDate(dates.until)}`}
+        </span>
+      )}
+    </footer>
   );
 }
 

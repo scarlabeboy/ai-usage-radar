@@ -11,7 +11,7 @@ import { SUBSCRIPTIONS, SUPPORTED_HARNESSES, disabledHarnesses, groupHarnesses, 
 import { setLang, systemLang, t } from "./i18n";
 import { monthCost, multiAccountOf, multiSummary } from "./multiAccount";
 import { catalogIdOf, planProfile, withPlanProfile } from "./plans";
-import { PERIODS, defaultGranularity, periodLabel, type Period } from "./periods";
+import { PERIODS, defaultGranularity, isoDate, periodLabel, shownDates, type Period } from "./periods";
 import { isMonthly, quotaCards, quotaFailure, type QuotaCard } from "./quota";
 import { SettingsPage } from "./SettingsPage";
 import {
@@ -47,6 +47,7 @@ import {
   EnvironmentSplit,
   HarnessList,
   Models,
+  PageFooter,
   OverviewIcon,
   Page,
   QuotaIcon,
@@ -758,6 +759,7 @@ export default function App({ initialSettings, onThemeChange }: {
                           )
                     }
                   />
+                  <PageFooter dates={shownDates(range, report.daily, isoDate(new Date(nowMs)))} />
                 </>
               ) : (
                 <>
@@ -867,6 +869,7 @@ export default function App({ initialSettings, onThemeChange }: {
                         detailError={detailError}
                       />
                       <Models report={asReport(selected, approx)} pricing={pricing} detailError={detailError} />
+                      <PageFooter dates={shownDates(range, selected.daily, isoDate(new Date(nowMs)))} />
                     </>
                   ) : (
                     <div className="notice">{text.app.noUsageData(agentLabel(page))}</div>

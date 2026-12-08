@@ -102,5 +102,15 @@ export function filterReport(report: UsageReport, range: DateRange): UsageReport
   };
 }
 
+/**
+ * The dates a page covers, as on the Mac: the period's own, or for the whole history its first
+ * day with usage; until the period's end, or today. None without any usage to date it.
+ */
+export function shownDates(range: DateRange | null, daily: DailyPoint[], today: string): { since: string; until: string } | null {
+  const used = daily.filter((point) => point.tokens > 0 || point.cost > 0).map((point) => point.date).sort();
+  const since = range?.since ?? used[0];
+  return since ? { since, until: range?.until ?? today } : null;
+}
+
 /** `YYYY-MM-DD` to the compact form the CLI expects. */
 export const compactDate = (date: string): string => date.replaceAll("-", "");

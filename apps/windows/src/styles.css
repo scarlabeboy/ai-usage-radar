@@ -444,6 +444,9 @@ select:disabled { opacity: 0.45; cursor: default; }
 /* A container: the page layout follows the room left by the sidebar, not the window width. */
 main { flex: 1; overflow-y: auto; padding: 20px; container-type: inline-size; }
 .stack { display: flex; flex-direction: column; gap: 16px; max-width: 1400px; margin: 0 auto; }
+.page-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 0 4px; }
+.page-footer-note { display: inline-flex; align-items: center; gap: 6px; }
+.page-footer-dates { font-variant-numeric: tabular-nums; }
 .page-title { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
 .page-sub { margin: 4px 0 0; }
 .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
