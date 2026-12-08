@@ -6,6 +6,7 @@ import {
   UNKNOWN_FORMAT,
   copyIssue,
   deviceData,
+  deviceHarnesses,
   deviceOf,
   deviceSource,
   folderTaken,
@@ -194,6 +195,23 @@ test("the report cache is optional, an unknown format is refused", () => {
     reportCache: null,
     modifiedAt: 1,
   });
+});
+
+test("a device's flag goes with the harnesses it has", () => {
+  const usage = { "2026-12-01": { tokens: 1, cost: 1 } };
+  // Hermes has one harness, whatever was read.
+  assert.deepEqual(deviceHarnesses("hermes", []), ["hermes"]);
+  // A PC or a Mac: the agents of its reports and of its days, once each.
+  assert.deepEqual(
+    deviceHarnesses("windows", [
+      { agents: ["codex", "claude"], days: { claude: usage } },
+      { agents: [], days: { opencode: usage, cursor: {} } },
+    ]),
+    ["claude", "codex", "opencode"],
+  );
+  assert.deepEqual(deviceHarnesses("mac", [{ agents: [], days: { claude: usage } }]), ["claude"]);
+  // A copy read without usage has none: its flag stays on the overview.
+  assert.deepEqual(deviceHarnesses("windows", [{ agents: [], days: {} }]), []);
 });
 
 test("a day is a day of the calendar", () => {

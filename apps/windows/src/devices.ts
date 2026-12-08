@@ -206,6 +206,27 @@ export function deviceData(deviceId: string, kind: CopyKind, files: DeviceFiles)
   return { reports, days, copiedAt: typeof files.modifiedAt === "number" ? files.modifiedAt : null };
 }
 
+/** What a device's source tells of its harnesses: the agents of its report and of its days. */
+export interface SourceHarnesses {
+  agents: string[];
+  days: DayStore;
+}
+
+/**
+ * The harnesses a device has, to flag its copy only on the pages it counts in: Hermes for a
+ * Hermes device; for a PC or a Mac, those of its last copy read (reports and days kept). An
+ * empty list: a copy read without usage, flagged on the overview only.
+ */
+export function deviceHarnesses(kind: DeviceKind, sources: SourceHarnesses[]): string[] {
+  if (kind === "hermes") return ["hermes"];
+  const found = new Set<string>();
+  for (const { agents, days } of sources) {
+    for (const agent of agents) found.add(agent);
+    for (const [agent, dates] of Object.entries(days)) if (Object.keys(dates).length > 0) found.add(agent);
+  }
+  return [...found].sort();
+}
+
 /** Whether a copy made at `copiedAt` is late at `now`; an unknown date is not said to be. */
 export const isLate = (copiedAt: number | null, now: number) => copiedAt !== null && now - copiedAt > STALE_MS;
 

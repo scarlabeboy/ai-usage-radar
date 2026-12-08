@@ -4,7 +4,7 @@ import { DeviceNotices, EmptyPeriod, LimitUsageSection, Pending, QuotaMissing, R
 import { totalBreakdown } from "./aggregate";
 import { archivedDays } from "./archive";
 import { hasUsage } from "./dailyArchive";
-import { copyIssue, deviceOf } from "./devices";
+import { copyIssue, deviceHarnesses, deviceOf, type Device } from "./devices";
 import { EmptyState } from "./EmptyState";
 import { errorText } from "./errors";
 import { SUBSCRIPTIONS, SUPPORTED_HARNESSES, disabledHarnesses, groupHarnesses, scanAgents } from "./harnesses";
@@ -547,10 +547,22 @@ export default function App({ initialSettings, onThemeChange }: {
       flag: issue && copyIssueText(device.name, issue),
     };
   });
+  // A device's flag shows on the overview and on the pages of the harnesses it has; until its
+  // copy could be read once, everywhere, so that a problem is never hidden.
+  const flaggedHere = (device: Device) => {
+    const ids = deviceIds[device.id];
+    if (page === OVERVIEW || ids === undefined) return true;
+    const sources = ids.map((id) => ({
+      agents: reportOf(states[id])?.agents.map((entry) => entry.agent) ?? [],
+      days: archivedDays(id),
+    }));
+    return deviceHarnesses(device.kind, sources).includes(page);
+  };
   const shownIssues = devices
     .filter(
       (device) =>
-        choice.kind === "all" || choice.kind === "others" || (choice.kind === "device" && choice.device.id === device.id),
+        (choice.kind === "all" || choice.kind === "others" || (choice.kind === "device" && choice.device.id === device.id)) &&
+        flaggedHere(device),
     )
     .flatMap((device) => {
       const issue = issueOf(device.id);
