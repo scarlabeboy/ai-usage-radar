@@ -466,8 +466,10 @@ struct SidebarDevices: View {
 /// The other devices shown whose copy is late or could not be read, each named.
 struct DeviceNotices: View {
   @Environment(UsageStore.self) private var store
+  /// The harness of the page; none on the Overview.
+  var agent: String? = nil
   var body: some View {
-    ForEach(store.shownIssues(now: store.quotaCheckDate), id: \.name) { entry in
+    ForEach(store.shownIssues(now: store.quotaCheckDate, agent: agent), id: \.name) { entry in
       let late: Bool = {
         if case .late = entry.issue { return true }
         return false

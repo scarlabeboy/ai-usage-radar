@@ -60,7 +60,7 @@ struct NativeUsageView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      DeviceNotices()
+      DeviceNotices(agent: agent)
       // As on Windows: the sign-in to renew at the top of its harness page, whatever the reading.
       if let agent, !store.deviceChoice.deviceOnly, let alert = store.shownSignInAlert(for: agent) {
         SignInNotice(alert: alert, now: store.quotaCheckDate)

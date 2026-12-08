@@ -153,14 +153,19 @@ extension UsageStore {
       }
   }
 
-  /// The devices whose copy is late or could not be read, among those shown.
-  func shownIssues(now: Date) -> [(name: String, issue: CopyIssue)] {
+  /// The devices whose copy is late or could not be read, among those shown; on a harness page,
+  /// only those that have that harness.
+  func shownIssues(now: Date, agent: String? = nil) -> [(name: String, issue: CopyIssue)] {
     devices.filter { device in
       switch deviceChoice {
       case .this: false
       case .all, .others: true
       case .device(let id, _): id == device.id
       }
+    }
+    .filter { device in
+      deviceIssueShown(
+        on: agent, harnesses: deviceHarnesses(kind: device.kind, sources: deviceSources[device.id]))
     }
     .compactMap { device in copyIssue(deviceCopies[device.id], now: now).map { (device.name, $0) } }
   }
