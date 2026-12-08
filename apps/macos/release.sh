@@ -1,65 +1,133 @@
 #!/bin/bash
-# Build, notarize and publish exactly a pushed commit. Never publishes local edits.
+# Build and publish exactly a pushed commit of AI Usage Radar for macOS: its version, notes and
+# code all come from that commit, never from local files. `--dry-run` builds the archive, the
+# signed feed and the checksums in apps/macos/dist without publishing anything, from the last
+# commit, whether pushed or not.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
-version="$(cat apps/macos/Config/version)"
-tag="macos-v$version"
-repo="${AGENT_BURN_REPOSITORY:-Melvynx/agent-burn}"
+dry_run=0
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --dry-run ) ]]; then
+  echo "Usage: apps/macos/release.sh [--dry-run]" >&2; exit 1
+fi
+[[ $# -eq 0 ]] || dry_run=1
+repo="scarlabeboy/ai-usage-radar"
+# Created by `generate_keys --account dev.scarlabeboy.aiusageradar`; its public key is
+# Config/sparkle-public-key.
+sparkle_account="dev.scarlabeboy.aiusageradar"
+archive_name="AI-Usage-Radar-macOS.zip"
 commit="$(git rev-parse HEAD)"
 branch="$(git branch --show-current)"
-if [[ "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" != "$commit" ]]; then
-  echo "Push the release commit before publishing." >&2; exit 1
-fi
-if ! git diff --quiet HEAD -- apps/macos rust; then echo "Commit app and CLI changes first." >&2; exit 1; fi
-existing_draft="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>/dev/null || true)"
-if [[ "$existing_draft" == false ]]; then echo "$tag is already published" >&2; exit 1; fi
-# Sign the appcast with a seed file when provided, otherwise with the Keychain key
-# created by `generate_keys --account dev.melvynx.agent-burn`.
-if [[ -n "${AGENT_BURN_SPARKLE_KEY_FILE:-}" ]]; then
-  sparkle_signing=(--ed-key-file "$AGENT_BURN_SPARKLE_KEY_FILE")
-else
-  sparkle_signing=(--account "${AGENT_BURN_SPARKLE_ACCOUNT:-dev.melvynx.agent-burn}")
-fi
-: "${AGENT_BURN_SIGN_IDENTITY:?Set a Developer ID Application identity}"
-work="$(mktemp -d "${TMPDIR:-/tmp}/agent-burn-release.XXXXXX")"
+# Sparkle's tools from this checkout, not the commit's copy: at a fixed place, an "Always Allow"
+# given once to read the key in the Keychain holds from one release to the next.
+artifacts="$root/apps/macos/.build/artifacts"
+generator="$(find "$artifacts" -type f -name generate_appcast -print -quit 2>/dev/null || true)"
+signer="$(find "$artifacts" -type f -name sign_update -not -path '*old_dsa*' -print -quit 2>/dev/null || true)"
+if [[ -z "$generator" || -z "$signer" ]]; then echo "Build the app once (./build.sh) for Sparkle's tools." >&2; exit 1; fi
+work="$(mktemp -d "${TMPDIR:-/tmp}/ai-usage-radar-release.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-git archive HEAD | tar -x -C "$work"
-# The archive has no .git, so the build number comes from this checkout.
-AGENT_BURN_BUILD_NUMBER="$(git rev-list --count HEAD)"
-export AGENT_BURN_BUILD_NUMBER
+git archive "$commit" | tar -x -C "$work"
+version="$(tr -d '\n' < "$work/apps/macos/Config/version")"
+tag="macos-v$version"
+if [[ "$dry_run" == 0 ]]; then
+  if [[ "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" != "$commit" ]]; then
+    echo "Push the release commit before publishing." >&2; exit 1
+  fi
+  if ! git diff --quiet HEAD -- apps/macos rust; then echo "Commit app and CLI changes first." >&2; exit 1; fi
+  # GitHub keeps an existing tag where it is, whatever --target says.
+  tagged="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | cut -f1 | tail -n 1)"
+  if [[ -n "$tagged" && "$tagged" != "$commit" ]]; then echo "$tag already points to $tagged." >&2; exit 1; fi
+  existing_draft="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>/dev/null || true)"
+  if [[ "$existing_draft" == false ]]; then echo "$tag is already published" >&2; exit 1; fi
+  channel="$(gh release view macos --repo "$repo" --json isDraft,isPrerelease \
+    --jq '"\(.isDraft) \(.isPrerelease)"' 2>/dev/null || true)"
+  if [[ -n "$channel" && "$channel" != "false true" ]]; then
+    echo "The macos release must be a published pre-release." >&2; exit 1
+  fi
+fi
+# The notes of this version, from its CHANGELOG.md section: the whole section for the GitHub
+# release, its English and French blocks for the feed, where Sparkle shows the app's language.
+python3 -I - "$work/apps/macos/CHANGELOG.md" "$version" "$work" <<'PY'
+import pathlib, re, sys
+changelog = pathlib.Path(sys.argv[1])
+text = changelog.read_text() if changelog.exists() else ""
+version, work = sys.argv[2], pathlib.Path(sys.argv[3])
+match = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+if not match:
+    sys.exit(f"CHANGELOG.md has no section for {version}.")
+section = match.group(1).strip()
+blocks = re.split(r"^#### (English|Français)\n", section, flags=re.M)
+notes = dict(zip(blocks[1::2], (block.strip() for block in blocks[2::2])))
+if not notes.get("English") or not notes.get("Français"):
+    sys.exit(f"The {version} section needs an English and a Français block.")
+if any("]]>" in note for note in notes.values()):
+    sys.exit("The notes cannot contain ]]>.")
+(work / "notes.md").write_text(section + "\n")
+(work / "en.md").write_text(notes["English"] + "\n")
+(work / "fr.md").write_text(notes["Français"] + "\n")
+PY
 cd "$work/apps/macos"
 ./build.sh --release
-archive="$PWD/dist/Agent-Burn-macOS.zip"
-ditto -c -k --sequesterRsrc --keepParent 'dist/Agent Burn.app' "$archive"
-if [[ -n "${AGENT_BURN_NOTARY_PROFILE:-}" ]]; then
-  xcrun notarytool submit "$archive" --keychain-profile "$AGENT_BURN_NOTARY_PROFILE" --wait
-else
-  asc notarization submit --file "$archive" --wait --timeout 1h
-fi
-xcrun stapler staple 'dist/Agent Burn.app'
-xcrun stapler validate 'dist/Agent Burn.app'
-spctl --assess --type execute 'dist/Agent Burn.app'
-rm "$archive"
-ditto -c -k --sequesterRsrc --keepParent 'dist/Agent Burn.app' "$archive"
-generator="$(find .build/artifacts -type f -name generate_appcast -print -quit)"
+archive="$PWD/dist/$archive_name"
+ditto -c -k --sequesterRsrc --keepParent 'dist/AI Usage Radar.app' "$archive"
 mkdir dist/feed
 cp "$archive" dist/feed/
-"$generator" "${sparkle_signing[@]}" --download-url-prefix "https://github.com/$repo/releases/download/$tag/" --link 'https://agent-burn.melvynx.dev' dist/feed
+# Signs the archive, and the feed, as the app requires a signed feed (SURequireSignedFeed).
+"$generator" --account "$sparkle_account" \
+  --download-url-prefix "https://github.com/$repo/releases/download/$tag/" \
+  --link "https://github.com/$repo" dist/feed
+# generate_appcast writes notes in one language only: the two blocks go in the item, then the
+# feed is signed again so its signature covers them.
+python3 -I - dist/feed/appcast.xml "$work/en.md" "$work/fr.md" <<'PY'
+import pathlib, sys
+feed = pathlib.Path(sys.argv[1])
+text = feed.read_text()
+if text.count("</item>") != 1:
+    sys.exit("The feed should hold exactly one update.")
+# generate_appcast only warns when the Keychain key is not the app's, and leaves the archive unsigned.
+if "sparkle:edSignature=" not in text:
+    sys.exit("The archive is not signed: is the Keychain key the one in Config/sparkle-public-key?")
+notes = "".join(
+    f'<description xml:lang="{lang}" sparkle:format="markdown"><![CDATA[\n'
+    f"{pathlib.Path(path).read_text()}]]></description>\n"
+    for lang, path in (("en", sys.argv[2]), ("fr", sys.argv[3])))
+feed.write_text(text.replace("</item>", notes + "</item>"))
+PY
+"$signer" --account "$sparkle_account" dist/feed/appcast.xml
+"$signer" --account "$sparkle_account" --verify dist/feed/appcast.xml
 cp dist/feed/appcast.xml dist/appcast.xml
-(cd dist && shasum -a 256 Agent-Burn-macOS.zip > SHA256SUMS)
-notes="Universal macOS 14+ app. Developer ID signed and notarized. Includes the native CLI and signed Sparkle updates. Source is attached to this release tag."
-if [[ "$existing_draft" == true ]]; then
-  gh release upload "$tag" dist/Agent-Burn-macOS.zip dist/appcast.xml dist/SHA256SUMS --repo "$repo" --clobber
-  gh release edit "$tag" --repo "$repo" --target "$commit" --notes "$notes" --draft=false --latest=false
-else
-  gh release create "$tag" dist/Agent-Burn-macOS.zip dist/appcast.xml dist/SHA256SUMS --repo "$repo" --target "$commit" --title "Agent Burn for macOS $version" --notes "$notes" --latest=false
-fi
-# The stable channel is separate from CLI releases. Appcast enclosures point to
-# immutable versioned archives, even while this discovery channel advances.
-if ! gh release view macos --repo "$repo" >/dev/null 2>&1; then
-  gh release create macos --repo "$repo" --target "$commit" --title 'macOS download channel' --notes 'Current Mac download and signed update feed. Versioned source and archives are in macos-v* releases.' --prerelease --latest=false
-fi
-gh release upload macos dist/Agent-Burn-macOS.zip dist/appcast.xml dist/SHA256SUMS --repo "$repo" --clobber
+(cd dist && shasum -a 256 "$archive_name" > SHA256SUMS)
 mkdir -p "$root/apps/macos/dist"
-cp dist/{Agent-Burn-macOS.zip,appcast.xml,SHA256SUMS} "$root/apps/macos/dist/"
+cp dist/{"$archive_name",appcast.xml,SHA256SUMS} "$root/apps/macos/dist/"
+if [[ "$dry_run" == 1 ]]; then
+  echo "Dry run: $tag built in $root/apps/macos/dist, nothing published."
+  exit 0
+fi
+# Never "latest": the Windows app takes its updates from the latest release.
+if [[ "$existing_draft" == true ]]; then
+  gh release upload "$tag" "dist/$archive_name" dist/appcast.xml dist/SHA256SUMS --repo "$repo" --clobber
+  gh release edit "$tag" --repo "$repo" --target "$commit" --notes-file "$work/notes.md" --draft=false --latest=false
+else
+  gh release create "$tag" "dist/$archive_name" dist/appcast.xml dist/SHA256SUMS --repo "$repo" \
+    --target "$commit" --title "AI Usage Radar for macOS $version" --notes-file "$work/notes.md" --latest=false
+fi
+latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
+if [[ "$latest" == macos* ]]; then
+  echo "GitHub made $latest its latest release, which the Windows app reads. Mark the Windows release latest again (gh release edit <tag> --latest) before the update channel." >&2
+  exit 1
+fi
+# The update channel, last: installed apps see the version only once its feed is here. Its
+# enclosure points to the versioned archive above.
+if [[ -z "$channel" ]]; then
+  gh release create macos --repo "$repo" --target "$commit" --title 'macOS update channel' \
+    --notes 'Current Mac download and signed update feed. Versioned archives are in the macos-v* releases.' \
+    --prerelease --latest=false
+fi
+gh release upload macos "dist/$archive_name" dist/SHA256SUMS --repo "$repo" --clobber
+# The feed alone and last: replacing it removes the old one first.
+if ! gh release upload macos dist/appcast.xml --repo "$repo" --clobber; then
+  echo "The feed did not reach the macos release. Send it again:" >&2
+  echo "gh release upload macos '$root/apps/macos/dist/appcast.xml' --repo $repo --clobber" >&2
+  exit 1
+fi
+echo "Published $tag."
