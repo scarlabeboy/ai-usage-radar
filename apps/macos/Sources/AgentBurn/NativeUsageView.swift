@@ -61,6 +61,10 @@ struct NativeUsageView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       DeviceNotices()
+      // As on Windows: the sign-in to renew at the top of its harness page, whatever the reading.
+      if let agent, !store.deviceChoice.deviceOnly, let alert = store.signInAlert(for: agent) {
+        SignInNotice(alert: alert, now: store.quotaCheckDate)
+      }
       if store.summary == nil, let error = store.errors["summary"] {
         ReportNotice(message: error)
       }
@@ -404,9 +408,6 @@ struct NativeUsageView: View {
               range: agent == "cursor" ? $store.cursorQuotaChartRange : $store.quotaChartRange)
           }
         }
-        if let alert = store.signInAlert(for: agent) {
-          ClaudeVerdictBanner(verdict: signInVerdict(alert, now: store.quotaCheckDate))
-        }
         HStack(alignment: .top, spacing: 24) {
           QuotaSummary(
             forecast: forecast,
@@ -442,13 +443,9 @@ struct NativeUsageView: View {
           .font(.caption).foregroundStyle(.secondary)
       }
     } else {
-      // As on Windows, a sign-in notice does not wait for a first reading; an ended one says why
-      // the quota is missing, so the generic notice is left out.
-      let alert = store.signInAlert(for: agent)
-      if let alert {
-        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: store.quotaCheckDate))
-      }
-      if alert?.state != .ended {
+      // An ended sign-in, said at the top of the page, is why the quota is missing: the generic
+      // notice is left out.
+      if store.signInAlert(for: agent)?.state != .ended {
         Label(
           store.quotaOffReason
             ?? "Quota unavailable. Spend and token history are still shown above.",

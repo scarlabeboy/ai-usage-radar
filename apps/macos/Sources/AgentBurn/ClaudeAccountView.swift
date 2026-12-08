@@ -108,13 +108,10 @@ struct ClaudeAccountView: View {
           if let latest = weekly ?? session { freshness(latest) }
         }
       }
-      // As Windows' notices: a sign-in about to end is said above the usual verdict; once ended,
-      // the quota is no longer read and that alone is said.
-      if let alert, alert.state != .ended, !signInExpired {
-        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
-      }
-      if let alert, alert.state == .ended {
-        ClaudeVerdictBanner(verdict: signInVerdict(alert, now: now))
+      // A sign-in to renew is said at the top of the page (`SignInNotice`); once ended, the
+      // quota is no longer read, so no verdict is given.
+      if alert?.state == .ended {
+        EmptyView()
       } else if signInExpired {
         ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
       } else if let verdict = claudeVerdict(

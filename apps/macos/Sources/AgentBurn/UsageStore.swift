@@ -141,6 +141,8 @@ final class UsageStore {
       guard oldValue != offline else { return }
       defaults.set(offline, forKey: "offline")
       quotaReadingChanged()
+      // A Hermes copy is read again in the new mode.
+      readOtherDevices()
     }
   }
   /// Quota reading, the switch of the Windows app's Accounts tab.
@@ -853,9 +855,10 @@ final class UsageStore {
   /// The days kept of a Hermes device (`device:<id>`).
   func hermesDays(_ key: String) -> [String: [String: DailyUsage]] { archive.devices[key] ?? [:] }
 
-  /// Keeps the days of a Hermes device's scan read online, as Windows' `cacheReport`.
-  func recordHermesDays(_ report: SummaryReport, key: String) {
-    guard !offline else { return }
+  /// Keeps the days of a Hermes device's scan read online, as Windows' `cacheReport`: `online`
+  /// is the mode the scan ran in, not the one it ends in.
+  func recordHermesDays(_ report: SummaryReport, key: String, online: Bool) {
+    guard online else { return }
     archive.ingest(report, device: key)
     guard archiveWritable else { return }
     do {

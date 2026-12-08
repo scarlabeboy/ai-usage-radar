@@ -212,11 +212,29 @@ func hermesCopiedAt(folder: String, own: URL) throws(DeviceError) -> Date? {
   guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
     values.isRegularFile == true
   else { throw .notFound }
-  guard let handle = try? FileHandle(forReadingFrom: url) else { throw .unreadable }
-  defer { try? handle.close() }
-  let header = (try? handle.read(upToCount: 16)) ?? nil
-  guard header == Data("SQLite format 3\u{0}".utf8) else { throw .unreadable }
+  guard isSQLiteDatabase(url) else { throw .unreadable }
   return values.contentModificationDate
+}
+
+/// Whether `url` starts as every SQLite database does.
+private func isSQLiteDatabase(_ url: URL) -> Bool {
+  guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+  defer { try? handle.close() }
+  return (try? handle.read(upToCount: 16)) == Data("SQLite format 3\u{0}".utf8)
+}
+
+/// The folder of the Hermes copies the CLI reads. A copy left by an app that was forced to quit
+/// goes at the next read, an hour on: it holds the user's sessions.
+private func hermesCopiesFolder() -> URL {
+  let manager = FileManager.default
+  let folder = manager.temporaryDirectory.appendingPathComponent("ai-usage-radar-hermes")
+  let old = Date.now.addingTimeInterval(-3600)
+  for copy in (try? manager.contentsOfDirectory(
+    at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+  where ((try? copy.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .now) < old {
+    try? manager.removeItem(at: copy)
+  }
+  return folder
 }
 
 /// A scan of the Hermes copy in `folder`, as `run_device_summary` on Windows: Hermes only, no
@@ -228,7 +246,7 @@ func scanHermesCopy(
 ) async throws(DeviceError) -> (report: SummaryReport, copiedAt: Date?) {
   let copiedAt = try hermesCopiedAt(folder: folder, own: own)
   let manager = FileManager.default
-  let home = manager.temporaryDirectory.appendingPathComponent("hermes-" + UUID().uuidString)
+  let home = hermesCopiesFolder().appendingPathComponent(UUID().uuidString)
   do {
     try manager.createDirectory(
       at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -243,6 +261,9 @@ func scanHermesCopy(
       throw .unreadable
     }
   }
+  // The copy itself is checked: the file may have been replaced since by the transfer tool, and
+  // the CLI reads what is not a database as an empty one.
+  guard isSQLiteDatabase(home.appendingPathComponent(hermesFiles[0])) else { throw .unreadable }
   // The CLI splits `HERMES_HOME` on commas.
   guard !home.path.contains(",") else { throw .unreadable }
   let output: Data

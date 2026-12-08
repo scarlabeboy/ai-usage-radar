@@ -468,19 +468,13 @@ struct DeviceNotices: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     ForEach(store.shownIssues(now: store.quotaCheckDate), id: \.name) { entry in
-      HStack(spacing: 8) {
-        if case .late = entry.issue {
-          GlyphImage(name: "clock")
-        } else {
-          GlyphImage(name: "alert")
-        }
-        Text(copyIssueText(name: entry.name, issue: entry.issue))
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      .font(.system(size: 12)).foregroundStyle(BurnTheme.warm)
-      .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        BurnTheme.warm.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      let late: Bool = {
+        if case .late = entry.issue { return true }
+        return false
+      }()
+      PageNotice(
+        tone: BurnTheme.warn, glyph: late ? "clock" : "alert",
+        text: copyIssueText(name: entry.name, issue: entry.issue))
     }
   }
 }

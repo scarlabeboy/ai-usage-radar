@@ -201,13 +201,48 @@ let refreshHelp = "Refresh (⌘R · quotas only: ⇧⌘R)"
 
 struct ReportNotice: View {
   let message: String
+  var body: some View { PageNotice(tone: BurnTheme.behind, text: message) }
+}
+
+/// A notice at the top of a page, as `notice notice-flag` in the Windows app: on the ground of
+/// the cards, outlined and written in its tone (yellow before something is lost, red once it
+/// is), its title in bold. A read error, as `notice error`, has no icon. Only the verdicts of the
+/// quota cards are filled.
+struct PageNotice: View {
+  let tone: Color
+  var glyph: String? = nil
+  var title: String? = nil
+  let text: String
   var body: some View {
-    Label(message, systemImage: "exclamationmark.circle")
-      .font(.system(size: 12)).foregroundStyle(BurnTheme.warm)
-      .fixedSize(horizontal: false, vertical: true)
-      .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        BurnTheme.warm.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    HStack(alignment: .top, spacing: 10) {
+      if let glyph, let image = TitleGlyphs.images[glyph] {
+        Image(nsImage: image).renderingMode(.template).resizable()
+          .frame(width: 16, height: 16).padding(.top, 1)
+      }
+      (title.map { Text($0 + " ").fontWeight(.semibold) } ?? Text("")) + Text(text)
+    }
+    .font(.system(size: 13)).foregroundStyle(tone)
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.horizontal, 18).padding(.vertical, 14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BurnTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tone.opacity(0.4)))
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A sign-in to renew, at the top of its harness page as Windows' `SignInNotices`: in red once
+/// the quota is lost, in yellow before.
+struct SignInNotice: View {
+  let alert: SignInAlert
+  let now: Date
+  var body: some View {
+    let verdict = signInVerdict(alert, now: now)
+    let ended = alert.state == .ended
+    PageNotice(
+      tone: ended ? BurnTheme.behind : BurnTheme.warn, glyph: ended ? "alert" : "clock",
+      title: verdict.headline, text: verdict.detail)
   }
 }
 

@@ -172,6 +172,7 @@ extension UsageStore {
     let kept = Set(devices.map(\.id))
     deviceSources = deviceSources.filter { kept.contains($0.key) }
     deviceCopies = deviceCopies.filter { kept.contains($0.key) }
+    var seeded = false
     for device in devices {
       let key = device.kind.rawValue + "|" + device.folder + "|" + String(offline)
       // A Hermes device always has its one source: before its first read, or when that read
@@ -181,6 +182,7 @@ extension UsageStore {
         deviceSources[device.id] = [
           DeviceSource(id: hermes, own: "hermes", report: nil, loadedAt: nil, days: hermesDays(hermes))
         ]
+        seeded = true
       }
       if pendingDeviceReads[device.id]?.key == key { continue }
       deviceReadCount += 1
@@ -218,7 +220,7 @@ extension UsageStore {
           deviceSources[id] = sources.map { source in
             // A Hermes scan joins its days kept, which it then adds to.
             guard kind == .hermes, let report = source.report else { return source }
-            recordHermesDays(report, key: source.id)
+            recordHermesDays(report, key: source.id, online: !offline)
             return DeviceSource(
               id: source.id, own: source.own, report: report, loadedAt: source.loadedAt,
               days: hermesDays(source.id))
@@ -230,5 +232,7 @@ extension UsageStore {
         changePeriod()
       }
     }
+    // The days kept show on the page at once, not only in the side bar.
+    if seeded { changePeriod() }
   }
 }
