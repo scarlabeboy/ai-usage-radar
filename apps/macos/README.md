@@ -12,7 +12,13 @@ top models. Saved readings and update failures remain visible beside the quota.
 
 There is no download yet: build the app from source (below), move
 `dist/AI Usage Radar.app` to Applications, and open it. No Node.js installation
-is needed. Enable **Settings → Startup → Launch at login** to start automatically
+is needed.
+
+A downloaded version will come as a zip from this repository's `macos-v…`
+releases: unzip it and move `AI Usage Radar.app` to Applications. As it is not
+notarized, macOS blocks its first launch: open **System Settings › Privacy &
+Security** and click **Open Anyway**. Later versions install themselves through
+the app's updates. Enable **Settings → Startup → Launch at login** to start automatically
 when you sign in. Registration uses macOS Login Items; any required approval is
 shown in Settings. Disable the option to remove the login item. Menu-bar-only mode
 is respected at startup.
@@ -124,9 +130,23 @@ no feed and never updates itself.
 AI Usage Radar has no Apple Developer ID, so it is not notarized, and its
 updates are trusted through Sparkle's own signature.
 
-`release.sh` is still Agent Burn's release script (Melvynx's repository, Sparkle
-key and site). It will be adapted when AI Usage Radar for macOS is distributed;
-do not run it as is.
+To publish a version:
+
+1. Raise `Config/version`: Sparkle offers an update only to a higher version.
+2. Write its section in `CHANGELOG.md`, with an English and a French block.
+3. Commit and push.
+4. Run `apps/macos/release.sh --dry-run`, which builds the archive, the signed
+   feed and the checksums in `dist` without publishing, then
+   `apps/macos/release.sh`.
+
+`release.sh` builds exactly the pushed commit. It needs `gh` signed in to GitHub
+and the Sparkle private key in the login keychain (account
+`dev.scarlabeboy.aiusageradar`, whose public key is `Config/sparkle-public-key`);
+macOS asks for the keychain password when Sparkle's tools read it, unless
+**Always Allow** was chosen. Keep a copy of this key elsewhere: without it, no
+installed app can be updated. The script publishes the `macos-vX.Y.Z` release,
+never GitHub's latest release, which the Windows app reads, then the archive and
+the feed on the `macos` pre-release, where installed apps look for updates.
 
 Sparkle is BSD licensed; its license ships in the application. AI Usage Radar is
 MIT licensed, like Agent Burn it is based on. Provider logos belong to their

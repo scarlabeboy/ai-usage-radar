@@ -150,6 +150,7 @@ Each part covers the work of one day. It has an English block and a French block
 - The app has its own version, 0.9.0, shown without a build number ("v0.9.0"); macOS and update checks read the same number.
 - The release build is for Apple Silicon only and signed ad hoc, without an Apple Developer ID or notarization.
 - Updates are wired again, with the app's own signing key: Sparkle reads the signed feed of the GitHub releases, checks each update's signature before opening it, checks automatically by default as on Windows, and checks nothing in offline mode. No version is published yet; the test app has no feed.
+- `release.sh` publishes a version for this repository: its GitHub release, never marked latest, and the signed feed, with the notes of `CHANGELOG.md` in English and French. A test update of the test app from a local feed went through: notes in the app's language, then the update installed and the app relaunched in the new version.
 - A language chosen in Settings is also the app's preferred language: update notes come in it, and macOS's own menus follow it from the next launch. Until one is chosen, a language set for the app in System Settings is kept.
 
 ### Fixes
@@ -184,6 +185,7 @@ Each part covers the work of one day. It has an English block and a French block
 - L'app a sa propre version, 0.9.0, affichée sans numéro de build (« v0.9.0 ») ; macOS et la recherche de mises à jour lisent le même numéro.
 - La version publiée est construite pour Apple Silicon seulement et signée localement (ad hoc), sans Developer ID d'Apple ni notarisation.
 - Les mises à jour sont rebranchées, avec la clé de signature de l'app : Sparkle lit le flux signé des versions publiées sur GitHub, vérifie la signature de chaque mise à jour avant de l'ouvrir, cherche automatiquement par défaut comme sous Windows, et ne cherche rien en mode hors ligne. Aucune version n'est encore publiée ; l'app de test n'a pas de flux.
+- `release.sh` publie une version pour ce dépôt : sa release GitHub, jamais marquée « latest », et le flux signé, avec les notes de `CHANGELOG.md` en anglais et en français. Une mise à jour d'essai de l'app de test depuis un flux local a fonctionné : notes dans la langue de l'app, puis mise à jour installée et app relancée dans la nouvelle version.
 - Une langue choisie dans les Réglages est aussi la langue préférée de l'app : les notes de mise à jour arrivent dans cette langue, et les menus de macOS la suivent dès le lancement suivant. Tant qu'aucune n'est choisie, une langue réglée pour l'app dans les Réglages Système est gardée.
 
 ### Corrections
