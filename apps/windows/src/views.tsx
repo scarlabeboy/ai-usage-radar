@@ -436,7 +436,7 @@ export function Models({ report, pricing, detailError }: {
         <span className="muted">{report.models.length}</span>
         <input className="filter" placeholder={text.filterModels} value={filter} onChange={(event) => setFilter(event.target.value)} />
       </header>
-      <table>
+      <table className="models-table">
         <thead>
           <tr>
             {MODEL_COLUMNS.map((column) => (
