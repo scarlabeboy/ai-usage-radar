@@ -131,7 +131,7 @@ struct MenuBarLabel: View {
   let figure: MenuBarFigure?
   var body: some View {
     HStack(spacing: 4) {
-      Image(nsImage: AppLogo.menuBar)
+      Image(nsImage: AppLogo.menuBar())
         .resizable()
         .renderingMode(.original)
         .frame(width: 18, height: 18)

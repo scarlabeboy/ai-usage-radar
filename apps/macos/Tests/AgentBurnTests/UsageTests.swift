@@ -245,8 +245,8 @@ import Testing
 }
 
 @Test @MainActor func menuBarLogoIsAvailableImmediately() {
-  #expect(AppLogo.menuBar.size.width > 0)
-  #expect(AppLogo.menuBar.size.height > 0)
+  #expect(AppLogo.menuBar().size.width > 0)
+  #expect(AppLogo.menuBar().size.height > 0)
 }
 
 @Test func decodesCompleteHarnessEconomicsAndTrends() throws {

@@ -13,7 +13,7 @@ struct MenuPopover: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 10) {
-        Image(nsImage: AppLogo.window).resizable().interpolation(.high)
+        Image(nsImage: AppLogo.window()).resizable().interpolation(.high)
           .frame(width: 26, height: 26).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
@@ -649,7 +649,7 @@ private struct AboutSettings: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
-        Image(nsImage: AppLogo.window).resizable().interpolation(.high)
+        Image(nsImage: AppLogo.window()).resizable().interpolation(.high)
           .frame(width: 96, height: 96)
           .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
           .accessibilityHidden(true)

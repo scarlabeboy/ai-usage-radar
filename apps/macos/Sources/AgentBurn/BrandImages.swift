@@ -1,22 +1,50 @@
 import AppKit
 import SwiftUI
 
+/// The app's logo in the colour theme's colour, as on Windows (`appLogo.ts`, `set_app_logo`):
+/// in the Dock while the app runs, the menu bar, the popover and About. Mac windows show no app
+/// icon in their title bar: the page's logo is in the toolbar.
+/// Aquamarine is the app's own icon; the others are the Windows logos placed in the same macOS
+/// icon template (`Resources/Logos/<palette>-icon.png`, 512 px). The Finder and Launchpad keep
+/// the app's Aquamarine icon, as the exe keeps its blue one on Windows: changing it would write
+/// into the app and break its signature.
 @MainActor enum AppLogo {
-  static let menuBar: NSImage = {
-    let image = window.copy() as! NSImage
-    image.size = NSSize(width: 18, height: 18)
-    return image
-  }()
+  private static var windows: [Palette: NSImage] = [:]
+  private static var menuBars: [Palette: NSImage] = [:]
 
-  static let window: NSImage = {
+  static func window(_ palette: Palette = Palette.current) -> NSImage {
+    if let image = windows[palette] { return image }
     let resources =
       Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
       .flatMap { Bundle(url: $0) } ?? Bundle.module
-    let image = NSImage(
-      contentsOf: resources.url(forResource: "AppIcon", withExtension: "icns")!)!
+    let image =
+      themedURL(palette).flatMap { NSImage(contentsOf: $0) }
+      ?? NSImage(contentsOf: resources.url(forResource: "AppIcon", withExtension: "icns")!)!
     image.isTemplate = false
+    windows[palette] = image
     return image
-  }()
+  }
+
+  static func menuBar(_ palette: Palette = Palette.current) -> NSImage {
+    if let image = menuBars[palette] { return image }
+    let image = window(palette).copy() as! NSImage
+    image.size = NSSize(width: 18, height: 18)
+    menuBars[palette] = image
+    return image
+  }
+
+  /// The Dock's icon while the app runs, which SwiftUI does not draw.
+  static func apply() { NSApplication.shared.applicationIconImage = window() }
+
+  /// The themed logo's file, nil for Aquamarine, which is the app's own icon.
+  static func themedURL(_ palette: Palette) -> URL? {
+    guard palette != .aquamarine else { return nil }
+    let resources =
+      Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
+      .flatMap { Bundle(url: $0) } ?? Bundle.module
+    return resources.url(
+      forResource: palette.rawValue + "-icon", withExtension: "png", subdirectory: "Logos")
+  }
 }
 
 /// The Overview badge of the Windows app (`OverviewIcon` in apps/windows/src/views.tsx), in the

@@ -8,11 +8,18 @@ import Testing
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
   var policies: [NSApplication.ActivationPolicy] = []
-  let appearance = AppAppearance(defaults: defaults) { policies.append($0) }
+  var logos = 0
+  let appearance = AppAppearance(
+    defaults: defaults, applyPolicy: { policies.append($0) }, applyTheme: { _ in },
+    applyLogo: { logos += 1 })
   appearance.apply()
   #expect(policies == [.regular])
   appearance.menuBarOnly = true
   #expect(policies.last == .accessory)
+  appearance.menuBarOnly = false
+  // The Dock's tile comes back with the colour theme's logo.
+  #expect(logos == 3)
+  appearance.menuBarOnly = true
   let reopened = AppAppearance(defaults: defaults) { policies.append($0) }
   #expect(reopened.menuBarOnly)
   reopened.apply()
@@ -43,7 +50,7 @@ import Testing
   reopened.theme = .light
   #expect(applied.last == .aqua)
   defaults.set("purple", forKey: "theme")
-  let unknown = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  let unknown = quietAppearance(defaults)
   #expect(unknown.theme == .system)
 }
 
@@ -56,13 +63,22 @@ import Testing
     defaults.removePersistentDomain(forName: suite)
     Palette.current = before
   }
-  let appearance = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  var logos = 0
+  let appearance = AppAppearance(
+    defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in }, applyLogo: { logos += 1 })
   #expect(appearance.palette == .aquamarine)
   appearance.palette = .ruby
   #expect(Palette.current == .ruby)
-  let reopened = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  // The Dock and the title bar take the new logo.
+  #expect(logos == 1)
+  let reopened = quietAppearance(defaults)
   #expect(reopened.palette == .ruby)
   defaults.set("pink", forKey: "palette")
-  let unknown = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  let unknown = quietAppearance(defaults)
   #expect(unknown.palette == .aquamarine)
+}
+
+/// An appearance that changes nothing in the running app.
+@MainActor private func quietAppearance(_ defaults: UserDefaults) -> AppAppearance {
+  AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in }, applyLogo: {})
 }

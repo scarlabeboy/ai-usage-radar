@@ -4,7 +4,7 @@ import Testing
 @testable import AgentBurn
 
 @Test @MainActor func applicationLogoKeepsFullResolutionAndColorOutsideAppBundle() throws {
-  let image = AppLogo.window
+  let image = AppLogo.window(.aquamarine)
   #expect(!image.isTemplate)
   #expect(image.size.width >= 512)
   let data = try #require(image.tiffRepresentation)
@@ -17,10 +17,29 @@ import Testing
 }
 
 @Test @MainActor func menuBarKeepsOfficialLogoColorWithoutResizingApplicationLogo() {
-  #expect(!AppLogo.menuBar.isTemplate)
-  #expect(AppLogo.menuBar.size == NSSize(width: 18, height: 18))
-  #expect(AppLogo.menuBar !== AppLogo.window)
-  #expect(AppLogo.window.size.width >= 512)
+  for palette in Palette.allCases {
+    #expect(!AppLogo.menuBar(palette).isTemplate)
+    #expect(AppLogo.menuBar(palette).size == NSSize(width: 18, height: 18))
+    #expect(AppLogo.menuBar(palette) !== AppLogo.window(palette))
+    #expect(AppLogo.window(palette).size.width >= 512, "\(palette)")
+  }
+}
+
+/// The logo takes the colour theme's colour, as on Windows: Ruby's radar is red, not cyan.
+@Test @MainActor func theLogoFollowsTheColourTheme() throws {
+  // Each themed logo is found, rather than the Aquamarine icon standing in for a missing one.
+  #expect(AppLogo.themedURL(.aquamarine) == nil)
+  for palette in Palette.allCases where palette != .aquamarine {
+    let url = try #require(AppLogo.themedURL(palette), "\(palette)")
+    #expect(NSImage(contentsOf: url) != nil, "\(palette)")
+    #expect(AppLogo.window(palette) !== AppLogo.window(.aquamarine), "\(palette)")
+  }
+  let data = try #require(AppLogo.window(.ruby).tiffRepresentation)
+  let bitmap = try #require(NSBitmapImageRep(data: data))
+  let center = try #require(
+    bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+  #expect(center.redComponent > center.greenComponent * 1.5)
+  #expect(center.redComponent > center.blueComponent)
 }
 
 @Test @MainActor func overviewBadgeIsTheWindowsOne() throws {

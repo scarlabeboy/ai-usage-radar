@@ -38,6 +38,7 @@ enum AppTheme: String, CaseIterable {
   private let defaults: UserDefaults
   private let applyPolicy: (NSApplication.ActivationPolicy) -> Void
   private let applyTheme: (NSAppearance?) -> Void
+  private let applyLogo: () -> Void
 
   var menuBarOnly: Bool {
     didSet {
@@ -59,6 +60,7 @@ enum AppTheme: String, CaseIterable {
     didSet {
       defaults.set(palette.rawValue, forKey: "palette")
       Palette.current = palette
+      applyLogo()
     }
   }
 
@@ -67,41 +69,34 @@ enum AppTheme: String, CaseIterable {
     applyPolicy: @escaping (NSApplication.ActivationPolicy) -> Void = {
       NSApplication.shared.setActivationPolicy($0)
     },
-    applyTheme: @escaping (NSAppearance?) -> Void = { NSApplication.shared.appearance = $0 }
+    applyTheme: @escaping (NSAppearance?) -> Void = { NSApplication.shared.appearance = $0 },
+    applyLogo: @escaping () -> Void = { AppLogo.apply() }
   ) {
     self.defaults = defaults
     self.applyPolicy = applyPolicy
     self.applyTheme = applyTheme
+    self.applyLogo = applyLogo
     menuBarOnly = defaults.bool(forKey: "menuBarOnly")
     theme = defaults.string(forKey: "theme").flatMap(AppTheme.init(rawValue:)) ?? .system
     palette = defaults.string(forKey: "palette").flatMap(Palette.init(rawValue:)) ?? .aquamarine
   }
 
+  /// The Dock's tile, back when menu-bar-only mode ends, takes the colour theme's logo again.
   func apply() {
     applyPolicy(menuBarOnly ? .accessory : .regular)
     applyTheme(theme.appearance)
+    applyLogo()
   }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
-    NSApp.applicationIconImage = AppLogo.window
-    applyWindowLogo()
     AppAppearance.shared.apply()
     if AppAppearance.shared.menuBarOnly {
       // SwiftUI has finished creating its initial dashboard at this point.
       for window in NSApplication.shared.windows where window.title == "AI Usage Radar" {
         window.orderOut(nil)
       }
-    }
-  }
-
-  func applicationDidBecomeActive(_ notification: Notification) { applyWindowLogo() }
-
-  private func applyWindowLogo() {
-    for window in NSApplication.shared.windows where window.title == "AI Usage Radar" {
-      window.representedURL = Bundle.main.bundleURL
-      window.standardWindowButton(.documentIconButton)?.image = AppLogo.window
     }
   }
 
