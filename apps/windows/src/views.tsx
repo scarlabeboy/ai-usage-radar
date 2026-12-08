@@ -42,6 +42,7 @@ import type { MultiSummary } from "./multiAccount";
 
 /** "$12.50" in English, "12,50 $" in French. */
 const usd = (amount: string): string => (getLang() === "fr" ? `${amount} $` : `$${amount}`);
+import type { SubscriptionTile } from "./subscription";
 import type { AgentReport, ClaudeAccount, ModelPricing, ScopedWindow, SubscriptionAgent, TokenBreakdown, UsageReport } from "./types";
 import amp from "./assets/brands/amp.png";
 import claude from "./assets/brands/claude.png";
@@ -533,6 +534,43 @@ export function TokenBreakdownCard({
         {parts.map((part) =>
           part.value > 0 ? <span key={part.key} style={{ width: `${share(part.value)}%`, background: part.color }} /> : null,
         )}
+      </div>
+    </section>
+  );
+}
+
+/** Every subscription in use, at the bottom of the overview, as on the Mac. */
+export function SubscriptionsCard({ tiles }: { tiles: SubscriptionTile[] }) {
+  if (tiles.length === 0) return null;
+  const text = t().views;
+  return (
+    <section className="card">
+      <header className="card-head">
+        <h2>
+          <TitleIcon kind="subscription" />
+          {t().app.subscriptions}
+        </h2>
+        <span className="muted small">{text.planPrices}</span>
+      </header>
+      <div className="sub-tiles">
+        {tiles.map((tile) => (
+          <div key={tile.harness} className="sub-tile">
+            <BrandIcon agent={tile.harness} size={28} />
+            <div className="sub-tile-name">
+              <strong>{agentLabel(tile.harness)}</strong>
+              <span className="muted small">
+                {tile.plan ?? `${text.multiPlanLabel} · ${text.multiAccounts(tile.accounts ?? 0)}`}
+              </span>
+            </div>
+            {/* A free plan says so by its name, without a price of 0. */}
+            {tile.price ? (
+              <span className="sub-tile-price">
+                {formatUsd(tile.price)}
+                {text.perMonth}
+              </span>
+            ) : null}
+          </div>
+        ))}
       </div>
     </section>
   );

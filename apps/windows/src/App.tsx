@@ -26,7 +26,7 @@ import { OVERVIEW, Sidebar, type DeviceEntry } from "./Sidebar";
 import { allSignInEnded, signInAlerts, signInEndedAt } from "./signIn";
 import { loadedAtOf, reportOf } from "./sourceState";
 import { StatusBar, useAppVersion } from "./StatusBar";
-import { pickClaudeAccount, pickSubscription, withAccountSpend } from "./subscription";
+import { pickClaudeAccount, pickSubscription, subscriptionTiles, withAccountSpend } from "./subscription";
 import { showPalette } from "./theme";
 import { Tooltip } from "./Tooltip";
 import { QUOTA_HARNESSES, type ModelPricing, type QuotaHarness, type QuotaReading, type Settings, type SourceId, type SourceState, type TabId, type UpdateSettings, type UsageReport } from "./types";
@@ -54,6 +54,7 @@ import {
   QuotaSection,
   SpendChart,
   SubscriptionCard,
+  SubscriptionsCard,
   Stats,
   TokenBreakdownCard,
   agentLabel,
@@ -744,6 +745,15 @@ export default function App({ initialSettings, onThemeChange }: {
                   </div>
                   <TokenBreakdownCard breakdown={totalBreakdown(report)} pending={approx} detailError={detailError} />
                   <Models report={report} pricing={pricing} detailError={detailError} />
+                  {/* This computer's plans: not with other devices alone, nor without quotas (the
+                      harness pages hide the plan then too). */}
+                  <SubscriptionsCard
+                    tiles={
+                      !deviceOnly && !subscriptionOffReason(settings)
+                        ? subscriptionTiles(report, sourceReports, settings)
+                        : []
+                    }
+                  />
                 </>
               ) : (
                 <>

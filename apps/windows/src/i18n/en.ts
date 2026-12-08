@@ -440,6 +440,7 @@ export const en: Strings = {
     quotaWaiting: "Figures are hidden while the quota is not read.",
     planUnknown: "unknown plan",
     perMonth: "/month",
+    planPrices: "Monthly plan prices",
     free: "Free",
     unknownPrice: "unknown price",
     noEstimate: "Value is worked out once the quota starts being used.",

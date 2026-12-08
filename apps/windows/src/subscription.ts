@@ -1,4 +1,6 @@
-import type { ClaudeAccount, SubscriptionAgent, UsageReport } from "./types";
+import { multiAccountOf, multiSummary } from "./multiAccount";
+import { withPlanProfile } from "./plans";
+import type { ClaudeAccount, QuotaHarness, Settings, SubscriptionAgent, UsageReport } from "./types";
 
 /** Subscription data for a harness: prefer a source that knows the plan, then a live one. */
 export function pickSubscription(
@@ -79,4 +81,32 @@ export function pickClaudeAccount(reports: UsageReport[]): ClaudeAccount | undef
     .map((report) => report.claudeAccount)
     .filter((account): account is ClaudeAccount => account !== undefined)
     .sort((a, b) => (b.observedAtMs ?? 0) - (a.observedAtMs ?? 0))[0];
+}
+
+/** One tile of the overview's subscriptions: a plan read on this computer, or accounts declared by hand. */
+export interface SubscriptionTile {
+  harness: QuotaHarness;
+  /** The plan's name; null for accounts declared by hand. */
+  plan: string | null;
+  /** How many accounts were declared by hand. */
+  accounts?: number;
+  /** US dollars per month: null when unknown or when a declared account has no plan, 0 when free. */
+  price: number | null;
+}
+
+/**
+ * The overview's subscriptions, Codex first as in the sidebar: only for a harness used in the
+ * period, with a plan read from `reports` (this computer's sources) or accounts declared by hand.
+ */
+export function subscriptionTiles(report: UsageReport, reports: UsageReport[], settings: Settings): SubscriptionTile[] {
+  const used = (harness: string) => report.agents.some((agent) => agent.agent === harness && agent.totalTokens > 0);
+  return (["codex", "claude"] as const).filter(used).flatMap((harness): SubscriptionTile[] => {
+    const multi = multiAccountOf(settings, harness);
+    if (multi) {
+      const summary = multiSummary(harness, multi, null);
+      return [{ harness, plan: null, accounts: summary.accounts.length, price: summary.incomplete ? null : summary.total }];
+    }
+    const sub = withPlanProfile(pickSubscription(reports, harness));
+    return sub?.plan ? [{ harness, plan: sub.plan, price: sub.pricePerMonth }] : [];
+  });
 }

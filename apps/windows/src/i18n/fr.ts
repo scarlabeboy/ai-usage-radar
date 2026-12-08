@@ -447,6 +447,7 @@ export const fr = {
     quotaWaiting: "Chiffres masqués tant que le quota n'est pas lu.",
     planUnknown: "forfait inconnu",
     perMonth: "/mois",
+    planPrices: "Prix mensuels des forfaits",
     free: "Gratuit",
     unknownPrice: "prix inconnu",
     noEstimate: "Valeur calculée dès que le quota commence à être utilisé.",

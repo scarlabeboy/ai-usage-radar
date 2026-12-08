@@ -1,8 +1,8 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withAccountSpend, type Reading } from "./subscription";
-import type { SubscriptionAgent, UsageReport } from "./types";
+import { subscriptionTiles, withAccountSpend, type Reading } from "./subscription";
+import type { AgentReport, Settings, SubscriptionAgent, UsageReport } from "./types";
 
 /** A Codex subscription read by one source: 40 % of the weekly quota used after 3 days. */
 const codex = (spent: number, elapsedMinutes = 4320, label = "weekly"): SubscriptionAgent => {
@@ -89,4 +89,38 @@ test("every source shows the value of the latest reading, even an old report", (
   const readings = [read(windows), read(old, 540)];
   near(withAccountSpend(old, readings)?.estimate?.fullQuotaValue, 35 / 0.4);
   near(withAccountSpend(windows, readings)?.estimate?.fullQuotaValue, 35 / 0.4);
+});
+
+/** The period's report, with the harnesses used in it. */
+const period = (tokens: Record<string, number>): UsageReport => ({
+  agents: Object.entries(tokens).map(([agent, totalTokens]) => ({ agent, totalTokens }) as AgentReport),
+  daily: [],
+  models: [],
+  totals: { totalCost: 0, totalTokens: 0 },
+});
+const claude = (plan: string | null, price: number | null): SubscriptionAgent => ({ ...codex(30), agent: "claude", plan, pricePerMonth: price });
+/** This computer's reports, one per source. */
+const plans = (...agents: SubscriptionAgent[]) => agents.map((agent) => read(agent).report);
+const settings = (multiAccount?: Settings["multiAccount"]) => ({ multiAccount }) as Settings;
+
+test("the overview's subscriptions: Codex first, each harness used in the period with its plan's name", () => {
+  const tiles = subscriptionTiles(period({ claude: 10, codex: 5, hermes: 3 }), plans(claude("Max 20×", 200), codex(1)), settings());
+  assert.deepEqual(tiles, [
+    { harness: "codex", plan: "Plus", price: 20 },
+    { harness: "claude", plan: "Ultra", price: 200 },
+  ]);
+});
+
+test("a harness without use in the period, or without a plan read, has no tile", () => {
+  assert.deepEqual(subscriptionTiles(period({ claude: 0, codex: 5 }), plans(claude("Pro", 20), codex(1)), settings()), [
+    { harness: "codex", plan: "Plus", price: 20 },
+  ]);
+  assert.deepEqual(subscriptionTiles(period({ claude: 10 }), plans(claude(null, null)), settings()), []);
+});
+
+test("accounts declared by hand give their number and the sum of their plans, none when one has no plan", () => {
+  const two = settings({ codex: { on: true, accounts: [{ name: "A", plan: "plus" }, { name: "B", plan: "pro100" }] } });
+  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], two), [{ harness: "codex", plan: null, accounts: 2, price: 120 }]);
+  const unfinished = settings({ codex: { on: true, accounts: [{ name: "A", plan: "plus" }, { name: "B", plan: null }] } });
+  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], unfinished), [{ harness: "codex", plan: null, accounts: 2, price: null }]);
 });
