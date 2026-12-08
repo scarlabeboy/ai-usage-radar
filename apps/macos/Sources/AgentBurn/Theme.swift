@@ -160,40 +160,116 @@ struct SectionLabel: View {
   }
 }
 
+/// Bottom bar, as the Windows `StatusBar`: a dot for the state of the reading, when usage was last
+/// read and when it is read next (or the failed read, in red), offline mode, and the version.
+/// One state for the whole app, as Windows has one bar: the popover shows the same, and having
+/// no toolbar it keeps its ⟳ here.
 struct RefreshFooter: View {
   @Environment(UsageStore.self) private var store
-  let source: String
   var compact = false
   var body: some View {
-    HStack(spacing: 7) {
-      Circle().fill(store.errors[source] == nil ? BurnTheme.green : BurnTheme.accent).frame(
-        width: 5, height: 5)
-      if let date = store.updated[source] {
-        Text(store.errors[source] == nil ? "Updated" : "Last successful update")
-        Text(date, style: .relative)
-        Text("ago")
-      } else if source == "summary", store.summary != nil {
-        Text("Saved usage")
-      } else if store.isLoading {
-        Text("Updating usage…")
-      } else {
-        Text("Waiting for usage")
+    // Drawn again every 15 seconds, as on Windows; the clock is read now, not at the tick, which
+    // would say "in 31 min" right after choosing 30.
+    TimelineView(.periodic(from: .now, by: 15)) { _ in
+      HStack(spacing: 8) {
+        let error = store.scanError
+        Circle()
+          .fill(
+            footerDot(
+              loading: store.isLoading, failed: error != nil, updated: store.updated["summary"],
+              autoRefresh: store.refreshMinutes > 0
+            ).color
+          )
+          .frame(width: 7, height: 7)
+        if !store.isLoading, let error {
+          let text = "This Mac: could not be read (\(error))"
+          Text(text).foregroundStyle(BurnTheme.behind).lineLimit(1).truncationMode(.tail)
+            .burnTip(text)
+        } else {
+          // Cut with "…" when the popover is too narrow, whole in the tooltip.
+          let text = footerStatusText(
+            loading: store.isLoading, updated: store.updated["summary"], next: store.nextRefresh,
+            autoRefresh: store.refreshMinutes > 0, now: .now)
+          Text(text).lineLimit(1).truncationMode(.tail).burnTip(text)
+        }
+        Spacer(minLength: 8)
+        if store.offline {
+          Text("Offline").fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
+            .padding(.horizontal, 8)
+            .overlay(Capsule().strokeBorder(BurnTheme.line))
+            .burnTip("No network call: quotas and updates paused (Settings › Data)")
+        }
+        Text(bundleVersionText())
+          .monospacedDigit().fixedSize()
+          .accessibilityLabel("App version")
+        if compact {
+          Button {
+            Task { await store.refreshAll(hard: true) }
+          } label: {
+            if store.isLoading { Text("…") } else { Image(systemName: "arrow.clockwise") }
+          }
+          .buttonStyle(.plain).disabled(store.isLoading)
+          .burnTip(refreshHelp).accessibilityLabel("Refresh usage")
+        }
       }
-      Spacer()
-      Text(bundleVersionText())
-        .monospacedDigit()
-        .accessibilityLabel("App version")
-      Button {
-        Task { await store.refreshAll(hard: true) }
-      } label: {
-        Image(systemName: "arrow.clockwise")
-          .symbolEffect(.pulse, isActive: store.isLoading)
-      }
-      .buttonStyle(.plain).disabled(store.isLoading)
-      .burnTip(refreshHelp).accessibilityLabel("Refresh usage")
     }
     .font(.system(size: 11)).foregroundStyle(compact ? BurnTheme.quotaMuted : BurnTheme.muted)
   }
+}
+
+/// The dot of the status bar, as `.statusbar .dot` on Windows.
+enum FooterDot: Equatable {
+  /// Never read.
+  case none
+  case busy, failed, ok
+  /// Read, but the automatic refresh is off.
+  case idle
+
+  var color: Color {
+    switch self {
+    case .none: BurnTheme.muted
+    case .busy: BurnTheme.radar
+    case .failed: BurnTheme.behind
+    case .ok: BurnTheme.green
+    case .idle: BurnTheme.ink
+    }
+  }
+}
+
+func footerDot(loading: Bool, failed: Bool, updated: Date?, autoRefresh: Bool) -> FooterDot {
+  if loading { return .busy }
+  if failed { return .failed }
+  guard updated != nil else { return .none }
+  return autoRefresh ? .ok : .idle
+}
+
+/// The text of the status bar, as on Windows: "Updated at 14:32:05 · 3 min ago (next in 7 min)".
+/// The next time is rounded up, never "in 0 min", and is left out once it is due.
+func footerStatusText(loading: Bool, updated: Date?, next: Date?, autoRefresh: Bool, now: Date)
+  -> String
+{
+  if loading { return "Updating…" }
+  guard let updated else { return "Not read yet" }
+  let clock = updated.formatted(date: .omitted, time: .standard)
+  var text = "Updated at \(clock) · \(formatAge(now.timeIntervalSince(updated))) ago"
+  if !autoRefresh {
+    text += " (automatic refresh off)"
+  } else if let next {
+    let minutes = Int((next.timeIntervalSince(now) / 60).rounded(.up))
+    if minutes > 0 { text += " (next in \(minutes) min)" }
+  }
+  return text
+}
+
+/// An age as the Windows `formatAge`: under a minute, minutes, hours, then days.
+func formatAge(_ seconds: TimeInterval) -> String {
+  let minutes = Int(max(0, seconds) / 60)
+  if minutes < 1 { return "less than a minute" }
+  if minutes < 60 { return "\(minutes) min" }
+  let hours = minutes / 60
+  if hours < 24 { return "\(hours) h" }
+  let days = hours / 24
+  return "\(days) \(days > 1 ? "days" : "day")"
 }
 
 /// Same text as the Windows refresh button; ⇧⌘R stays in the Usage menu.
@@ -227,7 +303,8 @@ struct PageNotice: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(BurnTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay(
-      RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tone.opacity(0.4)))
+      RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tone.opacity(0.4))
+    )
     .accessibilityElement(children: .combine)
   }
 }

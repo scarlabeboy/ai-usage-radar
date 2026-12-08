@@ -545,3 +545,42 @@ private func spendTestCalendar() -> Calendar {
   #expect(thinScrollKnob(visible: 200, content: 400, offset: 500)?.position == 100)
   #expect(thinScrollKnob(visible: 200, content: 10_000, offset: 0)?.length == 24)
 }
+
+/// The status bar, as the Windows `StatusBar`: its dot, then when usage was read and is read next.
+@Test func theStatusBarSaysWhenUsageWasAndWillBeRead() {
+  let now = Date(timeIntervalSince1970: 1_800_000_000)
+  let read = now.addingTimeInterval(-3 * 60 - 20)
+  #expect(footerDot(loading: true, failed: true, updated: read, autoRefresh: true) == .busy)
+  #expect(footerDot(loading: false, failed: true, updated: read, autoRefresh: true) == .failed)
+  #expect(footerDot(loading: false, failed: false, updated: nil, autoRefresh: true) == .none)
+  #expect(footerDot(loading: false, failed: false, updated: read, autoRefresh: true) == .ok)
+  #expect(footerDot(loading: false, failed: false, updated: read, autoRefresh: false) == .idle)
+
+  #expect(
+    footerStatusText(loading: true, updated: read, next: nil, autoRefresh: true, now: now)
+      == "Updating…")
+  #expect(
+    footerStatusText(loading: false, updated: nil, next: nil, autoRefresh: true, now: now)
+      == "Not read yet")
+  let clock = read.formatted(date: .omitted, time: .standard)
+  // 6 min 40 s left: "in 7 min", rounded up.
+  #expect(
+    footerStatusText(
+      loading: false, updated: read, next: now.addingTimeInterval(400), autoRefresh: true, now: now)
+      == "Updated at \(clock) · 3 min ago (next in 7 min)")
+  // Due: no "in 0 min".
+  #expect(
+    footerStatusText(
+      loading: false, updated: read, next: now.addingTimeInterval(-5), autoRefresh: true, now: now)
+      == "Updated at \(clock) · 3 min ago")
+  #expect(
+    footerStatusText(loading: false, updated: read, next: nil, autoRefresh: false, now: now)
+      == "Updated at \(clock) · 3 min ago (automatic refresh off)")
+
+  #expect(formatAge(59) == "less than a minute")
+  #expect(formatAge(-30) == "less than a minute")
+  #expect(formatAge(59 * 60) == "59 min")
+  #expect(formatAge(5 * 3600 + 120) == "5 h")
+  #expect(formatAge(24 * 3600) == "1 day")
+  #expect(formatAge(3 * 24 * 3600) == "3 days")
+}

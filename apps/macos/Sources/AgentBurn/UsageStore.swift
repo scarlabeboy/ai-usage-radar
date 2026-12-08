@@ -73,6 +73,13 @@ final class UsageStore {
   var deviceReadCount = 0
   var updated: [String: Date] = [:]
   var errors: [String: String] = [:]
+  /// When the regular reading last ran (or was planned from), for the status bar's next time.
+  private(set) var lastAutoRefresh: Date?
+  /// When the next regular reading runs: nil with Never, as `nextScan` on Windows.
+  var nextRefresh: Date? {
+    guard refreshMinutes > 0, let lastAutoRefresh else { return nil }
+    return lastAutoRefresh.addingTimeInterval(Double(refreshMinutes * 60))
+  }
   var isLoading: Bool { isRefreshing || summaryTask != nil }
   private var isRefreshing = false
   private var summaryTask: Task<Void, Never>?
@@ -535,6 +542,7 @@ final class UsageStore {
     // A clock that never goes back: setting the system time back does not put the reading off.
     let clock = ContinuousClock()
     var last = clock.now
+    lastAutoRefresh = .now
     while !Task.isCancelled {
       // The choice is looked at again every minute, so a new one applies at once: Never stops
       // the regular reading (only at startup and with ⟳), a shorter one brings the next forward.
@@ -542,6 +550,7 @@ final class UsageStore {
       if let next, next <= clock.now {
         await refresh()
         last = clock.now
+        lastAutoRefresh = .now
         continue
       }
       try? await Task.sleep(for: min(.seconds(60), next.map { $0 - clock.now } ?? .seconds(60)))
@@ -685,6 +694,15 @@ final class UsageStore {
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
   }
 
+  /// The full scan of every harness read that each refresh also runs, whatever the page.
+  private var historyQuery: SummaryQuery {
+    SummaryQuery(period: .all, agent: nil, agents: scannedHarnesses, value: quotasOn)
+  }
+
+  /// A failed read for the status bar, as `scanError` on Windows: the page's own, or else the
+  /// full scan's, which a page of another period does not show.
+  var scanError: String? { errors["summary"] ?? summaryErrors[historyQuery.cacheKey] }
+
   private func queueSummary(force: Bool = false, includeHistory: Bool = false) {
     if cache?.source != sourceKey {
       cache = ReportCache(source: sourceKey, summaries: [:], harnesses: [:])
@@ -697,8 +715,7 @@ final class UsageStore {
     // As on Windows, each refresh is also a full scan of every harness read, whatever the page:
     // the days kept and the last scan shared with other devices (`report-cache.json`) are those
     // of the last one. A picker change does not ask for it.
-    let history = SummaryQuery(
-      period: .all, agent: nil, agents: scannedHarnesses, value: quotasOn)
+    let history = historyQuery
     // A forced full scan still waiting as the overview's own read is not lost when the picker
     // moves on before it starts.
     if let waiting = pendingSummary, waiting.force, waiting.query == history, query != history {

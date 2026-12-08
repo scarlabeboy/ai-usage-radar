@@ -126,7 +126,7 @@ Each part covers the work of one day. It has an English block and a French block
 - Le menu de quota de la barre d'outils et les boutons de lecture en direct.
 - Le bloc Subscription economics d'Agent Burn, jamais terminé (masqué, code gardé).
 
-## 2026-12-08 · Page notices, Hermes reads and window layout
+## 2026-12-08 · Page notices, Hermes reads, window layout and status bar
 
 #### English
 
@@ -138,6 +138,8 @@ Each part covers the work of one day. It has an English block and a French block
 - The window cannot be made narrower than its content, and the side bar is narrower (Mac only).
 - By harness is laid out as on Windows, with a thin scroll bar; the side bar has the same thin bar. The page keeps the standard macOS scroll bar.
 - Chart legends wrap onto several lines and cut names that are too long, as on Windows.
+- The status bar works as on Windows: a dot for the state of the reading, "Updated at … · … ago (next in … min)" or the failed read in red, an Offline tag, and the version. The menu bar popover shows the same and keeps its ⟳; a text too long for it ends with "…" and is shown whole in its tooltip.
+- ⟳ in the toolbar shows "…" and is greyed out while usage is read, and ⌘R does nothing until the reading ends; ⇧⌘R still reads the quotas.
 
 ### Fixes
 - A refused Claude sign-in is said in the menu bar popover too, and the alert ends once a newer quota reading is collected.
@@ -154,6 +156,8 @@ Each part covers the work of one day. It has an English block and a French block
 - La fenêtre ne peut plus être plus étroite que son contenu, et la barre latérale est plus étroite (Mac seulement).
 - By harness est disposé comme sous Windows, avec une barre de défilement fine ; la barre latérale a la même barre fine. La page garde la barre de défilement standard de macOS.
 - Les légendes des graphiques passent à la ligne et coupent les noms trop longs, comme sous Windows.
+- La barre d'état fonctionne comme sous Windows : un point pour l'état de la lecture, « Updated at … · … ago (next in … min) » ou la lecture échouée en rouge, une pastille Offline, et la version. La fenêtre de la barre des menus affiche la même chose et garde son ⟳ ; un texte trop long pour elle finit par « … » et s'affiche en entier dans son infobulle.
+- ⟳ dans la barre d'outils affiche « … » et est grisé pendant la lecture de l'usage, et ⌘R ne fait rien tant que la lecture n'est pas finie ; ⇧⌘R lit toujours les quotas.
 
 ### Corrections
 - Une connexion Claude refusée est aussi signalée dans la fenêtre de la barre des menus, et l'alerte s'arrête dès qu'une lecture de quota plus récente est collectée.

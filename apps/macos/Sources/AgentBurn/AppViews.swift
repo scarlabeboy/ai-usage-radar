@@ -52,7 +52,7 @@ struct MenuPopover: View {
       .animation(.smooth(duration: 0.25), value: tab)
       Rectangle().fill(BurnTheme.line).frame(height: 1)
       VStack(spacing: 10) {
-        RefreshFooter(source: ["codex", "claude"].contains(tab) ? tab : "summary", compact: true)
+        RefreshFooter(compact: true)
         HStack(spacing: 8) {
           Button {
             openWindow(id: "overview")
@@ -186,7 +186,8 @@ struct DashboardView: View {
         }
         .animation(.smooth(duration: 0.3), value: store.selection)
         Divider()
-        RefreshFooter(source: "summary").padding(.horizontal, 20).padding(.vertical, 9)
+        RefreshFooter().padding(.horizontal, 20).padding(.vertical, 6)
+          .background(.bar)
       }
       .background(BurnTheme.background)
       .navigationTitle(store.selection == "summary" ? "Overview" : harnessName(store.selection))
@@ -208,11 +209,13 @@ struct DashboardView: View {
         PeriodPicker(width: 130).burnTip("Spend period")
       }
       ToolbarItemGroup(placement: .primaryAction) {
+        // As ⟳ on Windows: "…" and greyed out while usage is read.
         Button {
           Task { await store.refreshAll(hard: true) }
         } label: {
-          Label("Refresh", systemImage: "arrow.clockwise")
+          Label("Refresh", systemImage: store.isLoading ? "ellipsis" : "arrow.clockwise")
         }
+        .disabled(store.isLoading)
         .burnTip(refreshHelp)
         SettingsLink { Label("Settings", systemImage: "gearshape") }.burnTip("Settings")
       }
