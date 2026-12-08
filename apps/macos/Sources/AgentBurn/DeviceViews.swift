@@ -26,35 +26,43 @@ private struct DeviceDraft: Equatable {
 struct DeviceSettings: View {
   @Environment(UsageStore.self) private var store
   @State private var ownName = ""
-  @State private var ownProblem: String?
+  // Messages are kept as what writes them, so they follow a change of language.
+  @State private var ownProblem: (() -> String)?
   @FocusState private var ownNameFocused: Bool
   @State private var draft: DeviceDraft?
-  @State private var problem: String?
+  @State private var problem: (() -> String)?
   /// The folder check under way, numbered: Cancel drops it, and one that ends late is not used.
   @State private var checking: Int?
   @State private var checks = 0
 
   var body: some View {
-    Section("Other devices") {
+    Section(tr("Other devices", "Autres appareils")) {
       LabeledContent {
-        TextField("Name of this Mac", text: $ownName, prompt: Text(defaultDeviceName))
+        TextField(tr("Name of this Mac", "Nom de ce Mac"), text: $ownName, prompt: Text(defaultDeviceName))
           .labelsHidden().frame(width: 180)
           .focused($ownNameFocused)
           .onSubmit(saveOwnName)
           .onChange(of: ownNameFocused) { _, focused in if !focused { saveOwnName() } }
       } label: {
-        Text("Name of this Mac")
-        Text("Shown in the side bar. Left empty, it keeps the default name.")
+        Text(tr("Name of this Mac", "Nom de ce Mac"))
+        Text(
+          tr(
+            "Shown in the side bar. Left empty, it keeps the default name.",
+            "Affiché dans la barre latérale. Laissé vide, il garde le nom par défaut."))
       }
-      if let ownProblem { Text(ownProblem).font(.caption).foregroundStyle(.red) }
+      if let ownProblem { Text(ownProblem()).font(.caption).foregroundStyle(.red) }
       LabeledContent {
         if store.devices.count < maxDevices {
-          Button("Add a device…") { start(DeviceDraft(kind: .windows, name: "", folder: "")) }
+          Button(tr("Add a device…", "Ajouter un appareil…")) { start(DeviceDraft(kind: .windows, name: "", folder: "")) }
             .disabled(draft != nil)
         }
       } label: {
-        Text("Devices")
-        Text("Other computers whose usage you copy into a folder, with the tool of your choice.")
+        Text(tr("Devices", "Appareils"))
+        Text(
+          tr(
+            "Other computers whose usage you copy into a folder, with the tool of your choice.",
+            "D'autres ordinateurs dont vous copiez l'usage dans un dossier, avec l'outil de votre choix."
+          ))
       }
       ForEach(store.devices) { device in
         HStack(spacing: 8) {
@@ -72,23 +80,34 @@ struct DeviceSettings: View {
             Image(systemName: "pencil")
           }
           .buttonStyle(.borderless).disabled(draft != nil)
-          .accessibilityLabel("Edit \(device.name)").help("Edit \(device.name)")
+          .accessibilityLabel(edit(device)).help(edit(device))
           Button {
             store.devices.removeAll { $0.id == device.id }
           } label: {
             Image(systemName: "minus.circle")
           }
           .buttonStyle(.borderless).disabled(draft != nil)
-          .accessibilityLabel("Remove \(device.name)").help("Remove \(device.name)")
+          .accessibilityLabel(remove(device)).help(remove(device))
         }
       }
       if let current = draft { form(current) }
       Text(
-        "Only the usage and costs of these devices are read, never their quotas. The copies are read again at each refresh, in offline mode too; the date of the latest shows on the device."
+        tr(
+          "Only the usage and costs of these devices are read, never their quotas. The copies are read again at each refresh, in offline mode too; the date of the latest shows on the device.",
+          "Seuls l'usage et les coûts de ces appareils sont lus, jamais leurs quotas. Les copies sont relues à chaque actualisation, aussi en mode hors ligne ; la date de la dernière s'affiche sur l'appareil."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
     }
     .onAppear { ownName = store.thisDeviceName ?? "" }
+  }
+
+  private func edit(_ device: Device) -> String {
+    tr("Edit \(device.name)", "Modifier \(device.name)")
+  }
+
+  private func remove(_ device: Device) -> String {
+    tr("Remove \(device.name)", "Retirer \(device.name)")
   }
 
   @ViewBuilder private func form(_ current: DeviceDraft) -> some View {
@@ -104,7 +123,7 @@ struct DeviceSettings: View {
     }
     .disabled(current.id != nil)
     TextField(
-      "Name",
+      tr("Name", "Nom"),
       text: Binding(
         get: { draft?.name ?? "" },
         set: { name in
@@ -115,24 +134,25 @@ struct DeviceSettings: View {
         }),
       prompt: Text(current.kind.placeholder))
     LabeledContent {
-      Button("Browse…", action: browse)
+      Button(tr("Browse…", "Parcourir…"), action: browse)
     } label: {
-      Text("Folder")
+      Text(tr("Folder", "Dossier"))
       Text(current.kind.help)
     }
     if !current.folder.isEmpty {
       Text(current.folder).font(.system(.caption, design: .monospaced)).lineLimit(1)
         .truncationMode(.middle).help(current.folder)
     }
-    if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
+    if let problem { Text(problem()).font(.caption).foregroundStyle(.red) }
     HStack {
       Spacer()
-      Button("Cancel") {
+      Button(tr("Cancel", "Annuler")) {
         draft = nil
         problem = nil
         checking = nil
       }
-      Button(current.id == nil ? "Add" : "Save", action: submit)
+      Button(
+        current.id == nil ? tr("Add", "Ajouter") : tr("Save", "Enregistrer"), action: submit)
         .buttonStyle(.borderedProminent).disabled(checking != nil)
     }
   }
@@ -142,7 +162,7 @@ struct DeviceSettings: View {
     let shown = cleanDeviceName(ownName)
     let refused =
       shown.isEmpty ? nil : deviceNameProblem(shown, devices: store.devices, thisName: "")
-    ownProblem = refused?.text
+    ownProblem = refused.map { refused in { refused.text } }
     guard refused == nil else { return }
     store.thisDeviceName = shown.isEmpty ? nil : shown
   }
@@ -159,7 +179,7 @@ struct DeviceSettings: View {
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = false
-    panel.message = "Folder of this device's copies"
+    panel.message = tr("Folder of this device's copies", "Dossier des copies de cet appareil")
     guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
     draft?.folder = path
     problem = nil
@@ -167,17 +187,21 @@ struct DeviceSettings: View {
   }
 
   /// What refuses the name or the folder before the folder itself is checked.
-  private func refusal(_ submitted: DeviceDraft) -> String? {
+  private func refusal(_ submitted: DeviceDraft) -> (() -> String)? {
     if let refused = deviceNameProblem(
       submitted.name, devices: store.devices, thisName: store.thisName, except: submitted.id)
     {
-      return refused.text
+      return { refused.text }
     }
     if submitted.folder.trimmingCharacters(in: .whitespaces).isEmpty {
-      return "Choose the folder of its copies."
+      return { tr("Choose the folder of its copies.", "Choisissez le dossier de ses copies.") }
     }
     if deviceFolderTaken(submitted.folder, devices: store.devices, except: submitted.id) {
-      return "This folder is already another device's."
+      return {
+        tr(
+          "This folder is already another device's.",
+          "Ce dossier est déjà celui d'un autre appareil.")
+      }
     }
     return nil
   }
@@ -207,7 +231,9 @@ struct DeviceSettings: View {
       checking = nil
       guard draft == submitted else { return }
       // The devices may have changed while the folder was checked.
-      if let refused = refused?.refusal(submitted.kind) ?? refusal(submitted) {
+      if let refused = refused.map({ error in { error.refusal(submitted.kind) } })
+        ?? refusal(submitted)
+      {
         problem = refused
         return
       }

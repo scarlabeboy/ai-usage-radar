@@ -9,7 +9,16 @@ import SwiftUI
   private let unregister: () async throws -> Void
   private(set) var status: SMAppService.Status
   private(set) var isUpdating = false
-  private(set) var errorMessage: String?
+  /// The system's reason when the last change failed.
+  private var failure: String?
+  /// Written when it is shown, so it follows the language.
+  var errorMessage: String? {
+    failure.map {
+      tr(
+        "Could not change login behavior: \($0)",
+        "Impossible de changer l'ouverture à la connexion : \($0)")
+    }
+  }
 
   var isEnabled: Bool { status == .enabled || status == .requiresApproval }
   var requiresApproval: Bool { status == .requiresApproval }
@@ -30,7 +39,7 @@ import SwiftUI
   func setEnabled(_ enabled: Bool) async {
     guard !isUpdating else { return }
     isUpdating = true
-    errorMessage = nil
+    failure = nil
     defer {
       refresh()
       isUpdating = false
@@ -38,7 +47,7 @@ import SwiftUI
     do {
       if enabled { try register() } else { try await unregister() }
     } catch {
-      errorMessage = "Could not change login behavior: \(error.localizedDescription)"
+      failure = error.localizedDescription
     }
   }
 }
@@ -49,20 +58,27 @@ struct LoginItemSettings: View {
   var body: some View {
     Group {
       Toggle(
-        "Launch at login",
+        tr("Launch at login", "Ouvrir à la connexion"),
         isOn: Binding(
           get: { loginItem.isEnabled },
           set: { enabled in Task { await loginItem.setEnabled(enabled) } })
       )
       .disabled(loginItem.isUpdating)
       Text(
-        "Start AI Usage Radar automatically when you sign in to your Mac. Your menu-bar-only preference is respected."
+        tr(
+          "Start AI Usage Radar automatically when you sign in to your Mac. Your menu-bar-only preference is respected.",
+          "Démarre AI Usage Radar quand vous ouvrez une session sur votre Mac. Le choix « Barre des menus seulement » est respecté."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
       if loginItem.requiresApproval {
-        Text("Allow AI Usage Radar in System Settings to finish enabling launch at login.")
+        Text(
+          tr(
+            "Allow AI Usage Radar in System Settings to finish enabling launch at login.",
+            "Autorisez AI Usage Radar dans les Réglages Système pour finir d'activer l'ouverture à la connexion."
+          ))
           .font(.caption).foregroundStyle(.secondary)
-        Button("Open Login Items Settings…") { SMAppService.openSystemSettingsLoginItems() }
+        Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
       }
       if let error = loginItem.errorMessage {
         Text(error).font(.caption).foregroundStyle(.red)
@@ -74,4 +90,9 @@ struct LoginItemSettings: View {
       loginItem.refresh()
     }
   }
+}
+
+/// The button that opens the login items of System Settings.
+var loginItemsButton: String {
+  tr("Open Login Items Settings…", "Ouvrir les réglages des éléments de connexion…")
 }

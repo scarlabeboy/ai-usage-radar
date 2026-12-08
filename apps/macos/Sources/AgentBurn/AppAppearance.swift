@@ -8,18 +8,21 @@ enum AppTheme: String, CaseIterable {
 
   var label: String {
     switch self {
-    case .system: "System"
-    case .dark: "Dark"
-    case .light: "Light"
+    case .system: tr("System", "Système")
+    case .dark: tr("Dark", "Sombre")
+    case .light: tr("Light", "Clair")
     }
   }
 
   /// The hints of the Windows setting, for macOS.
   var hint: String {
     switch self {
-    case .system: "The app follows macOS's light or dark mode."
-    case .dark: "The app stays in dark mode."
-    case .light: "The app stays in light mode."
+    case .system:
+      tr(
+        "The app follows macOS's light or dark mode.",
+        "L'application suit le mode clair ou sombre de macOS.")
+    case .dark: tr("The app stays in dark mode.", "L'application reste en mode sombre.")
+    case .light: tr("The app stays in light mode.", "L'application reste en mode clair.")
     }
   }
 
@@ -122,18 +125,21 @@ enum AppTheme: String, CaseIterable {
 struct ThemeSettings: View {
   @Bindable private var appearance = AppAppearance.shared
   var body: some View {
-    Section("General") {
-      Picker("Language", selection: $appearance.language) {
+    Section(tr("General", "Général")) {
+      Picker(tr("Language", "Langue"), selection: $appearance.language) {
         ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
       }
-      Text("Language of the interface, amounts and dates.")
+      Text(
+        tr(
+          "Language of the interface, amounts and dates.",
+          "Langue de l'interface, des montants et des dates."))
         .font(.caption).foregroundStyle(.secondary)
-      Picker("Theme", selection: $appearance.theme) {
+      Picker(tr("Theme", "Thème"), selection: $appearance.theme) {
         ForEach(AppTheme.allCases, id: \.self) { Text($0.label).tag($0) }
       }
       Text(appearance.theme.hint).font(.caption).foregroundStyle(.secondary)
       VStack(alignment: .leading, spacing: 8) {
-        Text("Colors")
+        Text(tr("Colors", "Couleurs"))
         // Each theme shows its logo, so its colour is seen before it is chosen.
         HStack(spacing: 4) {
           ForEach(Palette.allCases, id: \.self) { palette in
@@ -143,7 +149,10 @@ struct ThemeSettings: View {
           }
         }
         .frame(maxWidth: .infinity)
-        Text("Accent color of the interface, in light and dark mode alike.")
+        Text(
+          tr(
+            "Accent color of the interface, in light and dark mode alike.",
+            "Couleur d'accent de l'interface, en mode clair comme en sombre."))
           .font(.caption).foregroundStyle(.secondary)
       }
     }
@@ -168,7 +177,8 @@ private struct PaletteChoice: View {
           }
         }
         .frame(width: 32, height: 32)
-        Text(palette.label).font(.system(size: 11))
+        // One line: "Aigue-marine" is a little wider than the others.
+        Text(palette.label).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
           .foregroundStyle(chosen || hovered ? BurnTheme.ink : BurnTheme.muted)
       }
       .frame(width: 70).padding(.vertical, 6)
@@ -209,9 +219,12 @@ struct AppearanceSettings: View {
   @Bindable private var appearance = AppAppearance.shared
   var body: some View {
     Group {
-      Toggle("Menu bar only", isOn: $appearance.menuBarOnly)
+      Toggle(tr("Menu bar only", "Barre des menus seulement"), isOn: $appearance.menuBarOnly)
       Text(
-        "Hide AI Usage Radar from the Dock and Command-Tab. Open the dashboard and Settings from the menu bar. This choice is remembered when the app restarts."
+        tr(
+          "Hide AI Usage Radar from the Dock and Command-Tab. Open the dashboard and Settings from the menu bar. This choice is remembered when the app restarts.",
+          "Masque AI Usage Radar du Dock et de Commande-Tab. Le tableau de bord et les Réglages s'ouvrent depuis la barre des menus. Ce choix est gardé au redémarrage de l'app."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
     }

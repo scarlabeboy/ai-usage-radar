@@ -8,16 +8,26 @@ enum DeviceKind: String, Codable, CaseIterable, Identifiable {
   case windows, hermes
   var id: String { rawValue }
   var label: String {
-    self == .windows ? "AI Usage Radar (Windows or Mac)" : "Hermes (server or VM)"
+    self == .windows
+      ? tr("AI Usage Radar (Windows or Mac)", "AI Usage Radar (Windows ou Mac)")
+      : tr("Hermes (server or VM)", "Hermes (serveur ou VM)")
   }
   var short: String { self == .windows ? "AI Usage Radar" : "Hermes" }
-  var placeholder: String { self == .windows ? "Office PC" : "Hermes VM" }
+  var placeholder: String {
+    self == .windows ? tr("Office PC", "PC bureau") : tr("Hermes VM", "VM Hermes")
+  }
   var help: String {
     switch self {
     case .windows:
-      "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar."
+      tr(
+        "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar.",
+        "Copiez-y daily-metrics.json et report-cache.json : sur un PC, ils sont dans %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, sur un Mac dans ~/Library/Application Support/AI Usage Radar."
+      )
     case .hermes:
-      "Put in it a copy of state.db made on the server with sqlite3 ~/.hermes/state.db \".backup state.db\", not a copy of the file in use."
+      tr(
+        "Put in it a copy of state.db made on the server with sqlite3 ~/.hermes/state.db \".backup state.db\", not a copy of the file in use.",
+        "Déposez-y une copie de state.db faite sur le serveur par sqlite3 ~/.hermes/state.db \".backup state.db\", pas une copie du fichier en cours d'usage."
+      )
     }
   }
   /// Its icon, as `deviceIcon` on Windows.
@@ -104,9 +114,15 @@ enum DeviceNameProblem {
   case empty, long, taken
   var text: String {
     switch self {
-    case .empty: "Give this device a name."
-    case .long: "This name is longer than \(maxDeviceName) characters."
-    case .taken: "This name is already used in the side bar."
+    case .empty: tr("Give this device a name.", "Donnez un nom à cet appareil.")
+    case .long:
+      tr(
+        "This name is longer than \(maxDeviceName) characters.",
+        "Ce nom dépasse \(maxDeviceName) caractères.")
+    case .taken:
+      tr(
+        "This name is already used in the side bar.",
+        "Ce nom est déjà pris dans la barre latérale.")
     }
   }
 }
@@ -143,12 +159,22 @@ enum DeviceError: Error, Equatable, Sendable {
   /// Said when a folder of `kind` is refused in the settings.
   func refusal(_ kind: DeviceKind) -> String {
     switch self {
-    case .ownData: "This is this app's own data folder: its days would count twice."
+    case .ownData:
+      tr(
+        "This is this app's own data folder: its days would count twice.",
+        "C'est le dossier de données de cette application : ses jours compteraient deux fois.")
     case .notFound:
-      "This folder holds no \(kind.files[0]): make a first copy before adding the device."
-    case .comma: "This folder's path has a comma, which the reading cannot pass on."
-    case .notAbsolute: "Choose a full folder path."
-    default: problem
+      tr(
+        "This folder holds no \(kind.files[0]): make a first copy before adding the device.",
+        "Ce dossier ne contient pas \(kind.files[0]) : faites une première copie avant d'ajouter l'appareil."
+      )
+    case .comma:
+      tr(
+        "This folder's path has a comma, which the reading cannot pass on.",
+        "Le chemin de ce dossier contient une virgule, que la lecture ne permet pas.")
+    case .notAbsolute:
+      tr("Choose a full folder path.", "Choisissez un dossier avec son chemin complet.")
+    default: tr(problem, "Ce dossier n'a pas pu être vérifié.")
     }
   }
 

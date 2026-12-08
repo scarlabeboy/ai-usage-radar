@@ -517,9 +517,9 @@ struct SettingsView: View {
     TabView {
       Form { ThemeSettings() }
         .formStyle(.grouped)
-        .tabItem { Label("General", systemImage: "gearshape") }
+        .tabItem { SettingsTab(tr("General", "Général"), "gearshape") }
       Form {
-        Section("Background") {
+        Section(tr("Background", "Arrière-plan")) {
           LoginItemSettings()
           AppearanceSettings()
         }
@@ -527,21 +527,77 @@ struct SettingsView: View {
         QuotaCollectionSettings()
       }
       .formStyle(.grouped)
-      .tabItem { Label("Background", systemImage: "display") }
+      // The app's own screen, empty as in Current device: the filled one is too much colour.
+      .tabItem { SettingsTab(tr("Background", "Arrière-plan"), glyph: "monitor") }
       DataSettings()
-        .tabItem { Label("Data", systemImage: "externaldrive") }
+        .tabItem { SettingsTab(tr("Data", "Données"), "externaldrive") }
       Form { AccountSettings() }
         .formStyle(.grouped)
-        .tabItem { Label("Accounts", systemImage: "creditcard") }
+        .tabItem { SettingsTab(tr("Accounts", "Comptes"), "creditcard") }
       Form { UpdateSettings() }
         .formStyle(.grouped)
-        .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
+        .tabItem { SettingsTab(tr("Updates", "Mises à jour"), "arrow.down.circle") }
       AboutSettings()
-        .tabItem { Label("About", systemImage: "info.circle") }
+        .tabItem { SettingsTab(tr("About", "À propos"), "info.circle") }
     }
     .frame(width: 560, height: 520)
     .tint(BurnTheme.radar)
   }
+}
+
+/// A tab of Settings, its icon in the colour theme's accent: macOS would draw it in the
+/// system's accent, as a template.
+private struct SettingsTab: View {
+  let title: String
+  var symbol: String?
+  var glyph: String?
+  init(_ title: String, _ symbol: String) {
+    self.title = title
+    self.symbol = symbol
+  }
+  /// One of the app's own glyphs (`Resources/Glyphs`) instead of an SF Symbol.
+  init(_ title: String, glyph: String) {
+    self.title = title
+    self.glyph = glyph
+  }
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      if let glyph {
+        Image(nsImage: accentGlyph(glyph, Palette.current))
+      } else if let symbol {
+        Image(nsImage: accentSymbol(symbol, Palette.current))
+      }
+    }
+  }
+}
+
+/// One of the app's glyphs drawn in a palette's accent, at the size of a Settings tab's icon.
+@MainActor func accentGlyph(_ name: String, _ palette: Palette) -> NSImage {
+  guard let glyph = TitleGlyphs.images[name] else { return NSImage() }
+  let color = palette.colors.accent.nsColor
+  // Drawn when shown, so the accent follows light or dark mode.
+  // The toolbar scales the image to its icon size: the margin gives the glyph the size of the
+  // SF Symbols beside it.
+  return NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+    glyph.draw(in: rect.insetBy(dx: 2.5, dy: 2.5))
+    color.set()
+    rect.fill(using: .sourceAtop)
+    return true
+  }
+}
+
+/// An SF Symbol drawn in a palette's accent, in light and dark mode.
+func accentSymbol(_ name: String, _ palette: Palette) -> NSImage {
+  guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
+    return NSImage()
+  }
+  let configuration = NSImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+    .applying(NSImage.SymbolConfiguration(paletteColors: [palette.colors.accent.nsColor]))
+  let image = symbol.withSymbolConfiguration(configuration) ?? symbol
+  image.isTemplate = false
+  return image
 }
 
 /// The Quotas card of the Windows Accounts tab.
@@ -554,25 +610,40 @@ private struct AccountSettings: View {
     Section("Quotas") {
       // Shown off in offline mode, and kept for when it ends.
       Toggle(
-        "Quota reading",
+        tr("Quota reading", "Lecture des quotas"),
         isOn: Binding(get: { store.quotasOn }, set: { store.quotas = $0 })
       )
       .disabled(store.offline)
       Text(
         store.offline
-          ? "Off in offline mode: quotas come from the Claude and Codex servers."
+          ? tr(
+            "Off in offline mode: quotas come from the Claude and Codex servers.",
+            "Désactivé en mode hors ligne : les quotas viennent des serveurs de Claude et Codex.")
           : store.quotas
-            ? "Claude Code and Codex gauges are read online every minute."
-            : "Quotas are no longer read or shown; their history is kept for when they come back."
+            ? tr(
+              "Claude Code and Codex gauges are read online every minute.",
+              "Les jauges de Claude Code et Codex sont relues en ligne chaque minute.")
+            : tr(
+              "Quotas are no longer read or shown; their history is kept for when they come back.",
+              "Les quotas ne sont plus relus ni affichés ; leur historique est gardé pour la reprise."
+            )
       )
       .font(.caption).foregroundStyle(.secondary)
       // Renewal only happens on an online quota reading: without one the switch has no effect.
-      Toggle("Renew the Claude Code sign-in", isOn: $claudeRenew)
-        .disabled(!store.quotasOn)
+      Toggle(
+        tr("Renew the Claude Code sign-in", "Renouveler la connexion Claude Code"),
+        isOn: $claudeRenew
+      )
+      .disabled(!store.quotasOn)
       Text(
         store.quotasOn
-          ? "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time."
-          : "No effect while quotas are not read online."
+          ? tr(
+            "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time.",
+            "Garde le quota Claude lisible si vous n'utilisez que les apps Claude, sans la commande claude. Peut déconnecter cette commande si elle est ouverte en même temps."
+          )
+          : tr(
+            "No effect while quotas are not read online.",
+            "Sans effet tant que les quotas ne sont pas lus en ligne.")
       )
       .font(.caption).foregroundStyle(.secondary)
     }
@@ -590,18 +661,24 @@ private struct HarnessSettings: View {
   var body: some View {
     let groups = store.harnessGroups
     let lastActive = groups.active.count <= 1
-    Section("Harnesses") {
-      group("Active", groups.active, open: $activeOpen) { id in
-        Toggle("Read \(harnessName(id))", isOn: Binding(get: { true }, set: { _ in disable(id) }))
+    Section(tr("Harnesses", "Harness")) {
+      group(tr("Active", "Actifs"), groups.active, open: $activeOpen) { id in
+        Toggle(read(id), isOn: Binding(get: { true }, set: { _ in disable(id) }))
           .disabled(lastActive)
-          .burnTip(lastActive ? "At least one harness must stay active" : "")
+          .burnTip(
+            lastActive
+              ? tr("At least one harness must stay active", "Au moins un harness doit rester actif")
+              : "")
       }
-      group("Disabled", groups.disabled, open: $disabledOpen) { id in
-        Toggle("Read \(harnessName(id))", isOn: Binding(get: { false }, set: { _ in enable(id) }))
+      group(tr("Disabled", "Désactivés"), groups.disabled, open: $disabledOpen) { id in
+        Toggle(read(id), isOn: Binding(get: { false }, set: { _ in enable(id) }))
       }
-      group("Not detected", groups.undetected, open: $undetectedOpen)
+      group(tr("Not detected", "Non détectés"), groups.undetected, open: $undetectedOpen)
       Text(
-        "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas."
+        tr(
+          "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas.",
+          "Un harness désactivé n'est plus lu (le scan est plus rapide) et disparaît des totaux et des quotas."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
     }
@@ -613,7 +690,7 @@ private struct HarnessSettings: View {
   ) -> some View {
     DisclosureGroup(isExpanded: open) {
       if ids.isEmpty {
-        Text("None").foregroundStyle(.secondary)
+        Text(tr("None", "Aucun")).foregroundStyle(.secondary)
       }
       ForEach(ids, id: \.self) { id in
         HStack(spacing: 8) {
@@ -632,6 +709,10 @@ private struct HarnessSettings: View {
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         .onTapGesture { withAnimation { open.wrappedValue.toggle() } }
     }
+  }
+
+  private func read(_ id: String) -> String {
+    tr("Read \(harnessName(id))", "Lire \(harnessName(id))")
   }
 
   private func disable(_ id: String) {
@@ -658,31 +739,46 @@ private struct AboutSettings: View {
           Text("Version \(bundleVersionText())").font(.system(size: 12))
             .foregroundStyle(.secondary).monospacedDigit()
         }
-        Text("The usage and quotas of your AI coding agents, on your Mac.")
-          .font(.system(size: 12)).foregroundStyle(.secondary)
-          .multilineTextAlignment(.center).frame(maxWidth: 380)
-        Link("GitHub repository ↗", destination: repository)
+        Text(
+          tr(
+            "The usage and quotas of your AI coding agents, on your Mac.",
+            "L'usage et les quotas de vos agents de code IA, sur votre Mac.")
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary)
+        .multilineTextAlignment(.center).frame(maxWidth: 380)
+        Link(tr("GitHub repository ↗", "Dépôt GitHub ↗"), destination: repository)
           .buttonStyle(.bordered).controlSize(.regular)
         // Where the app comes from, and whose logos it shows: below, smaller, apart from it.
         VStack(spacing: 8) {
-          Text("Origins").font(.system(size: 12, weight: .semibold))
+          Text(tr("Origins", "Origines")).font(.system(size: 12, weight: .semibold))
           Text(
-            "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas."
+            tr(
+              "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas.",
+              "Basée sur Agent Burn de Melvynx (licence MIT) : les coûts viennent de son CLI, adapté ici. Le fork Windows d'Agent Burn de David a inspiré certaines idées."
+            )
           )
           .foregroundStyle(.secondary)
           HStack(spacing: 4) {
+            // Links in the accent, as `.link` on Windows.
             Link("Agent Burn ↗", destination: URL(string: "https://github.com/Melvynx/agent-burn")!)
+              .foregroundStyle(BurnTheme.radar)
             Text("·").foregroundStyle(.secondary)
             Link("DavidSZD ↗", destination: URL(string: "https://github.com/DavidSZD/agent-burn")!)
+              .foregroundStyle(BurnTheme.radar)
           }
           Text("Logos").font(.system(size: 12, weight: .semibold)).padding(.top, 6)
           Text(
-            "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers."
+            tr(
+              "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers.",
+              "Agents : les logos de Claude Code, Codex et des autres restent les marques de leurs propriétaires ; ils servent seulement à identifier les agents lus et n'impliquent aucun soutien. AI Usage Radar n'est lié à aucun de leurs éditeurs."
+            )
           )
           .foregroundStyle(.secondary)
           Link(
-            "Credits and licenses ↗",
-            destination: URL(string: repository.absoluteString + "#readme")!)
+            tr("Credits and licenses ↗", "Crédits et licences ↗"),
+            destination: URL(string: repository.absoluteString + "#readme")!
+          )
+          .foregroundStyle(BurnTheme.radar)
         }
         .font(.system(size: 11)).multilineTextAlignment(.center).frame(maxWidth: 420)
         .padding(.top, 12)
@@ -700,23 +796,41 @@ private struct DataSettings: View {
     @Bindable var store = store
     Form {
       // The refresh comes first: under the offline switch it would look governed by it.
-      Section("Data") {
-        Picker("Refresh usage automatically", selection: $store.refreshMinutes) {
+      Section(tr("Data", "Données")) {
+        Picker(
+          tr("Refresh usage automatically", "Actualiser l'usage automatiquement"),
+          selection: $store.refreshMinutes
+        ) {
           ForEach(refreshChoices, id: \.self) { minutes in
-            Text(minutes == 0 ? "Never" : "Every \(minutes) minutes").tag(minutes)
+            Text(
+              minutes == 0
+                ? tr("Never", "Jamais")
+                : tr("Every \(minutes) minutes", "Toutes les \(minutes) minutes")
+            ).tag(minutes)
           }
         }
         Text(
           store.refreshMinutes > 0
-            ? "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server."
-            : "No regular reading: only at startup or with ⟳."
+            ? tr(
+              "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server.",
+              "Relit les journaux des harness toutes les \(store.refreshMinutes) minutes : continue aussi en mode hors ligne, sauf pour Cursor, lu sur son serveur."
+            )
+            : tr(
+              "No regular reading: only at startup or with ⟳.",
+              "Pas de relecture régulière : seulement au démarrage ou avec ⟳.")
         )
         .font(.caption).foregroundStyle(.secondary)
-        Toggle("Offline mode", isOn: $store.offline)
+        Toggle(tr("Offline mode", "Mode hors ligne"), isOn: $store.offline)
         Text(
           store.offline
-            ? "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not."
-            : "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0)."
+            ? tr(
+              "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not.",
+              "Activé : quotas et mises à jour suspendus, coûts calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $). Les journaux des harness restent lus ; Cursor, lu sur son serveur, ne l'est plus."
+            )
+            : tr(
+              "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0).",
+              "Désactivé : quotas, tarifs du jour et mises à jour sont lus en ligne. Activé, plus aucun appel réseau, et les coûts sont calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $)."
+            )
         )
         .font(.caption).foregroundStyle(.secondary)
       }
@@ -732,17 +846,23 @@ private struct DataSettings: View {
 /// Codex folders, each checked to hold that harness's data before it is added.
 private struct DataFolderSettings: View {
   @Environment(UsageStore.self) private var store
-  @State private var refused: String?
+  /// Kept as what writes it, so it follows a change of language.
+  @State private var refused: (() -> String)?
 
   var body: some View {
-    Section("Data folders") {
+    Section(tr("Data folders", "Dossiers de données")) {
       ForEach(extraFolderKinds, id: \.harness) { kind in
         let name = harnessName(kind.harness)
         LabeledContent {
-          Button("Add a folder…") { add(kind.harness, marks: kind.marks) }
+          Button(tr("Add a folder…", "Ajouter un dossier…")) {
+            add(kind.harness, marks: kind.marks)
+          }
         } label: {
-          Text("More \(name) folders")
-          Text("Read besides the usual one; each must hold a \(kind.marks[0]) folder")
+          Text(tr("More \(name) folders", "Autres dossiers \(name)"))
+          Text(
+            tr(
+              "Read besides the usual one; each must hold a \(kind.marks[0]) folder",
+              "Lus en plus du dossier habituel ; chacun doit contenir un dossier \(kind.marks[0])"))
         }
         ForEach(store.extraFolders[kind.harness] ?? [], id: \.self) { path in
           HStack {
@@ -754,15 +874,18 @@ private struct DataFolderSettings: View {
             } label: {
               Image(systemName: "minus.circle")
             }
-            .buttonStyle(.borderless).accessibilityLabel("Remove \(path)")
+            .buttonStyle(.borderless).accessibilityLabel(tr("Remove \(path)", "Retirer \(path)"))
           }
         }
       }
       if let refused {
-        Text(refused).font(.caption).foregroundStyle(.red)
+        Text(refused()).font(.caption).foregroundStyle(.red)
       }
       Text(
-        "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. Removing a folder does not remove the days already kept in the history."
+        tr(
+          "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. Removing a folder does not remove the days already kept in the history.",
+          "Seuls l'usage et les coûts sont lus dans ces dossiers. Les quotas et le forfait restent ceux de la connexion habituelle, pour ne jamais mélanger le quota d'un autre compte. Retirer un dossier ne retire pas les jours déjà gardés dans l'historique."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
     }
@@ -775,10 +898,22 @@ private struct DataFolderSettings: View {
     panel.allowsMultipleSelection = false
     guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
     guard folderHoldsData(harness: harness, path: path) else {
+      let name = harnessName(harness)
+      let mark = marks[0]
       refused =
         path.contains(",") || path != path.trimmingCharacters(in: .whitespacesAndNewlines)
-        ? "That folder's path has a comma or ends with a space, which the reading cannot pass on: it was not added."
-        : "That folder holds no \(harnessName(harness)) data (no \(marks[0]) folder inside): it was not added."
+        ? {
+          tr(
+            "That folder's path has a comma or ends with a space, which the reading cannot pass on: it was not added.",
+            "Le chemin de ce dossier contient une virgule ou finit par une espace, que la lecture ne permet pas : il n'a pas été ajouté."
+          )
+        }
+        : {
+          tr(
+            "That folder holds no \(name) data (no \(mark) folder inside): it was not added.",
+            "Ce dossier ne contient pas de données \(name) (pas de dossier \(mark)) : il n'a pas été ajouté."
+          )
+        }
       return
     }
     refused = nil

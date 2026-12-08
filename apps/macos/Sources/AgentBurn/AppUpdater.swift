@@ -36,9 +36,9 @@ struct UpdateSettings: View {
   @AppStorage("offline") private var offline = false
   var body: some View {
     // The Updates card of the Windows app: the switch, then the installed version and the check.
-    Section("Updates") {
+    Section(tr("Updates", "Mises à jour")) {
       Toggle(
-        "Check for updates automatically",
+        tr("Check for updates automatically", "Rechercher les mises à jour automatiquement"),
         isOn: Binding(
           get: { !offline && updater.automaticallyChecks },
           set: { updater.automaticallyChecks = $0 })
@@ -46,17 +46,26 @@ struct UpdateSettings: View {
       .disabled(offline)
       Text(
         offline
-          ? "Off in offline mode: no check on GitHub."
-          : "Signed updates are delivered from the open-source GitHub releases."
+          ? tr(
+            "Off in offline mode: no check on GitHub.",
+            "Désactivé en mode hors ligne : aucune recherche sur GitHub.")
+          : tr(
+            "Signed updates are delivered from the open-source GitHub releases.",
+            "Les mises à jour signées viennent des versions publiées sur le dépôt GitHub open source.")
       )
       .font(.caption).foregroundStyle(.secondary)
-      LabeledContent("Installed version: \(bundleVersionText())") {
-        Button("Check now") { updater.check() }.disabled(offline || !updater.canCheck)
+      LabeledContent(
+        tr(
+          "Installed version: \(bundleVersionText())",
+          "Version installée : \(bundleVersionText())")
+      ) {
+        Button(tr("Check now", "Rechercher maintenant")) { updater.check() }.disabled(offline || !updater.canCheck)
       }
       Text(
         updater.lastCheck.map {
-          "Last checked \($0.formatted(.app(date: .abbreviated, time: .shortened)))."
-        } ?? "Not checked yet."
+          let date = $0.formatted(.app(date: .abbreviated, time: .shortened))
+          return tr("Last checked \(date).", "Dernière vérification : \(date).")
+        } ?? tr("Not checked yet.", "Pas encore vérifié.")
       )
       .font(.caption).foregroundStyle(.secondary)
     }

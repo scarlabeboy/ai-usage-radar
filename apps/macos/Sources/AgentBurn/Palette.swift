@@ -6,7 +6,17 @@ import SwiftUI
 enum Palette: String, CaseIterable {
   case aquamarine, amber, emerald, amethyst, ruby, graphite
 
-  var label: String { rawValue.capitalized }
+  /// Its name, as `palettes` in the Windows texts.
+  var label: String {
+    switch self {
+    case .aquamarine: tr("Aquamarine", "Aigue-marine")
+    case .amber: tr("Amber", "Ambre")
+    case .emerald: tr("Emerald", "Émeraude")
+    case .amethyst: tr("Amethyst", "Améthyste")
+    case .ruby: tr("Ruby", "Rubis")
+    case .graphite: "Graphite"
+    }
+  }
 
   /// A colour in dark mode, then in light mode, as `0xRRGGBB`.
   struct Tone {
@@ -98,13 +108,15 @@ enum Palette: String, CaseIterable {
 
 extension Palette.Tone {
   /// The colour of the current light or dark mode.
-  var color: Color {
-    let dark = nsColor(dark)
-    let light = nsColor(light)
-    return Color(
-      nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-      })
+  var color: Color { Color(nsColor: nsColor) }
+
+  /// The same, for AppKit.
+  var nsColor: NSColor {
+    let dark = AgentBurn.nsColor(dark)
+    let light = AgentBurn.nsColor(light)
+    return NSColor(name: nil) { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+    }
   }
 }
 

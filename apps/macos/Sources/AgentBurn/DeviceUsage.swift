@@ -1,7 +1,8 @@
 import Foundation
 
 /// This Mac's name in the side bar while none is chosen.
-let defaultDeviceName = "This Mac"
+/// This Mac's name until the user gives it one, in the chosen language.
+var defaultDeviceName: String { tr("This Mac", "Ce Mac") }
 
 /// What is known of the last copy of a device: when it was made, as far as its files tell, and
 /// why the last read failed, until one works.

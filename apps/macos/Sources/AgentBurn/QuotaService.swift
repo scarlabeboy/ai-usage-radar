@@ -26,9 +26,9 @@ struct QuotaCollectionSettings: View {
     unregister: { try await QuotaService.service.unregister() })
 
   var body: some View {
-    Section("Background quota history") {
+    Section(tr("Background quota history", "Historique des quotas en arrière-plan")) {
       Toggle(
-        "Collect quotas every minute",
+        tr("Collect quotas every minute", "Relever les quotas chaque minute"),
         isOn: Binding(
           get: { item.isEnabled },
           set: { value in
@@ -38,13 +38,20 @@ struct QuotaCollectionSettings: View {
       )
       .disabled(item.isUpdating)
       Text(
-        "Records live Codex, Claude, and Cursor promotional-credit quotas even after you quit AI Usage Radar. Collection resumes when your Mac wakes or you sign in. Saved readings remain available during outages."
+        tr(
+          "Records live Codex, Claude, and Cursor promotional-credit quotas even after you quit AI Usage Radar. Collection resumes when your Mac wakes or you sign in. Saved readings remain available during outages.",
+          "Enregistre en direct les quotas de Codex, de Claude et des crédits promotionnels de Cursor, même après avoir quitté AI Usage Radar. Le relevé reprend quand le Mac sort de veille ou que vous ouvrez une session. Les relevés gardés restent disponibles pendant les pannes."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
       if item.requiresApproval {
-        Text("Allow AI Usage Radar to run in the background in System Settings to enable collection.")
+        Text(
+          tr(
+            "Allow AI Usage Radar to run in the background in System Settings to enable collection.",
+            "Autorisez AI Usage Radar à fonctionner en arrière-plan dans les Réglages Système pour activer le relevé."
+          ))
           .font(.caption).foregroundStyle(.secondary)
-        Button("Open Login Items Settings…") { SMAppService.openSystemSettingsLoginItems() }
+        Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
       }
       if let error = item.errorMessage {
         Text(error).font(.caption).foregroundStyle(.red)

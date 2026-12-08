@@ -7,8 +7,8 @@ enum MenuBarIcon: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .logo: "Logo only"
-    case .all: "All harnesses"
+    case .logo: tr("Logo only", "Logo seul")
+    case .all: tr("All harnesses", "Tous les harness")
     default: harnessName(rawValue)
     }
   }
@@ -20,18 +20,27 @@ enum MenuBarWindow: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .tightest: "Lowest"
-    case .session: "5-hour session"
-    case .weekly: "Week or month"
+    case .tightest: tr("Lowest", "Le plus bas")
+    case .session: tr("5-hour session", "Session 5 h")
+    case .weekly: tr("Week or month", "Semaine ou mois")
     }
   }
   var hint: String {
     switch self {
     case .tightest:
-      "The lower of the two, 5-hour session or week (or month): the menu bar switches between them by itself."
+      tr(
+        "The lower of the two, 5-hour session or week (or month): the menu bar switches between them by itself.",
+        "Le plus bas des deux, session 5 h ou semaine (ou mois) : la barre des menus passe de l'un à l'autre toute seule."
+      )
     case .session:
-      "A session not started yet has all of its quota: the menu bar then shows the logo alone. Cursor has no session and shows its own quota."
-    case .weekly: "The quota of the week, or of the month for Codex Free, whatever the session."
+      tr(
+        "A session not started yet has all of its quota: the menu bar then shows the logo alone. Cursor has no session and shows its own quota.",
+        "Une session pas encore commencée a tout son quota : la barre des menus montre alors le logo seul. Cursor n'a pas de session et montre son propre quota."
+      )
+    case .weekly:
+      tr(
+        "The quota of the week, or of the month for Codex Free, whatever the session.",
+        "Le quota de la semaine, ou du mois pour Codex en gratuit, quelle que soit la session.")
     }
   }
 }
@@ -154,16 +163,19 @@ struct MenuBarSettings: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     @Bindable var store = store
-    Section("Menu bar") {
-      Picker("Menu bar icon", selection: $store.menuBarIcon) {
+    Section(tr("Menu bar", "Barre des menus")) {
+      Picker(tr("Menu bar icon", "Icône de la barre des menus"), selection: $store.menuBarIcon) {
         ForEach(MenuBarIcon.allCases) { Text($0.label).tag($0) }
       }
       Text(
-        "Shows what is left of a harness quota, or the lowest of all of them. The logo shows alone when all of it is left, and the figure turns gray when the reading is old."
+        tr(
+          "Shows what is left of a harness quota, or the lowest of all of them. The logo shows alone when all of it is left, and the figure turns gray when the reading is old.",
+          "Affiche le reste du quota d'un harness, ou le plus bas de tous. Le logo s'affiche seul quand tout le quota reste, et le chiffre passe en gris quand la lecture est ancienne."
+        )
       )
       .font(.caption).foregroundStyle(.secondary)
       if store.menuBarIcon != .logo {
-        Picker("Quota shown", selection: $store.menuBarWindow) {
+        Picker(tr("Quota shown", "Quota affiché"), selection: $store.menuBarWindow) {
           ForEach(MenuBarWindow.allCases) { Text($0.label).tag($0) }
         }
         Text(store.menuBarWindow.hint).font(.caption).foregroundStyle(.secondary)

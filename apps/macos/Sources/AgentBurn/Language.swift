@@ -37,6 +37,10 @@ enum Lang: String, CaseIterable {
   var lang = Lang.en
 }
 
+/// A text in the chosen language, given in English then in French, as `t()` on Windows. Read
+/// while a view is drawn, it is written again when the language changes.
+func tr(_ en: String, _ fr: String) -> String { Lang.current == .fr ? fr : en }
+
 /// A percentage written the language's way: "40 %" in French, "40%" in English. The French
 /// space is a no-break one, so the sign never goes to the next line alone.
 func percentText(_ number: String, _ lang: Lang = .current) -> String {
