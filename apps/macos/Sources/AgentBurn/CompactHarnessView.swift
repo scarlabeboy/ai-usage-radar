@@ -4,6 +4,11 @@ struct CompactHarnessView: View {
   @Environment(UsageStore.self) private var store
   let agent: String
   @State private var showsDetails = false
+  /// Whether the notice at the top says how to recover the sign-in (ended, or refused).
+  private var signInSaid: Bool {
+    store.signInAlert(for: agent)?.state == .ended
+      || (agent == "claude" && store.claudeSignInExpired)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -13,8 +18,11 @@ struct CompactHarnessView: View {
       } else if agent == "claude", store.claudeSignInExpired,
         store.signInAlert(for: agent)?.state != .ended
       {
-        // A sign-in refused before its end: said as on the dashboard's quota card.
-        ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
+        // A sign-in refused before its end: said as on the dashboard's quota card, as a notice
+        // of its own so it is not cut at the popover's width.
+        PageNotice(
+          tone: BurnTheme.behind, glyph: "alert", title: claudeSignInExpiredVerdict.headline,
+          text: claudeSignInExpiredVerdict.detail)
       }
       if let forecast = store.forecast(for: agent) {
         let range = store.chartRange(for: agent)
@@ -56,14 +64,17 @@ struct CompactHarnessView: View {
           Spacer(minLength: 4)
           Text(store.isLoading ? "Reading usage…" : "Quota unavailable")
             .font(.system(size: 20, weight: .semibold))
-          Text(
-            store.isLoading
-              ? "Loading your subscription limits."
-              : store.quotaOffReason
-                ?? "Sign in to \(harnessName(agent)) and run a session, then refresh."
-          )
-          .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
-          .fixedSize(horizontal: false, vertical: true)
+          // A sign-in notice above already says what to do: no second instruction.
+          if store.isLoading || store.quotaOffReason != nil || !signInSaid {
+            Text(
+              store.isLoading
+                ? "Loading your subscription limits."
+                : store.quotaOffReason
+                  ?? "Sign in to \(harnessName(agent)) and run a session, then refresh."
+            )
+            .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
+            .fixedSize(horizontal: false, vertical: true)
+          }
         }
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
         .burnCard(padding: 14, radius: 12)

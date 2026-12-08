@@ -31,6 +31,8 @@ final class UsageStore {
   var summary: SummaryReport?
   /// This Mac's own report, which its quotas and the menu bar read whatever device is shown.
   private(set) var ownSummary: SummaryReport?
+  /// When the report that gave Claude Code's account status was read.
+  private(set) var claudeStatusDate: Date?
   /// This Mac's harness reports, behind its quotas: the pages of another device alone show none.
   var reports: [String: HarnessReport] = [:]
   /// Other devices (Settings › Other devices), read from the folders where their copies go.
@@ -565,11 +567,11 @@ final class UsageStore {
       now: quotaCheckDate)
   }
 
-  /// Claude Code's sign-in refused by Anthropic, as the last report says; a live reading
-  /// collected since then proves it was renewed.
+  /// Claude Code's sign-in refused by Anthropic, as the last report says.
   var claudeSignInExpired: Bool {
-    ownSummary?.claudeAccountStatus == "signInExpired"
-      && !(forecast(for: "claude")?.isFresh(at: quotaCheckDate) ?? false)
+    claudeSignInRefused(
+      status: ownSummary?.claudeAccountStatus, statusDate: claudeStatusDate,
+      reading: forecast(for: "claude"))
   }
 
   /// The sign-in notice at the top of a harness page: a countdown is left out once Claude Code's
@@ -653,9 +655,11 @@ final class UsageStore {
     summary?.cursorAccount =
       cache?.summaries.values.sorted { $0.date > $1.date }
       .compactMap { $0.report.cursorAccount }.first
-    let claudeReports =
-      cache?.summaries.values.sorted { $0.date > $1.date }.map(\.report)
-      .filter { $0.claudeAccount != nil || $0.claudeAccountStatus != nil } ?? []
+    let claudeEntries =
+      cache?.summaries.values.sorted { $0.date > $1.date }
+      .filter { $0.report.claudeAccount != nil || $0.report.claudeAccountStatus != nil } ?? []
+    let claudeReports = claudeEntries.map(\.report)
+    claudeStatusDate = claudeEntries.first?.date
     summary?.claudeAccount = latestClaudeAccount(
       claudeReports.compactMap(\.claudeAccount) + [storedClaudeAccount].compactMap { $0 })
     summary?.claudeAccountStatus = claudeReports.first?.claudeAccountStatus
@@ -1042,4 +1046,12 @@ final class UsageStore {
     }
   }
 
+}
+
+/// A refused sign-in, as the report read at `statusDate` says, unless a reading collected after
+/// that report proves Claude Code renewed it (with `/login`): however old that reading gets.
+func claudeSignInRefused(status: String?, statusDate: Date?, reading: Forecast?) -> Bool {
+  guard status == "signInExpired" else { return false }
+  guard let reading, reading.isLive, let statusDate else { return true }
+  return reading.observedAt <= statusDate
 }
