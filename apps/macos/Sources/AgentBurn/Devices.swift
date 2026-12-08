@@ -224,11 +224,11 @@ private func isSQLiteDatabase(_ url: URL) -> Bool {
 }
 
 /// The folder of the Hermes copies the CLI reads. A copy left by an app that was forced to quit
-/// goes at the next read, an hour on: it holds the user's sessions.
+/// goes at a read a day on (a copy from a slow share may take long): it holds the user's sessions.
 private func hermesCopiesFolder() -> URL {
   let manager = FileManager.default
   let folder = manager.temporaryDirectory.appendingPathComponent("ai-usage-radar-hermes")
-  let old = Date.now.addingTimeInterval(-3600)
+  let old = Date.now.addingTimeInterval(-86_400)
   for copy in (try? manager.contentsOfDirectory(
     at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
   where ((try? copy.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .now) < old {
@@ -242,9 +242,10 @@ private func hermesCopiesFolder() -> URL {
 /// so the user's folder is never written to (SQLite may add files beside a database it opens) and
 /// a copy replaced meanwhile by their transfer tool does not matter; the copy goes afterwards.
 func scanHermesCopy(
-  folder: String, own: URL, executable: URL, offline: Bool
+  folder: String, own: URL, executable: URL, offline: Bool,
+  stillWanted: @Sendable () async -> Bool = { true }
 ) async throws(DeviceError) -> (report: SummaryReport, copiedAt: Date?) {
-  let copiedAt = try hermesCopiedAt(folder: folder, own: own)
+  _ = try hermesCopiedAt(folder: folder, own: own)
   let manager = FileManager.default
   let home = hermesCopiesFolder().appendingPathComponent(UUID().uuidString)
   do {
@@ -263,7 +264,14 @@ func scanHermesCopy(
   }
   // The copy itself is checked: the file may have been replaced since by the transfer tool, and
   // the CLI reads what is not a database as an empty one.
-  guard isSQLiteDatabase(home.appendingPathComponent(hermesFiles[0])) else { throw .unreadable }
+  let copy = home.appendingPathComponent(hermesFiles[0])
+  guard isSQLiteDatabase(copy) else { throw .unreadable }
+  // Dated by the copy read (it keeps the date of its source), not by the file checked before.
+  let copiedAt = (try? copy.resourceValues(forKeys: [.contentModificationDateKey]))?
+    .contentModificationDate
+  // A read replaced meanwhile (offline turned on, folder changed) does not run the CLI: it could
+  // fetch prices online.
+  guard await stillWanted() else { throw .unreadable }
   // The CLI splits `HERMES_HOME` on commas.
   guard !home.path.contains(",") else { throw .unreadable }
   let output: Data

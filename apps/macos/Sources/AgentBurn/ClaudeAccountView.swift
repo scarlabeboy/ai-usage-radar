@@ -69,8 +69,7 @@ struct ClaudeAccountView: View {
   /// The report's status is only as new as the report; a live reading collected
   /// since then proves Claude Code renewed its sign-in.
   private var signInExpired: Bool {
-    agent == "claude" && store.ownSummary?.claudeAccountStatus == "signInExpired"
-      && !(weekly?.isFresh(at: now) ?? false)
+    agent == "claude" && store.claudeSignInExpired
   }
   private var alert: SignInAlert? { store.signInAlert(for: agent) }
   private var resetsBanked: Int { store.reports[agent]?.resetCreditsAvailable ?? 0 }

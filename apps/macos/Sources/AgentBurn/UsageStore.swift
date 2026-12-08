@@ -565,6 +565,21 @@ final class UsageStore {
       now: quotaCheckDate)
   }
 
+  /// Claude Code's sign-in refused by Anthropic, as the last report says; a live reading
+  /// collected since then proves it was renewed.
+  var claudeSignInExpired: Bool {
+    ownSummary?.claudeAccountStatus == "signInExpired"
+      && !(forecast(for: "claude")?.isFresh(at: quotaCheckDate) ?? false)
+  }
+
+  /// The sign-in notice at the top of a harness page: a countdown is left out once Claude Code's
+  /// sign-in is already refused, which the quota card says.
+  func shownSignInAlert(for agent: String) -> SignInAlert? {
+    guard let alert = signInAlert(for: agent) else { return nil }
+    if agent == "claude", alert.state != .ended, claudeSignInExpired { return nil }
+    return alert
+  }
+
   func quotaError(for agent: String) -> String? {
     errors["quotaHistory"] ?? errors["quotaConfig"] ?? errors["quotaCollector"]
       ?? quotaHistory.failures[quotaSourceKey]?[agent]

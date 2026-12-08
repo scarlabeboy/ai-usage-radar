@@ -7,6 +7,10 @@ struct CompactHarnessView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
+      // As on the dashboard page: the sign-in to renew first. The popover is always this Mac's.
+      if let alert = store.shownSignInAlert(for: agent) {
+        SignInNotice(alert: alert, now: store.quotaCheckDate)
+      }
       if let forecast = store.forecast(for: agent) {
         let range = store.chartRange(for: agent)
         VStack(alignment: .leading, spacing: 14) {

@@ -201,7 +201,8 @@ extension UsageStore {
             if kind == .hermes {
               guard let executable else { return .failure(.unreadable) }
               let scan = try await scanHermesCopy(
-                folder: folder, own: own, executable: executable, offline: offline)
+                folder: folder, own: own, executable: executable, offline: offline,
+                stillWanted: { [weak self] in await self?.isLatestRead(id, number) ?? false })
               let source = DeviceSource(
                 id: "device:" + id, own: "hermes", report: scan.report, loadedAt: .now, days: [:])
               return .success(([source], scan.copiedAt))
@@ -234,5 +235,10 @@ extension UsageStore {
     }
     // The days kept show on the page at once, not only in the side bar.
     if seeded { changePeriod() }
+  }
+
+  /// Whether read `number` of a device is still the one wanted.
+  func isLatestRead(_ id: String, _ number: Int) -> Bool {
+    pendingDeviceReads[id]?.read == number
   }
 }

@@ -423,3 +423,30 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     Data(#"[{"id":"abcdefgh","kind":"hermes","name":"Hermes VM","folder":"/a"}]"#.utf8))
   #expect(devices.first?.kind == .hermes)
 }
+
+/// A Hermes read replaced while its copy was made (offline turned on, folder changed) does not run
+/// the CLI, which could fetch prices online.
+@Test func aHermesReadNoLongerWantedDoesNotRunTheCLI() async throws {
+  let own = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: own) }
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  try Data("SQLite format 3\u{0}rest of the database".utf8)
+    .write(to: folder.appendingPathComponent("state.db"))
+  let marker = folder.appendingPathComponent("ran")
+  let cli = folder.appendingPathComponent("cli")
+  try Data("#!/bin/sh\ntouch '\(marker.path)'\nexit 1\n".utf8).write(to: cli)
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+  func scan(wanted: Bool) async -> DeviceError? {
+    do {
+      _ = try await scanHermesCopy(
+        folder: folder.path, own: own, executable: cli, offline: false,
+        stillWanted: { wanted })
+      return nil
+    } catch { return error }
+  }
+  #expect(await scan(wanted: false) == .unreadable)
+  #expect(!FileManager.default.fileExists(atPath: marker.path))
+  #expect(await scan(wanted: true) == .unreadable)
+  #expect(FileManager.default.fileExists(atPath: marker.path))
+}
