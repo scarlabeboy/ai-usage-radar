@@ -102,9 +102,11 @@ const claude = (plan: string | null, price: number | null): SubscriptionAgent =>
 /** This computer's reports, one per source. */
 const plans = (...agents: SubscriptionAgent[]) => agents.map((agent) => read(agent).report);
 const settings = (multiAccount?: Settings["multiAccount"]) => ({ multiAccount }) as Settings;
+/** Every harness's quota is read. */
+const read_ = () => true;
 
 test("the overview's subscriptions: Codex first, each harness used in the period with its plan's name", () => {
-  const tiles = subscriptionTiles(period({ claude: 10, codex: 5, hermes: 3 }), plans(claude("Max 20×", 200), codex(1)), settings());
+  const tiles = subscriptionTiles(period({ claude: 10, codex: 5, hermes: 3 }), plans(claude("Max 20×", 200), codex(1)), settings(), read_);
   assert.deepEqual(tiles, [
     { harness: "codex", plan: "Plus", price: 20 },
     { harness: "claude", plan: "Ultra", price: 200 },
@@ -112,15 +114,24 @@ test("the overview's subscriptions: Codex first, each harness used in the period
 });
 
 test("a harness without use in the period, or without a plan read, has no tile", () => {
-  assert.deepEqual(subscriptionTiles(period({ claude: 0, codex: 5 }), plans(claude("Pro", 20), codex(1)), settings()), [
+  assert.deepEqual(subscriptionTiles(period({ claude: 0, codex: 5 }), plans(claude("Pro", 20), codex(1)), settings(), read_), [
     { harness: "codex", plan: "Plus", price: 20 },
   ]);
-  assert.deepEqual(subscriptionTiles(period({ claude: 10 }), plans(claude(null, null)), settings()), []);
+  assert.deepEqual(subscriptionTiles(period({ claude: 10 }), plans(claude(null, null)), settings(), read_), []);
 });
 
-test("accounts declared by hand give their number and the sum of their plans, none when one has no plan", () => {
+test("a plan still named by a local file has no tile while its quota is not read, as on its page", () => {
+  const codexOnly = (harness: string) => harness === "codex";
+  assert.deepEqual(subscriptionTiles(period({ claude: 10, codex: 5 }), plans(claude("Pro", 20), codex(1)), settings(), codexOnly), [
+    { harness: "codex", plan: "Plus", price: 20 },
+  ]);
+});
+
+test("accounts declared by hand give their number and the sum of their plans, as on their page", () => {
+  const none = () => false;
   const two = settings({ codex: { on: true, accounts: [{ name: "A", plan: "plus" }, { name: "B", plan: "pro100" }] } });
-  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], two), [{ harness: "codex", plan: null, accounts: 2, price: 120 }]);
+  // Declared, not read: shown whether the quota is read or not.
+  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], two, none), [{ harness: "codex", plan: null, accounts: 2, price: 120 }]);
   const unfinished = settings({ codex: { on: true, accounts: [{ name: "A", plan: "plus" }, { name: "B", plan: null }] } });
-  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], unfinished), [{ harness: "codex", plan: null, accounts: 2, price: null }]);
+  assert.deepEqual(subscriptionTiles(period({ codex: 5 }), [], unfinished, none), [{ harness: "codex", plan: null, accounts: 2, price: 20 }]);
 });

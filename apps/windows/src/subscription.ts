@@ -90,22 +90,33 @@ export interface SubscriptionTile {
   plan: string | null;
   /** How many accounts were declared by hand. */
   accounts?: number;
-  /** US dollars per month: null when unknown or when a declared account has no plan, 0 when free. */
+  /**
+   * US dollars per month. A plan: null when unknown, 0 when free. Declared accounts: the sum of
+   * their plans, as the harness page shows it, even 0 or while one has no plan yet.
+   */
   price: number | null;
 }
 
 /**
- * The overview's subscriptions, Codex first as in the sidebar: only for a harness used in the
- * period, with a plan read from `reports` (this computer's sources) or accounts declared by hand.
+ * The overview's subscriptions, Codex first as in the sidebar, each as its harness page shows it:
+ * only for a harness used in the period, with accounts declared by hand, or a plan read from
+ * `reports` (this computer's sources) while `quotaRead` says its quota is read (the page says the
+ * plan is not read otherwise).
  */
-export function subscriptionTiles(report: UsageReport, reports: UsageReport[], settings: Settings): SubscriptionTile[] {
+export function subscriptionTiles(
+  report: UsageReport,
+  reports: UsageReport[],
+  settings: Settings,
+  quotaRead: (harness: QuotaHarness) => boolean,
+): SubscriptionTile[] {
   const used = (harness: string) => report.agents.some((agent) => agent.agent === harness && agent.totalTokens > 0);
   return (["codex", "claude"] as const).filter(used).flatMap((harness): SubscriptionTile[] => {
     const multi = multiAccountOf(settings, harness);
     if (multi) {
       const summary = multiSummary(harness, multi, null);
-      return [{ harness, plan: null, accounts: summary.accounts.length, price: summary.incomplete ? null : summary.total }];
+      return [{ harness, plan: null, accounts: summary.accounts.length, price: summary.total }];
     }
+    if (!quotaRead(harness)) return [];
     const sub = withPlanProfile(pickSubscription(reports, harness));
     return sub?.plan ? [{ harness, plan: sub.plan, price: sub.pricePerMonth }] : [];
   });

@@ -745,13 +745,17 @@ export default function App({ initialSettings, onThemeChange }: {
                   </div>
                   <TokenBreakdownCard breakdown={totalBreakdown(report)} pending={approx} detailError={detailError} />
                   <Models report={report} pricing={pricing} detailError={detailError} />
-                  {/* This computer's plans: not with other devices alone, nor without quotas (the
-                      harness pages hide the plan then too). */}
+                  {/* This computer's plans: not with other devices alone. */}
                   <SubscriptionsCard
                     tiles={
-                      !deviceOnly && !subscriptionOffReason(settings)
-                        ? subscriptionTiles(report, sourceReports, settings)
-                        : []
+                      deviceOnly
+                        ? []
+                        : subscriptionTiles(
+                            report,
+                            sourceReports,
+                            settings,
+                            (harness) => !subscriptionOffReason(settings) && cards.some((card) => card.harness === harness),
+                          )
                     }
                   />
                 </>

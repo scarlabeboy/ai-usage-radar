@@ -562,8 +562,8 @@ export function SubscriptionsCard({ tiles }: { tiles: SubscriptionTile[] }) {
                 {tile.plan ?? `${text.multiPlanLabel} · ${text.multiAccounts(tile.accounts ?? 0)}`}
               </span>
             </div>
-            {/* A free plan says so by its name, without a price of 0. */}
-            {tile.price ? (
+            {/* A free plan says so by its name, without a price of 0; declared accounts show their sum. */}
+            {tile.price !== null && (tile.price > 0 || tile.accounts !== undefined) ? (
               <span className="sub-tile-price">
                 {formatUsd(tile.price)}
                 {text.perMonth}
