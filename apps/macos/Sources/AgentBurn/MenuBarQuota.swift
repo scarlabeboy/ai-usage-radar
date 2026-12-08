@@ -153,8 +153,10 @@ struct MenuBarLabel: View {
     }
     .accessibilityLabel(
       "AI Usage Radar"
-        + (figure.map { " \(percentText("\($0.value)")) left" + ($0.stale ? ", last reading" : "") }
-          ?? ""))
+        + (figure.map {
+          " " + percentText("\($0.value)") + tr(" left", " restant")
+            + ($0.stale ? tr(", last reading", ", dernier relevé") : "")
+        } ?? ""))
   }
 }
 

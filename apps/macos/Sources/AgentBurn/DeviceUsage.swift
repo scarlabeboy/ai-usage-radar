@@ -114,8 +114,8 @@ extension UsageStore {
   var deviceChoiceLabel: String {
     switch deviceChoice {
     case .this: thisName
-    case .all: "All devices added up"
-    case .others: "Other devices added up"
+    case .all: tr("All devices added up", "Tous les appareils additionnés")
+    case .others: tr("Other devices added up", "Autres appareils additionnés")
     case .device(let id, let part):
       (devices.first { $0.id == id }?.name ?? id) + (part.map { " · " + $0.label } ?? "")
     }
@@ -126,7 +126,7 @@ extension UsageStore {
     guard case .device(let id, _) = deviceChoice, let date = deviceCopies[id]?.copiedAt else {
       return ""
     }
-    return " · copied " + copiedDateText(date)
+    return tr(" · copied ", " · copie du ") + copiedDateText(date)
   }
 
   /// A source of another device by its name first.

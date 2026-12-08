@@ -278,8 +278,8 @@ struct SidebarDevices: View {
 
   var body: some View {
     let choice = store.deviceChoice
-    Section("Devices") {
-      row(title: "All devices", glyph: "devices", spend: allSpend, chosen: choice == .all) {
+    Section(tr("Devices", "Appareils")) {
+      row(title: tr("All devices", "Tous les appareils"), glyph: "devices", spend: allSpend, chosen: choice == .all) {
         store.storedDeviceChoice = .all
       }
       othersCard(choice)
@@ -336,16 +336,19 @@ struct SidebarDevices: View {
             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
       }
       .buttonStyle(.plain)
-      .help(folded ? "Show the devices" : "Hide the devices")
-      .accessibilityLabel(folded ? "Show the devices" : "Hide the devices")
+      .help(foldText(folded))
+      .accessibilityLabel(foldText(folded))
       Button {
         store.storedDeviceChoice = .others
       } label: {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           VStack(alignment: .leading, spacing: 1) {
-            Text("Other devices").lineLimit(1)
+            Text(tr("Other devices", "Autres appareils")).lineLimit(1)
             HStack(spacing: 5) {
-              Text(store.devices.count == 1 ? "1 device" : "\(store.devices.count) devices")
+              Text(
+                store.devices.count == 1
+                  ? tr("1 device", "1 appareil")
+                  : tr("\(store.devices.count) devices", "\(store.devices.count) appareils"))
                 .font(.system(size: 10))
                 .foregroundStyle(chosen ? BurnTheme.onAccent.opacity(0.85) : .secondary)
               // Folded, the card says that one of its devices needs a look.
@@ -390,7 +393,7 @@ struct SidebarDevices: View {
   /// This Mac, the device in use: tinted with the accent, titled in it, its name bolder.
   private func currentFrame(_ choice: DeviceChoice) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text("Current device").textCase(.uppercase)
+      Text(tr("Current device", "Appareil actuel")).textCase(.uppercase)
         .font(.system(size: 10, weight: .semibold)).tracking(0.6)
         .foregroundStyle(BurnTheme.frameTitle)
         .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 2)
@@ -539,4 +542,11 @@ struct DeviceSplit: View {
     }
     .burnCard()
   }
+}
+
+/// The tooltip of the chevron that folds the other devices.
+private func foldText(_ folded: Bool) -> String {
+  folded
+    ? tr("Show the devices", "Afficher les appareils")
+    : tr("Hide the devices", "Masquer les appareils")
 }

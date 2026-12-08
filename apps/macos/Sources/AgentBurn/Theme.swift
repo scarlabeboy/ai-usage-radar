@@ -195,7 +195,8 @@ struct RefreshFooter: View {
           )
           .frame(width: 7, height: 7)
         if !store.isLoading, let error {
-          let text = "This Mac: could not be read (\(error))"
+          let text = tr(
+            "This Mac: could not be read (\(error))", "Ce Mac : lecture impossible (\(error))")
           Text(text).foregroundStyle(BurnTheme.behind).lineLimit(1).truncationMode(.tail)
             .burnTip(text)
         } else {
@@ -207,14 +208,17 @@ struct RefreshFooter: View {
         }
         Spacer(minLength: 8)
         if store.offline {
-          Text("Offline").fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
+          Text(tr("Offline", "Hors ligne")).fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
             .padding(.horizontal, 8)
             .overlay(Capsule().strokeBorder(BurnTheme.line))
-            .burnTip("No network call: quotas and updates paused (Settings › Data)")
+            .burnTip(
+              tr(
+                "No network call: quotas and updates paused (Settings › Data)",
+                "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Données)"))
         }
         Text(bundleVersionText())
           .monospacedDigit().fixedSize()
-          .accessibilityLabel("App version")
+          .accessibilityLabel(tr("App version", "Version de l'app"))
         if compact {
           Button {
             Task { await store.refreshAll(hard: true) }
@@ -222,7 +226,7 @@ struct RefreshFooter: View {
             if store.isLoading { Text("…") } else { Image(systemName: "arrow.clockwise") }
           }
           .buttonStyle(.plain).disabled(store.isLoading)
-          .burnTip(refreshHelp).accessibilityLabel("Refresh usage")
+          .burnTip(refreshHelp).accessibilityLabel(tr("Refresh usage", "Actualiser l'usage"))
         }
       }
     }
@@ -261,15 +265,16 @@ func footerDot(loading: Bool, failed: Bool, updated: Date?, autoRefresh: Bool) -
 func footerStatusText(loading: Bool, updated: Date?, next: Date?, autoRefresh: Bool, now: Date)
   -> String
 {
-  if loading { return "Updating…" }
-  guard let updated else { return "Not read yet" }
+  if loading { return tr("Updating…", "Mise à jour…") }
+  guard let updated else { return tr("Not read yet", "Pas encore lu") }
   let clock = updated.formatted(.app(date: .omitted, time: .standard))
-  var text = "Updated at \(clock) · \(formatAge(now.timeIntervalSince(updated))) ago"
+  let age = formatAge(now.timeIntervalSince(updated))
+  var text = tr("Updated at \(clock) · \(age) ago", "Mis à jour à \(clock) · il y a \(age)")
   if !autoRefresh {
-    text += " (automatic refresh off)"
+    text += tr(" (automatic refresh off)", " (actualisation auto désactivée)")
   } else if let next {
     let minutes = Int((next.timeIntervalSince(now) / 60).rounded(.up))
-    if minutes > 0 { text += " (next in \(minutes) min)" }
+    if minutes > 0 { text += tr(" (next in \(minutes) min)", " (prochaine dans \(minutes) min)") }
   }
   return text
 }
@@ -277,16 +282,18 @@ func footerStatusText(loading: Bool, updated: Date?, next: Date?, autoRefresh: B
 /// An age as the Windows `formatAge`: under a minute, minutes, hours, then days.
 func formatAge(_ seconds: TimeInterval) -> String {
   let minutes = Int(max(0, seconds) / 60)
-  if minutes < 1 { return "less than a minute" }
+  if minutes < 1 { return tr("less than a minute", "moins d'une minute") }
   if minutes < 60 { return "\(minutes) min" }
   let hours = minutes / 60
   if hours < 24 { return "\(hours) h" }
   let days = hours / 24
-  return "\(days) \(days > 1 ? "days" : "day")"
+  return tr("\(days) \(days > 1 ? "days" : "day")", "\(days) j")
 }
 
 /// Same text as the Windows refresh button; ⇧⌘R stays in the Usage menu.
-let refreshHelp = "Refresh (⌘R · quotas only: ⇧⌘R)"
+var refreshHelp: String {
+  tr("Refresh (⌘R · quotas only: ⇧⌘R)", "Actualiser (⌘R · quotas seuls : ⇧⌘R)")
+}
 
 struct ReportNotice: View {
   let message: String

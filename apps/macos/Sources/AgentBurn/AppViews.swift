@@ -19,13 +19,14 @@ struct MenuPopover: View {
           Text("AI Usage Radar").font(.system(size: 13, weight: .semibold))
           Text(
             store.shownQuotaSource.map { $0.label + " " + menuBarQuotaText(store.remainingPercent) }
-              ?? "No quota read"
+              ?? tr("No quota read", "Aucun quota lu")
           )
           .font(.system(size: 11)).foregroundStyle(BurnTheme.quotaMuted).monospacedDigit()
         }
         Spacer()
         if store.isLoading {
-          ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
+          ProgressView().controlSize(.small)
+            .accessibilityLabel(tr("Updating usage", "Lecture de l'usage en cours"))
         }
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
       PopoverTabs(
@@ -58,7 +59,7 @@ struct MenuPopover: View {
             openWindow(id: "overview")
             NSApp.activate(ignoringOtherApps: true)
           } label: {
-            Label("Open dashboard", systemImage: "macwindow")
+            Label(tr("Open dashboard", "Ouvrir le tableau de bord"), systemImage: "macwindow")
               .frame(maxWidth: .infinity)
           }
           .buttonStyle(PopoverPillButtonStyle())
@@ -66,14 +67,14 @@ struct MenuPopover: View {
             Image(systemName: "gearshape")
           }
           .buttonStyle(PopoverPillButtonStyle(square: true))
-          .burnTip("Settings").accessibilityLabel("Settings")
+          .burnTip(settingsText).accessibilityLabel(settingsText)
           Button {
             NSApp.terminate(nil)
           } label: {
-            Label("Quit", systemImage: "power")
+            Label(tr("Quit", "Quitter"), systemImage: "power")
           }
           .buttonStyle(PopoverPillButtonStyle())
-          .burnTip("Quit AI Usage Radar").accessibilityLabel("Quit AI Usage Radar")
+          .burnTip(quitText).accessibilityLabel(quitText)
         }
       }.padding(.horizontal, 14).padding(.vertical, 12)
     }
@@ -81,6 +82,8 @@ struct MenuPopover: View {
     .tint(BurnTheme.radar)
   }
 
+  private var settingsText: String { tr("Settings", "Réglages") }
+  private var quitText: String { tr("Quit AI Usage Radar", "Quitter AI Usage Radar") }
 }
 
 private struct PopoverTabs: View {
@@ -89,8 +92,11 @@ private struct PopoverTabs: View {
   let shown: [String]
   @Namespace private var pill
   private var tabs: [(id: String, label: String)] {
-    [("summary", "General"), ("codex", "Codex"), ("claude", "Claude"), ("cursor", "Cursor")]
-      .filter { $0.id == "summary" || shown.contains($0.id) }
+    [
+      ("summary", tr("General", "Général")), ("codex", "Codex"), ("claude", "Claude"),
+      ("cursor", "Cursor"),
+    ]
+    .filter { $0.id == "summary" || shown.contains($0.id) }
   }
   var body: some View {
     HStack(spacing: 2) {
@@ -190,7 +196,10 @@ struct DashboardView: View {
           .background(.bar)
       }
       .background(BurnTheme.background)
-      .navigationTitle(store.selection == "summary" ? "Overview" : harnessName(store.selection))
+      .navigationTitle(
+        store.selection == "summary"
+          ? tr("Overview", "Vue d'ensemble") : harnessName(store.selection)
+      )
       .navigationSubtitle(store.periodSubtitle)
       .toolbar {
         // As in the Windows app's top bar: the page's logo before its title, without the glass
@@ -206,18 +215,21 @@ struct DashboardView: View {
     .tint(BurnTheme.radar)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        PeriodPicker(width: 130).burnTip("Spend period")
+        PeriodPicker(width: 130).burnTip(tr("Spend period", "Période des dépenses"))
       }
       ToolbarItemGroup(placement: .primaryAction) {
         // As ⟳ on Windows: "…" and greyed out while usage is read.
         Button {
           Task { await store.refreshAll(hard: true) }
         } label: {
-          Label("Refresh", systemImage: store.isLoading ? "ellipsis" : "arrow.clockwise")
+          Label(
+            tr("Refresh", "Actualiser"),
+            systemImage: store.isLoading ? "ellipsis" : "arrow.clockwise")
         }
         .disabled(store.isLoading)
         .burnTip(refreshHelp)
-        SettingsLink { Label("Settings", systemImage: "gearshape") }.burnTip("Settings")
+        SettingsLink { Label(tr("Settings", "Réglages"), systemImage: "gearshape") }
+          .burnTip(tr("Settings", "Réglages"))
       }
     }
   }
@@ -351,8 +363,8 @@ private struct DashboardSidebar: View {
   var body: some View {
     List(selection: selection) {
       if !store.devices.isEmpty { SidebarDevices() }
-      Section("View") {
-        row(id: "summary", title: "Overview") {
+      Section(tr("View", "Vue")) {
+        row(id: "summary", title: tr("Overview", "Vue d'ensemble")) {
           OverviewIcon(size: 20)
         } trailing: {
           spend(store.sidebarSpend(for: nil), chosen: store.selection == "summary")
@@ -360,7 +372,7 @@ private struct DashboardSidebar: View {
         .pagePill(store.selection == "summary")
       }
       if !store.shownSubscriptions.isEmpty {
-        Section("Subscriptions") {
+        Section(tr("Subscriptions", "Abonnements")) {
           ForEach(store.shownSubscriptions, id: \.self) { agent in
             // As on Windows: the spend like any harness, then the quota under the name while read.
             VStack(alignment: .leading, spacing: 5) {
@@ -379,7 +391,7 @@ private struct DashboardSidebar: View {
         }
       }
       if !others.isEmpty {
-        Section("Harnesses") {
+        Section(tr("Harnesses", "Harness")) {
           ForEach(others, id: \.self) { agent in
             row(id: agent, title: harnessName(agent)) {
               HarnessIcon(agent: agent, size: 20)
@@ -463,7 +475,11 @@ func quotaPillsState(weekly: Forecast, session: Forecast?, now: Date) -> QuotaPi
     session: session?.remaining,
     sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false,
     weekly: weekly.remaining, stale: stale,
-    label: session != nil ? "5h · Quota · 7d" : monthly ? "30d quota" : "7d quota")
+    label: session != nil
+      // No-break spaces in French, as in the Windows texts.
+      ? tr("5h · Quota · 7d", "5\u{00A0}h\u{00A0}· Quota ·\u{00A0}7\u{00A0}j")
+      : monthly
+        ? tr("30d quota", "Quota\u{00A0}30\u{00A0}j") : tr("7d quota", "Quota 7\u{00A0}j"))
 }
 
 /// `QuotaPills` of the Windows app, shared as there by the side bar and the overview's harness
@@ -486,9 +502,9 @@ struct QuotaPillsRow: View {
       Spacer(minLength: 4)
       QuotaPill(remaining: quota.weekly, stale: quota.stale, selected: selected)
     }
-    .burnTip(lastReading ? "Last reading" : "")
+    .burnTip(lastReading ? tr("Last reading", "Dernier relevé") : "")
     .accessibilityElement(children: .combine)
-    .accessibilityValue(lastReading ? "Last reading" : "")
+    .accessibilityValue(lastReading ? tr("Last reading", "Dernier relevé") : "")
   }
 }
 

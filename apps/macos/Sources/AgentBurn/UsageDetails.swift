@@ -312,7 +312,8 @@ struct DailySpendChart: View {
         $plotWidth,
         axisLabels: spendAxisLabels(
           in: plotDomain, granularity: effective, calendar: spendCalendar()
-        ).map { ($0.middle, $0.text(effective)) }, labelColor: BurnTheme.muted)
+        ).map { ($0.middle, $0.text(effective)) }, labelColor: BurnTheme.muted
+      )
       .chartYAxis {
         AxisMarks(position: .leading) { _ in
           AxisGridLine().foregroundStyle(BurnTheme.line)
@@ -350,8 +351,10 @@ struct HarnessSpendDetails: View {
               Text(category.label.capitalized).frame(maxWidth: .infinity, alignment: .leading)
               Text(tokens(category.tokens)).foregroundStyle(BurnTheme.muted).frame(
                 width: 85, alignment: .trailing)
-              Text("\(percentText(category.costPercent.formatted(.appNumber.precision(.fractionLength(1)))))")
-                .foregroundStyle(BurnTheme.muted).frame(width: 60, alignment: .trailing)
+              Text(
+                "\(percentText(category.costPercent.formatted(.appNumber.precision(.fractionLength(1)))))"
+              )
+              .foregroundStyle(BurnTheme.muted).frame(width: 60, alignment: .trailing)
               Text(currency(category.costUSD)).frame(width: 90, alignment: .trailing)
             }.font(.system(size: 12)).monospacedDigit()
           }
@@ -372,7 +375,8 @@ struct HarnessSpendDetails: View {
           detail("Monthly quota value", currency(estimate.monthlyValue))
           detail(
             "Projected quota consumption",
-            "\(percentText(estimate.projectedUsePercent.formatted(.appNumber.precision(.fractionLength(0)))))")
+            "\(percentText(estimate.projectedUsePercent.formatted(.appNumber.precision(.fractionLength(0)))))"
+          )
           if let multiple = estimate.valueMultiple {
             detail(
               "Quota value / plan price",
@@ -488,7 +492,8 @@ struct SourceUsageView: View {
             days: agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? dailyUsage(daily, scope: cursorScope) : daily,
             color: BurnTheme.color(for: agent),
-            scope: agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
+            scope: agent == "cursor"
+              && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
               ? $cursorScope : nil,
             domain: store.ownChartDomain
           )
@@ -548,9 +553,11 @@ struct PeriodPicker: View {
   var width: CGFloat = 160
   var body: some View {
     @Bindable var store = store
-    Picker("Period", selection: $store.period) {
+    Picker(tr("Period", "Période"), selection: $store.period) {
       ForEach(UsagePeriod.allCases) { period in Text(period.label).tag(period) }
-    }.labelsHidden().frame(width: width)
+    }
+    // Wider in French: "Depuis le jour du reset" is longer than any English period.
+    .labelsHidden().frame(width: Lang.current == .fr ? width + 45 : width)
   }
 }
 

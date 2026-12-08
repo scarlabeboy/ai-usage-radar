@@ -55,12 +55,12 @@ struct UsageCommands: Commands {
     CommandMenu("Usage") {
       // As Ctrl+R on Windows: nothing while usage is read, the quotas alone can still be read.
       // Checked when pressed rather than greyed out, which a menu may not redraw.
-      Button("Refresh") {
+      Button(tr("Refresh", "Actualiser")) {
         guard !store.isLoading else { return }
         Task { await store.refreshAll(hard: true) }
       }
       .keyboardShortcut("r")
-      Button("Refresh Quotas Only") { Task { await store.collectQuotasNow(force: true) } }
+      Button(tr("Refresh Quotas Only", "Actualiser seulement les quotas")) { Task { await store.collectQuotasNow(force: true) } }
         .keyboardShortcut("r", modifiers: [.command, .shift])
     }
   }

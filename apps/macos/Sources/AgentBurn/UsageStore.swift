@@ -11,15 +11,15 @@ enum UsagePeriod: String, CaseIterable, Identifiable {
   }
   var label: String {
     switch self {
-    case .today: "Today"
-    case .all: "All time"
-    case .yesterday: "Yesterday"
-    case .rtd: "Reset to date"
-    case .wtd: "Week to date"
-    case .ytd: "Year to date"
-    case .week: "Last 7 days"
-    case .mtd: "This month"
-    case .month: "Last 30 days"
+    case .today: tr("Today", "Aujourd'hui")
+    case .all: tr("All time", "Toute la période")
+    case .yesterday: tr("Yesterday", "Hier")
+    case .rtd: tr("Reset to date", "Depuis le jour du reset")
+    case .wtd: tr("Week to date", "Cette semaine")
+    case .ytd: tr("Year to date", "Cette année")
+    case .week: tr("Last 7 days", "7 derniers jours")
+    case .mtd: tr("This month", "Ce mois-ci")
+    case .month: tr("Last 30 days", "30 derniers jours")
     }
   }
 }
@@ -117,7 +117,10 @@ final class UsageStore {
   var periodSubtitle: String {
     let shown =
       period == .rtd && effectivePeriod == .all
-      ? "All time (“Reset to date” applies to subscriptions whose quota is read)"
+      ? tr(
+        "All time (“Reset to date” applies to subscriptions whose quota is read)",
+        "Toute la période (« Depuis le jour du reset » s'applique aux abonnements dont le quota est lu)"
+      )
       : effectivePeriod.label
     return devices.isEmpty ? shown : deviceChoiceLabel + " · " + shown + copiedNote
   }

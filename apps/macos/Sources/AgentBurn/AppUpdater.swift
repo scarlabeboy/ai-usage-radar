@@ -77,7 +77,7 @@ struct UpdateCommands: Commands {
   @AppStorage("offline") private var offline = false
   var body: some Commands {
     CommandGroup(after: .appInfo) {
-      Button("Check for Updates…") { updater.check() }.disabled(offline || !updater.canCheck)
+      Button(tr("Check for Updates…", "Rechercher les mises à jour…")) { updater.check() }.disabled(offline || !updater.canCheck)
     }
   }
 }
