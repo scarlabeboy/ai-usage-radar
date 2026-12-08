@@ -99,17 +99,23 @@ struct ReadingLimitChart: View {
     VStack(alignment: .leading, spacing: 14) {
       CardHeader(title: limitChartTitle, symbol: "calendar", tint: BurnTheme.rate)
       if total <= 0 {
-        Text("Not enough readings yet to count a day’s use.")
+        Text(
+          tr(
+            "Not enough readings yet to count a day’s use.",
+            "Pas encore assez de relevés pour compter l'usage d'une journée."))
           .font(.system(size: 12)).foregroundStyle(.secondary)
       } else {
         chart
         LegendFlow {
-          LimitLegendItem(color: color, name: "Read during the day")
-          LimitLegendItem(color: color.opacity(0.4), name: "Approximate (app closed)")
+          LimitLegendItem(color: color, name: tr("Read during the day", "Relevé dans la journée"))
+          LimitLegendItem(color: color.opacity(0.4), name: tr("Approximate (app closed)", "Approximatif (application fermée)"))
         }
       }
       Text(
-        "Worked out from the app’s readings, for the whole Claude account, without a split. While the app is closed, usage is counted on the day of the next reading."
+        tr(
+          "Worked out from the app’s readings, for the whole Claude account, without a split. While the app is closed, usage is counted on the day of the next reading.",
+          "Calculé depuis les relevés de l'application, pour tout le compte Claude, sans répartition. Quand elle est fermée, l'usage est compté le jour du relevé suivant."
+        )
       )
       .font(.system(size: 11)).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +154,7 @@ struct ReadingLimitChart: View {
                   ($0.color, $0.name, $0.value)
                 })
             } else {
-              LimitBubble(title: label + " · no reading", total: nil, rows: [])
+              LimitBubble(title: label + tr(" · no reading", " · aucun relevé"), total: nil, rows: [])
             }
           }
       }
@@ -162,12 +168,14 @@ private func limitReadingParts(_ day: LimitDay, color: Color) -> [(
   name: String, value: Double, color: Color
 )] {
   [
-    ("Read during the day", day.measured, color),
-    ("Approximate (app closed)", day.approx, color.opacity(0.4)),
+    (tr("Read during the day", "Relevé dans la journée"), day.measured, color),
+    (tr("Approximate (app closed)", "Approximatif (application fermée)"), day.approx, color.opacity(0.4)),
   ].filter { $0.1 > 0 }
 }
 
-let limitChartTitle = "Daily use of the weekly quota"
+var limitChartTitle: String {
+  tr("Daily use of the weekly quota", "Utilisation quotidienne du quota hebdomadaire")
+}
 
 /// "12.5%", one decimal, as the Windows tooltip.
 func limitPercentText(_ value: Double) -> String {
@@ -267,7 +275,7 @@ struct LimitBubble: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
       if let total, rows.count > 1 {
-        Text("Total: " + limitPercentText(total)).font(.system(size: 12, weight: .semibold))
+        Text(tr("Total: ", "Total : ") + limitPercentText(total)).font(.system(size: 12, weight: .semibold))
       }
       ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
         HStack(spacing: 6) {

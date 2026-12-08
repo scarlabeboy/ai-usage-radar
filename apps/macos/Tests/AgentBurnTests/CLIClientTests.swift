@@ -113,3 +113,19 @@ import Testing
     !QuotaWindow(windowMinutes: 10080, usedPercent: -1, elapsedPercent: 40, apiEquivalentSpent: 0)
       .isValid)
 }
+
+@Test func errorMessagesAreShownInTheChosenLanguage() {
+  for message in AppMessage.allCases {
+    #expect(errorText(message.rawValue, .en) == message.rawValue)
+    #expect(errorText(message.rawValue, .fr) == message.french)
+  }
+  let exited = CLIError.failed(3).localizedDescription
+  #expect(errorText(exited, .en) == exited)
+  #expect(errorText(exited, .fr).hasPrefix("AI Usage Radar s'est arrêté avec le code 3."))
+  #expect(errorText("The file couldn’t be opened.", .fr) == "The file couldn’t be opened.")
+}
+
+@Test func onlyTheAppsOwnExitMessageIsRewritten() {
+  let unknown = "AI Usage Radar exited with status unavailable. See the CLI log."
+  #expect(errorText(unknown, .fr) == unknown)
+}

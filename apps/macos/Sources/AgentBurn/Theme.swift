@@ -196,7 +196,7 @@ struct RefreshFooter: View {
           .frame(width: 7, height: 7)
         if !store.isLoading, let error {
           let text = tr(
-            "This Mac: could not be read (\(error))", "Ce Mac : lecture impossible (\(error))")
+            "This Mac: could not be read (\(error))", "Ce Mac : lecture impossible (\(errorText(error)))")
           Text(text).foregroundStyle(BurnTheme.behind).lineLimit(1).truncationMode(.tail)
             .burnTip(text)
         } else {
@@ -299,7 +299,7 @@ var refreshHelp: String {
 
 struct ReportNotice: View {
   let message: String
-  var body: some View { PageNotice(tone: BurnTheme.behind, text: message) }
+  var body: some View { PageNotice(tone: BurnTheme.behind, text: errorText(message)) }
 }
 
 /// A notice at the top of a page, as `notice notice-flag` in the Windows app: on the ground of

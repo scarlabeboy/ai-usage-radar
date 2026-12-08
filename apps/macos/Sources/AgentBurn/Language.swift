@@ -82,3 +82,18 @@ private struct AppLocale: ViewModifier {
 extension View {
   func appLocale() -> some View { modifier(AppLocale()) }
 }
+
+/// An error message in the chosen language. Messages of the system or the CLI that the app does
+/// not know stay as they are.
+func errorText(_ message: String, _ lang: Lang = .current) -> String {
+  guard lang == .fr else { return message }
+  if let known = AppMessage(rawValue: message) { return known.french }
+  // The app's own exit message only: a number between its two fixed parts.
+  if message.hasPrefix(cliExitPrefix), message.hasSuffix(cliExitSuffix),
+    let code = Int32(message.dropFirst(cliExitPrefix.count).dropLast(cliExitSuffix.count))
+  {
+    return
+      "AI Usage Radar s'est arrêté avec le code \(code). Vérifiez la configuration du CLI et la connexion des harness, puis réessayez."
+  }
+  return message
+}

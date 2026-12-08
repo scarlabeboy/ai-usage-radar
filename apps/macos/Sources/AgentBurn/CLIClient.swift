@@ -6,13 +6,11 @@ enum CLIError: LocalizedError {
   case timedOut, invalidOutput
   var errorDescription: String? {
     switch self {
-    case .missing: "AI Usage Radar CLI not found. Choose the native ai-usage-radar-cli executable in Settings."
+    case .missing: AppMessage.cliMissing.rawValue
     case .failed(let code):
-      "AI Usage Radar exited with status \(code). Check your CLI configuration and harness sign-in, then retry."
-    case .timedOut:
-      "Usage could not be updated in time. Please try again shortly."
-    case .invalidOutput:
-      "The CLI returned an unsupported report. Rebuild the app with the current AI Usage Radar CLI."
+      cliExitPrefix + "\(code)" + cliExitSuffix
+    case .timedOut: AppMessage.cliTimedOut.rawValue
+    case .invalidOutput: AppMessage.cliInvalidOutput.rawValue
     }
   }
 }

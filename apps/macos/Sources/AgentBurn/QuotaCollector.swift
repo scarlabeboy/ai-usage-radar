@@ -131,7 +131,7 @@ enum QuotaCollector {
             return (agent, readings, nil, [agent: end])
           } catch {
             return (
-              agent, [], "Live quota could not be collected. The last reading is preserved.", [:]
+              agent, [], AppMessage.liveQuota.rawValue, [:]
             )
           }
         }
@@ -159,7 +159,7 @@ enum QuotaCollector {
           } catch {
             return (
               "cursor", [],
-              "Live Cursor credits could not be collected. The last reading is preserved.", [:]
+              AppMessage.liveCursor.rawValue, [:]
             )
           }
         }

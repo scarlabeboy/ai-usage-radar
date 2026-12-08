@@ -23,7 +23,7 @@ struct LimitUsageModel: Codable, Sendable {
 enum LimitUsageGrouping: String, CaseIterable, Identifiable {
   case surface, model
   var id: String { rawValue }
-  var label: String { self == .surface ? "Surface" : "Model" }
+  var label: String { self == .surface ? "Surface" : tr("Model", "Modèle") }
 }
 
 struct LimitUsageSegment: Identifiable, Equatable {
@@ -36,6 +36,23 @@ struct LimitUsageSegment: Identifiable, Equatable {
 
 private let limitUsageSeriesLimit = 5
 let limitUsageOtherSeries = "Other"
+
+/// A series as shown: the surfaces keep their English names as keys, as on Windows the French
+/// names some of them (`limit.surfaces` in fr.ts).
+func limitUsageSeriesName(_ series: String) -> String {
+  guard Lang.current == .fr else { return series }
+  switch series {
+  case limitUsageOtherSeries: return "Autres"
+  case "Desktop app": return "Application de bureau"
+  case "Desktop app (work)": return "Application de bureau (Work)"
+  case "IDE extension": return "Extension IDE"
+  case "Code review": return "Revue de code"
+  case "Agent identity": return "Identité d'agent"
+  case "Cloud (work)": return "Cloud (Work)"
+  case "Mobile (work)": return "Mobile (Work)"
+  default: return series
+  }
+}
 
 func limitUsageSurfaceLabel(_ surface: String) -> String {
   switch surface {
@@ -145,14 +162,17 @@ struct CodexLimitUsageChart: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       CardHeader(title: limitChartTitle, symbol: "calendar", tint: BurnTheme.rate) {
-        Picker("Group by", selection: $grouping) {
+        Picker(tr("Group by", "Regrouper par"), selection: $grouping) {
           ForEach(LimitUsageGrouping.allCases) { Text($0.label).tag($0) }
         }
         .pickerStyle(.segmented).controlSize(.small).fixedSize().labelsHidden()
-        .accessibilityLabel("Group weekly quota use by")
+        .accessibilityLabel(tr("Group weekly quota use by", "Regrouper l'usage du quota hebdomadaire par"))
       }
       if total <= 0 {
-        Text("No use of the quota over the last \(days.count) days.")
+        Text(
+          tr(
+            "No use of the quota over the last \(days.count) days.",
+            "Aucune consommation du quota sur les \(days.count) derniers jours."))
           .font(.system(size: 12)).foregroundStyle(.secondary)
       } else {
         chart
@@ -160,12 +180,17 @@ struct CodexLimitUsageChart: View {
           ForEach(series, id: \.name) { entry in
             LimitLegendItem(
               color: color(entry.name),
-              name: "\(entry.name) · \(percentText("\(Int((entry.total / total * 100).rounded()))")) of total")
+              name: limitUsageSeriesName(entry.name) + " · "
+                + percentText("\(Int((entry.total / total * 100).rounded()))")
+                + tr(" of total", " du total"))
           }
         }
       }
       Text(
-        "Each bar is the share of the weekly quota used that day, all devices included, from the ChatGPT dashboard · read from this Mac. The last day is often incomplete: the dashboard updates with a delay."
+        tr(
+          "Each bar is the share of the weekly quota used that day, all devices included, from the ChatGPT dashboard · read from this Mac. The last day is often incomplete: the dashboard updates with a delay.",
+          "Chaque barre est la part du quota hebdomadaire consommée ce jour-là, tous les appareils confondus, d'après le tableau de bord ChatGPT · lu sur ce Mac. Le dernier jour est souvent incomplet : le tableau de bord se met à jour avec du retard."
+        )
       )
       .font(.system(size: 11)).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
@@ -186,7 +211,7 @@ struct CodexLimitUsageChart: View {
         )
         .foregroundStyle(color(segment.series))
         .opacity(selectedDay == nil || selectedDay?.day.date == segment.day ? 1 : 0.35)
-        .accessibilityLabel(segment.day + " " + segment.series)
+        .accessibilityLabel(segment.day + " " + limitUsageSeriesName(segment.series))
         .accessibilityValue(limitPercentText(segment.usedPercent))
       }
       if let selectedDay {
@@ -202,7 +227,7 @@ struct CodexLimitUsageChart: View {
             LimitBubble(
               title: limitDayLabel(selectedDay.date),
               total: parts.reduce(0) { $0 + $1.usedPercent },
-              rows: parts.map { (color($0.series), $0.series, $0.usedPercent) })
+              rows: parts.map { (color($0.series), limitUsageSeriesName($0.series), $0.usedPercent) })
           }
       }
     }
