@@ -126,11 +126,12 @@ Each part covers the work of one day. It has an English block and a French block
 - Le menu de quota de la barre d'outils et les boutons de lecture en direct.
 - Le bloc Subscription economics d'Agent Burn, jamais terminé (masqué, code gardé).
 
-## 2026-12-08 · Page notices, Hermes reads, window layout and status bar
+## 2026-12-08 · Page notices, Hermes reads, window layout, status bar and theme
 
 #### English
 
 ### New
+- Settings › General › Theme, as on Windows: System (the default, which follows macOS), Dark or Light, for every window of the app.
 - Page notices like Windows: device copy problems in orange, the Claude Code and Codex sign-in alerts at the top of the page, report errors in red.
 - A device's copy notice is shown on the pages of its harnesses, and on the Overview.
 
@@ -149,6 +150,7 @@ Each part covers the work of one day. It has an English block and a French block
 #### Français
 
 ### Nouveautés
+- Réglages › General › Theme, comme sous Windows : System (par défaut, qui suit macOS), Dark ou Light, pour toutes les fenêtres de l'app.
 - Bandeaux de page comme sous Windows : problèmes de copie d'un appareil en orange, alertes de connexion Claude Code et Codex en haut de la page, erreurs de rapport en rouge.
 - Le bandeau de copie d'un appareil s'affiche sur les pages de ses harness, et sur la Vue d'ensemble.
 

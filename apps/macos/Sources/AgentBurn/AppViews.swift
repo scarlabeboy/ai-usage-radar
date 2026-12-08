@@ -510,11 +510,14 @@ struct QuotaPill: View {
   }
 }
 
-/// The settings, in the tabs of the Windows app; General comes back with the themes and the
-/// language, and Accounts holds what the Windows tab does on a Mac.
+/// The settings, in the tabs of the Windows app; Accounts holds what the Windows tab does on a
+/// Mac.
 struct SettingsView: View {
   var body: some View {
     TabView {
+      Form { ThemeSettings() }
+        .formStyle(.grouped)
+        .tabItem { Label("General", systemImage: "gearshape") }
       Form {
         Section("Background") {
           LoginItemSettings()

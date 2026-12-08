@@ -21,3 +21,28 @@ import Testing
   #expect(policies.last == .regular)
   #expect(!AppAppearance(defaults: defaults, applyPolicy: { _ in }).menuBarOnly)
 }
+
+/// The theme of the Windows General tab: the system's by default, remembered, applied to the app.
+@Test @MainActor func theThemeIsRememberedAndApplied() throws {
+  let suite = "AgentBurn.theme.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  var applied: [NSAppearance.Name?] = []
+  let appearance = AppAppearance(defaults: defaults, applyPolicy: { _ in }) {
+    applied.append($0?.name)
+  }
+  #expect(appearance.theme == .system)
+  appearance.apply()
+  #expect(applied == [nil])
+  appearance.theme = .dark
+  #expect(applied.last == .darkAqua)
+  let reopened = AppAppearance(defaults: defaults, applyPolicy: { _ in }) {
+    applied.append($0?.name)
+  }
+  #expect(reopened.theme == .dark)
+  reopened.theme = .light
+  #expect(applied.last == .aqua)
+  defaults.set("purple", forKey: "theme")
+  let unknown = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  #expect(unknown.theme == .system)
+}
