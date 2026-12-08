@@ -27,6 +27,8 @@ pub const NOT_FOUND: &str = "device-not-found";
 pub const UNKNOWN_KIND: &str = "device-unknown-kind";
 pub const TOO_LARGE: &str = "device-too-large";
 pub const UNREADABLE: &str = "device-unreadable";
+/// Stands for a `report-cache.json` that could not be read: not a report, so the page drops it.
+const REPORT_UNREADABLE: &str = "unreadable";
 
 /// The file a folder of `kind` must hold.
 fn mark(kind: &str) -> Result<&'static str, String> {
@@ -91,14 +93,16 @@ fn read_json(path: &Path) -> Result<Option<Value>, String> {
 }
 
 /// The archive files of another AI Usage Radar, as they are: the page checks their content.
-/// `daily-metrics.json` is required; `report-cache.json` only adds the detail of the last scans.
+/// `daily-metrics.json` is required; `report-cache.json` only adds the detail of the last scans,
+/// and when it cannot be read (cut by a copy in progress, too large) it is sent as
+/// `REPORT_UNREADABLE`, which the page flags while it keeps the days.
 /// `modifiedAt`: the latest of their dates, in ms, which tells how fresh the copy is.
 pub fn read_files(folder: &str) -> Result<Value, String> {
     let folder = PathBuf::from(folder);
     let daily_path = folder.join(DAILY);
     let reports_path = folder.join(REPORTS);
     let daily = read_json(&daily_path)?.ok_or_else(|| NOT_FOUND.to_string())?;
-    let reports = read_json(&reports_path)?;
+    let reports = read_json(&reports_path).unwrap_or_else(|_| Some(json!(REPORT_UNREADABLE)));
     let modified_at = [modified_ms(&daily_path), reports.as_ref().and(modified_ms(&reports_path))]
         .into_iter()
         .flatten()
@@ -193,8 +197,13 @@ mod tests {
         let modified = read["modifiedAt"].as_u64().unwrap();
         assert!(modified <= now_ms() + 1000 && modified + 60_000 > now_ms());
 
-        fs::write(folder.join(REPORTS), "not json").unwrap();
-        assert_eq!(read_files(&path), Err(UNREADABLE.to_string()));
+        fs::write(folder.join(REPORTS), r#"{"version":1,"sour"#).unwrap();
+        let read = read_files(&path).unwrap();
+        assert_eq!(read["dailyMetrics"]["version"], 1);
+        assert_eq!(read["reportCache"], REPORT_UNREADABLE);
+        let large = fs::File::create(folder.join(REPORTS)).unwrap();
+        large.set_len(MAX_FILE_BYTES + 1).unwrap();
+        assert_eq!(read_files(&path).unwrap()["reportCache"], REPORT_UNREADABLE);
         fs::write(folder.join(REPORTS), r#"{"version":1,"sources":{}}"#).unwrap();
         assert_eq!(read_files(&path).unwrap()["reportCache"]["version"], 1);
 

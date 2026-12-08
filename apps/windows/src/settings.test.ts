@@ -87,6 +87,25 @@ for (const { raw, icon, window } of trayCases) {
   });
 }
 
+for (const { seen, icon } of [
+  { seen: null, icon: "all" },
+  { seen: '["codex"]', icon: "logo" },
+] as const) {
+  test(`readSettings without saved settings, seen harnesses ${seen}: tray icon ${icon}`, (context) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    context.after(() => {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: { getItem: (key: string) => (key === "abf.seen-harnesses" ? seen : null) },
+    });
+
+    assert.equal(readSettings().trayIcon, icon);
+  });
+}
+
 const damagedCases = [
   { raw: '{"harnessStates":null,"refreshMinutes":"x"}', states: {}, minutes: 10 },
   { raw: '{"harnessStates":["codex"],"refreshMinutes":null}', states: {}, minutes: 10 },

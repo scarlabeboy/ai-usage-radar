@@ -143,7 +143,9 @@ export const REFRESH_CHOICES = [5, 10, 30];
 export function readSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return defaults;
+    // No saved settings and harnesses already seen: an install of 0.10.0 or older whose settings
+    // were never changed, which keeps the logo it had.
+    if (!raw) return localStorage.getItem(SEEN_KEY) === null ? defaults : { ...defaults, trayIcon: "logo" };
     const stored = JSON.parse(raw);
     if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return defaults;
     const { wslEnabled: _old, ...rest } = stored;
