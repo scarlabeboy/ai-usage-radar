@@ -2,8 +2,8 @@
 
 Read `README.md` first for the build, release and runtime notes. This file adds agent rules
 for changes under `apps/windows/`, the Windows desktop app of this fork. The CLI in `rust/`
-comes from Melvynx's Agent Burn and is changed here; `apps/macos/` is Melvynx's macOS app,
-kept for now and not built.
+comes from Melvynx's Agent Burn and is changed here; `apps/macos/` is the macOS app, adapted
+from Melvynx's and built and released on its own (`apps/macos/README.md`).
 
 ## Layout
 
