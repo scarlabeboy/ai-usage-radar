@@ -469,6 +469,11 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   #expect(pc == ["claude"])
   #expect(deviceIssueShown(on: "claude", harnesses: pc))
   #expect(!deviceIssueShown(on: "codex", harnesses: pc))
+  // A copy read without any usage: its notice on the Overview only.
+  let empty = deviceHarnesses(kind: .windows, sources: [])
+  #expect(empty == [])
+  #expect(deviceIssueShown(on: nil, harnesses: empty))
+  #expect(!deviceIssueShown(on: "codex", harnesses: empty))
   let unread = deviceHarnesses(kind: .windows, sources: nil)
   #expect(unread == nil)
   #expect(deviceIssueShown(on: "codex", harnesses: unread))

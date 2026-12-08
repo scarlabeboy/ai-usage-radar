@@ -734,14 +734,14 @@ func mergeReports(_ reports: [SummaryReport]) -> SummaryReport {
 }
 
 /// The harnesses a device has: Hermes alone for a Hermes server, those of its last copy read for
-/// another AI Usage Radar; nil while nothing could be read.
+/// another AI Usage Radar (none for a copy read without usage); nil while nothing could be read.
 func deviceHarnesses(kind: DeviceKind, sources: [DeviceSource]?) -> Set<String>? {
   if kind == .hermes { return ["hermes"] }
-  let found = Set(
-    (sources ?? []).flatMap { source in
+  guard let sources else { return nil }
+  return Set(
+    sources.flatMap { source in
       Array(source.days.keys) + (source.report?.agents.map(\.agent) ?? [])
     })
-  return found.isEmpty ? nil : found
 }
 
 /// A device's copy notice on the Overview, and on a harness page that device has; everywhere while
