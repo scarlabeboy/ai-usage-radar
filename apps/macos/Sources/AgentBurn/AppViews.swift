@@ -746,8 +746,11 @@ private struct AboutSettings: View {
         )
         .font(.system(size: 12)).foregroundStyle(.secondary)
         .multilineTextAlignment(.center).frame(maxWidth: 380)
-        Link(tr("GitHub repository ↗", "Dépôt GitHub ↗"), destination: repository)
-          .buttonStyle(.bordered).controlSize(.regular)
+        // Filled in the accent, as `.btn.primary` on Windows.
+        Link(destination: repository) {
+          Text(tr("GitHub repository ↗", "Dépôt GitHub ↗")).foregroundStyle(BurnTheme.onAccent)
+        }
+        .buttonStyle(.borderedProminent).tint(BurnTheme.radar).controlSize(.regular)
         // Where the app comes from, and whose logos it shows: below, smaller, apart from it.
         VStack(spacing: 8) {
           Text(tr("Origins", "Origines")).font(.system(size: 12, weight: .semibold))
