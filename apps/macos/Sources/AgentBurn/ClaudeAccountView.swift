@@ -92,17 +92,22 @@ struct ClaudeAccountView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       // The plan and its price are in the subscription card, as on Windows.
-      CardHeader(title: harnessName(agent) + " quota", symbol: "rate", tint: tint, brand: agent) {
+      CardHeader(title: tr(harnessName(agent) + " quota", "Quota " + harnessName(agent)), symbol: "rate", tint: tint, brand: agent) {
         HStack(spacing: 12) {
           if resetsBanked > 0 {
             Label(
-              resetsBanked == 1 ? "1 reset banked" : "\(resetsBanked) resets banked",
+              resetsBanked == 1
+                ? tr("1 reset banked", "1 reset en stock")
+                : tr("\(resetsBanked) resets banked", "\(resetsBanked) resets en stock"),
               systemImage: "arrow.counterclockwise"
             )
             .monospacedDigit()
             .padding(.horizontal, 8).padding(.vertical, 3)
             .overlay(Capsule().strokeBorder(BurnTheme.cardStroke))
-            .burnTip("Resets you can use to start the weekly quota again")
+            .burnTip(
+              tr(
+                "Resets you can use to start the weekly quota again",
+                "Resets à utiliser pour repartir sur un quota hebdomadaire neuf"))
           }
           if let latest = weekly ?? session { freshness(latest) }
         }
@@ -112,7 +117,7 @@ struct ClaudeAccountView: View {
       if alert?.state == .ended {
         EmptyView()
       } else if signInExpired {
-        ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
+        ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict())
       } else if let verdict = claudeVerdict(
         // As on Windows, only a live reading of a window still running says where it is going.
         session: session.flatMap { $0.isFresh(at: now) ? $0 : nil },
@@ -128,7 +133,7 @@ struct ClaudeAccountView: View {
         HStack(alignment: .top, spacing: 14) {
           if !layout.sessionless {
             ClaudeLimitPanel(
-              title: "5-hour session", forecast: session,
+              title: tr("5-hour session", "Session 5\u{00A0}h"), forecast: session,
               samples: store.samples(for: sessionQuotaAgent(agent), range: .rte, now: now),
               now: now, tint: tint,
               // A meter with a reset says when it ends; without one, only a recent one counts.
@@ -140,7 +145,8 @@ struct ClaudeAccountView: View {
                 minutes: lastSession?.window.windowMinutes))
           }
           ClaudeLimitPanel(
-            title: monthly ? "Monthly" : "Weekly", forecast: weekly,
+            title: monthly ? tr("Monthly", "Mensuel") : tr("Weekly", "Hebdomadaire"),
+            forecast: weekly,
             samples: store.samples(for: agent, range: .rte, now: now),
             now: now, tint: tint, used: account?.weeklyUsedPercent,
             resetsAt: claudeDate(account?.weeklyResetsAtMs), stale: stale,
@@ -158,8 +164,14 @@ struct ClaudeAccountView: View {
         // As on Windows, where the readings come from and where the curve starts.
         Text(
           store.collectsInBackground
-            ? "Readings are recorded every minute, even when the app is closed; the curve starts at the first reading."
-            : "Readings are recorded while the app is open; the curve starts at the first reading."
+            ? tr(
+              "Readings are recorded every minute, even when the app is closed; the curve starts at the first reading.",
+              "Les relevés sont enregistrés chaque minute, même quand l'application est fermée ; la courbe commence au premier relevé."
+            )
+            : tr(
+              "Readings are recorded while the app is open; the curve starts at the first reading.",
+              "Les relevés sont enregistrés tant que l'application est ouverte ; la courbe commence au premier relevé."
+            )
         )
         .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
         .fixedSize(horizontal: false, vertical: true)
@@ -167,7 +179,10 @@ struct ClaudeAccountView: View {
       if agent == "claude", account == nil, !stale {
         Text(
           store.quotaOffReason
-            ?? "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters."
+            ?? tr(
+              "Live account limits are unavailable. Use Check now with live data enabled to load Claude’s meters.",
+              "Les limites du compte ne sont pas lues en direct. Actualisez avec la lecture en ligne activée pour charger les jauges de Claude."
+            )
         )
         .font(.caption).foregroundStyle(.secondary)
       }
@@ -183,8 +198,8 @@ struct ClaudeAccountView: View {
     }
     .burnTip(
       fresh
-        ? "Live reading · updates every minute"
-        : store.quotaError(for: agent) ?? "Showing the last known reading. Update pending."
+        ? tr("Live reading · updates every minute", "Lecture en direct · mise à jour chaque minute")
+        : store.quotaError(for: agent) ?? lastKnownReadingText
     )
   }
 
@@ -196,13 +211,16 @@ struct ClaudeAccountView: View {
       alignment: .leading, spacing: 14
     ) {
       ForEach(account.scoped) { window in
-        ClaudeMeterRow(title: window.name + " · weekly", used: window.usedPercent, tint: tint)
+        ClaudeMeterRow(
+          title: window.name + tr(" · weekly", " · hebdomadaire"), used: window.usedPercent, tint: tint)
       }
       if showsExtra(account) {
         ClaudeMeterRow(
-          title: "Extra usage", used: extraUsedPercent(account), tint: tint,
+          title: tr("Extra usage", "Usage supplémentaire"), used: extraUsedPercent(account), tint: tint,
           value: account.extraUsedUSD.map { extraRemaining(account, used: $0) },
-          detail: account.extraLimitUSD.map { "of " + currency($0) + " limit" })
+          detail: account.extraLimitUSD.map {
+            tr("of " + currency($0) + " limit", "sur une limite de " + currency($0))
+          })
       }
     }
   }
@@ -249,20 +267,27 @@ func quotaStaleVerdict(observedAt: Date, now: Date, failure: String?) -> ClaudeV
       ? .appDateTime.weekday(.abbreviated).hour().minute() : .appDateTime.hour().minute())
   let cause = failure.map { $0.hasSuffix(".") ? $0 : $0 + "." }
   return ClaudeVerdict(
-    atRisk: false, headline: "No longer live.",
-    detail: "Read at \(clock) · \(quotaDurationLabel(age)) ago. "
-      + (cause.map { "Last read failed: " + $0 }
-        ?? "The figures and the projection will update with the next read."),
+    atRisk: false, headline: tr("No longer live.", "Plus en direct."),
+    detail: tr(
+      "Read at \(clock) · \(quotaDurationLabel(age)) ago. ",
+      "Relevé de \(clock) · il y a \(quotaDurationLabel(age)). ")
+      + (cause.map { tr("Last read failed: ", "Dernière lecture ratée : ") + $0 }
+        ?? tr(
+          "The figures and the projection will update with the next read.",
+          "Les chiffres et la projection seront remis à jour à la prochaine lecture.")),
     stale: true)
 }
 
 /// When renewal is allowed, the CLI renews an expired Claude Code token itself; this verdict
 /// means Anthropic refused the refresh token, so only `/login` in `claude` recovers.
-let claudeSignInExpiredVerdict = ClaudeVerdict(
-  atRisk: true, headline: "Claude Code sign-in expired.",
-  detail:
-    "Anthropic refused to renew the sign-in. Run claude in Terminal and use /login. Showing the last saved readings."
-)
+func claudeSignInExpiredVerdict() -> ClaudeVerdict {
+  ClaudeVerdict(
+    atRisk: true, headline: tr("Claude Code sign-in expired.", "Connexion Claude Code expirée."),
+    detail: tr(
+      "Anthropic refused to renew the sign-in. Run claude in Terminal and use /login. Showing the last saved readings.",
+      "Anthropic a refusé de renouveler la connexion. Lancez claude dans le Terminal puis /login. Les derniers relevés enregistrés restent affichés."
+    ))
+}
 
 /// Session run-outs come first because they lock you out soonest. The weekly or monthly banners
 /// are the Windows app's (`QuotaSection`): when the limit will be reached and the pace that lasts,
@@ -270,35 +295,52 @@ let claudeSignInExpiredVerdict = ClaudeVerdict(
 func claudeVerdict(
   session: Forecast?, weekly: Forecast?, now: Date, monthly: Bool = false
 ) -> ClaudeVerdict? {
-  if let session, let verdict = claudeRunOutVerdict(session, name: "Session", now: now) {
+  if let session, let verdict = claudeRunOutVerdict(session, now: now) {
     return verdict
   }
   guard let weekly else { return nil }
   let reset = quotaBannerDay(weekly.reset, now: now)
   if weekly.remaining <= 0 {
     return ClaudeVerdict(
-      atRisk: true, headline: "\(monthly ? "Monthly" : "Weekly") limit reached.",
-      detail: "It resets \(reset).")
+      atRisk: true,
+      headline: monthly
+        ? tr("Monthly limit reached.", "Limite mensuelle atteinte.")
+        : tr("Weekly limit reached.", "Limite hebdomadaire atteinte."),
+      detail: tr("It resets \(reset).", "Reset \(reset)."))
   }
   let pace = advisedPace(weekly)
-  let perDay = percentText(pace.percent.formatted(.appNumber.precision(.fractionLength(1)))) + "/day"
+  let perDay =
+    percentText(pace.percent.formatted(.appNumber.precision(.fractionLength(1))))
+    + tr("/day", "/jour")
   if weekly.projectedEnd < weekly.reset {
     let empty = quotaBannerDay(weekly.projectedEnd, now: now)
     return ClaudeVerdict(
       atRisk: true,
-      headline: "The \(monthly ? "monthly" : "weekly") limit will be reached ≈ \(empty).",
+      headline: monthly
+        ? tr(
+          "The monthly limit will be reached ≈ \(empty).",
+          "La limite mensuelle sera atteinte ≈ \(empty).")
+        : tr(
+          "The weekly limit will be reached ≈ \(empty).",
+          "La limite hebdomadaire sera atteinte ≈ \(empty)."),
       detail: pace.perDay
-        ? "Stay under \(perDay) to last until the reset (\(reset))."
-        : "\(wholePercent(pace.percent)) left to last until the reset (\(reset)).")
+        ? tr(
+          "Stay under \(perDay) to last until the reset (\(reset)).",
+          "Restez sous \(perDay) pour tenir jusqu'au reset (\(reset)).")
+        : tr(
+          "\(wholePercent(pace.percent)) left to last until the reset (\(reset)).",
+          "Il reste \(wholePercent(pace.percent)) pour tenir jusqu'au reset (\(reset))."))
   }
   // As on Windows, on track only says what a projection shows: none yet right after a reset, and
   // less than half a point left at the reset is no longer on track.
   guard weekly.projectedUse != nil, weekly.projectedRemaining >= 0.5 else { return nil }
   return ClaudeVerdict(
-    atRisk: false, headline: "On track.",
-    detail:
-      "At the current pace, ≈ \(wholePercent(weekly.projectedRemaining)) will be left at the reset (\(reset))."
-      + (pace.perDay ? " You can use up to \(perDay)." : ""))
+    atRisk: false, headline: tr("On track.", "Dans les temps."),
+    detail: tr(
+      "At the current pace, ≈ \(wholePercent(weekly.projectedRemaining)) will be left at the reset (\(reset)).",
+      "Au rythme actuel, il restera ≈ \(wholePercent(weekly.projectedRemaining)) au reset (\(reset)).")
+      + (pace.perDay
+        ? tr(" You can use up to \(perDay).", " Vous pouvez monter jusqu'à \(perDay).") : ""))
 }
 
 /// As `formatDay` in the Windows app: six days away or more, a weekday alone would read as the
@@ -322,22 +364,29 @@ private func wholePercent(_ value: Double) -> String {
   percentText(value.formatted(.appNumber.precision(.fractionLength(0))))
 }
 
-private func claudeRunOutVerdict(_ forecast: Forecast, name: String, now: Date) -> ClaudeVerdict? {
+private func claudeRunOutVerdict(_ forecast: Forecast, now: Date) -> ClaudeVerdict? {
   let reset = quotaChartEdgeLabel(forecast.reset, isStart: false, forecast: forecast)
   if forecast.remaining <= 0 {
     return ClaudeVerdict(
-      atRisk: true, headline: "\(name) reached.", detail: "It resets \(reset).")
+      atRisk: true, headline: tr("Session reached.", "Session épuisée."),
+      detail: tr("It resets \(reset).", "Reset \(reset)."))
   }
   guard forecast.projectedEnd < forecast.reset else { return nil }
   let empty = quotaChartEdgeLabel(forecast.projectedEnd, isStart: false, forecast: forecast)
   let left = max(60, forecast.reset.timeIntervalSince(max(now, forecast.observedAt)))
   let pace =
     forecast.duration <= 86_400
-    ? "Slow to \(quotaRateText(forecast.remaining / (left / 3_600)))/h"
-    : "Keep under \(quotaRateText(forecast.remaining / (left / 86_400)))/day"
+    ? tr(
+      "Slow to \(quotaRateText(forecast.remaining / (left / 3_600)))/h",
+      "Ralentissez à \(quotaRateText(forecast.remaining / (left / 3_600)))/h")
+    : tr(
+      "Keep under \(quotaRateText(forecast.remaining / (left / 86_400)))/day",
+      "Restez sous \(quotaRateText(forecast.remaining / (left / 86_400)))/jour")
   return ClaudeVerdict(
-    atRisk: true, headline: "\(name) runs out ≈ \(empty).",
-    detail: "\(pace) to last until the \(reset) reset.")
+    atRisk: true,
+    headline: tr("Session runs out ≈ \(empty).", "La session sera épuisée ≈ \(empty)."),
+    detail: tr(
+      "\(pace) to last until the \(reset) reset.", "\(pace) pour tenir jusqu'au reset de \(reset)."))
 }
 
 private func quotaRateText(_ value: Double) -> String {
@@ -440,8 +489,9 @@ struct ClaudeLimitPanel: View {
       if stale {
         Image(systemName: "clock.badge.exclamationmark")
           .font(.system(size: 11)).foregroundStyle(.orange)
-          .burnTip("Showing the last known reading. Update pending.")
-          .accessibilityLabel("Last known reading; update pending")
+          .burnTip(lastKnownReadingText)
+          .accessibilityLabel(
+            tr("Last known reading; update pending", "Dernier relevé connu ; mise à jour en attente"))
       }
       navigation
       Spacer(minLength: 8)
@@ -452,14 +502,16 @@ struct ClaudeLimitPanel: View {
   @ViewBuilder private var navigation: some View {
     if !cycles.isEmpty {
       HStack(spacing: 0) {
-        navigationButton("chevron.left", label: "Previous window", enabled: older != nil) {
+        navigationButton(
+          "chevron.left", label: tr("Previous window", "Fenêtre précédente"), enabled: older != nil) {
           shownEnd = older?.end
         }
-        navigationButton("chevron.right", label: "Next window", enabled: shown != nil) {
+        navigationButton(
+          "chevron.right", label: tr("Next window", "Fenêtre suivante"), enabled: shown != nil) {
           shownEnd = newer?.end
         }
         if shown != nil {
-          Button("Current") { shownEnd = nil }
+          Button(tr("Current", "Actuelle")) { shownEnd = nil }
             .buttonStyle(.borderless).font(.system(size: 11, weight: .semibold))
             .padding(.leading, 4)
         }
@@ -491,7 +543,7 @@ struct ClaudeLimitPanel: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(quotaPercentText(cycle.forecast.remaining))
           .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
-        Text("left at the last reading").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
+        Text(tr("left at the last reading", "restants au dernier relevé")).font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
       }
       .lineLimit(1).minimumScaleFactor(0.7)
       .accessibilityElement(children: .combine)
@@ -512,11 +564,11 @@ struct ClaudeLimitPanel: View {
             .contentTransition(.numericText()).animation(.snappy, value: remaining)
             // As Windows' idle card: the full share is a default, not a reading.
             .opacity(idle && forecast == nil ? 0.55 : 1)
-          Text("left").font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
+          Text(tr("left", "restants")).font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title) remaining")
+        .accessibilityLabel(tr("\(title) remaining", "\(title) restant"))
         Spacer(minLength: 8)
         if let paceDelta { ClaudePaceBadge(delta: paceDelta) }
       }
@@ -526,7 +578,7 @@ struct ClaudeLimitPanel: View {
         forecast: forecast, samples: samples, color: tint, range: .rte, now: now,
         height: 150, idleBadge: false, minimal: true)
     } else if idle {
-      IdleQuotaChart(note: "Starts with your first message.")
+      IdleQuotaChart(note: tr("Starts with your first message.", "Démarre dès votre premier message."))
     } else {
       placeholder
     }
@@ -534,21 +586,21 @@ struct ClaudeLimitPanel: View {
 
   @ViewBuilder private var resetText: some View {
     if idle, forecast == nil {
-      Text("No session running")
+      Text(tr("No session running", "Pas de session en cours"))
         .font(.system(size: 12)).foregroundStyle(BurnTheme.muted).lineLimit(1).fixedSize()
     } else if let reset {
       Group {
         if hasReset {
           Text("Reset")
         } else {
-          Text("Resets in ")
+          Text(tr("Resets in ", "Reset dans "))
             + Text(quotaDurationLabel(reset.timeIntervalSince(now)))
             .fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
         }
       }
       .font(.system(size: 12)).foregroundStyle(BurnTheme.muted).monospacedDigit()
       .lineLimit(1).fixedSize()
-      .burnTip("Resets " + quotaDateCompact(reset))
+      .burnTip(tr("Resets ", "Reset ") + quotaDateCompact(reset))
     }
   }
 
@@ -558,8 +610,12 @@ struct ClaudeLimitPanel: View {
       if let remaining { ShareBar(value: remaining / 100, tint: tint, height: 6) }
       Text(
         hasReset
-          ? "Limit reset. A new window starts with your next request."
-          : "The chart appears after the next live reading."
+          ? tr(
+            "Limit reset. A new window starts with your next request.",
+            "Limite remise à zéro. Une nouvelle fenêtre démarre à votre prochaine requête.")
+          : tr(
+            "The chart appears after the next live reading.",
+            "Le graphique apparaît après le prochain relevé en direct.")
       )
       .font(.system(size: 11)).foregroundStyle(BurnTheme.muted)
       Spacer(minLength: 0)
@@ -580,14 +636,19 @@ struct ClaudePaceBadge: View {
       .padding(.horizontal, 8).padding(.vertical, 4)
       .background(tone.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
       .fixedSize()
-      .burnTip("Remaining now minus an even pace until reset.")
+      .burnTip(
+        tr(
+          "Remaining now minus an even pace until reset.",
+          "Restant actuel moins un rythme régulier jusqu'au reset."))
   }
 }
 
 func claudePaceText(_ delta: Double) -> String {
-  if abs(delta) < 0.05 { return "On pace" }
+  if abs(delta) < 0.05 { return tr("On pace", "Au rythme") }
   let magnitude = abs(delta).formatted(.appNumber.precision(.fractionLength(0...1)))
-  return delta > 0 ? "+\(magnitude) pts ahead" : "−\(magnitude) pts behind"
+  return delta > 0
+    ? tr("+\(magnitude) pts ahead", "+\(magnitude) pts d'avance")
+    : tr("−\(magnitude) pts behind", "−\(magnitude) pts de retard")
 }
 
 /// Model-scoped limits and extra usage: title, optional detail, a thin bar and the value.
@@ -621,7 +682,7 @@ struct ClaudeMeterRow: View {
           Text(value).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
         } else {
           Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
-            .foregroundStyle(BurnTheme.ink) + Text(" left").foregroundStyle(BurnTheme.muted)
+            .foregroundStyle(BurnTheme.ink) + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted)
         }
       }
       .font(.system(size: 13)).monospacedDigit()
@@ -649,7 +710,8 @@ func extraUsedPercent(_ account: ClaudeAccount) -> Double? {
 }
 
 func extraRemaining(_ account: ClaudeAccount, used: Double) -> String {
-  account.extraLimitUSD.map { currency(max(0, $0 - used)) + " left" } ?? currency(used) + " used"
+  account.extraLimitUSD.map { currency(max(0, $0 - used)) + tr(" left", " restants") }
+    ?? currency(used) + tr(" used", " utilisés")
 }
 
 /// A closed quota cycle as recorded: its window, its readings and its last reading.

@@ -420,42 +420,59 @@ enum QuotaMeterStyle {
   case weekly, promotionalCredits
   var title: String {
     switch self {
-    case .weekly: "Weekly quota"
-    case .promotionalCredits: "Promotional credits"
+    case .weekly: tr("Weekly quota", "Quota hebdomadaire")
+    case .promotionalCredits: tr("Promotional credits", "Crédits promotionnels")
     }
   }
   var remainingCaption: String {
     switch self {
-    case .weekly: "Weekly remaining"
-    case .promotionalCredits: "Credits remaining"
+    case .weekly: tr("Weekly remaining", "Restant cette semaine")
+    case .promotionalCredits: tr("Credits remaining", "Crédits restants")
     }
   }
   var resetTitle: String {
     switch self {
-    case .weekly: "Reset in"
-    case .promotionalCredits: "Expires in"
+    case .weekly: tr("Reset in", "Reset dans")
+    case .promotionalCredits: tr("Expires in", "Expire dans")
     }
   }
   var resetHelp: String {
     switch self {
-    case .weekly: "Time left in this weekly limit window."
-    case .promotionalCredits: "Time left before promotional credits expire."
+    case .weekly:
+      tr("Time left in this weekly limit window.", "Temps restant dans cette fenêtre de limite hebdomadaire.")
+    case .promotionalCredits:
+      tr(
+        "Time left before promotional credits expire.",
+        "Temps restant avant l'expiration des crédits promotionnels.")
     }
   }
   var usedHelp: String {
     switch self {
     case .weekly:
-      "The current weekly limit started at this time. Used percent is measured against that full limit."
+      tr(
+        "The current weekly limit started at this time. Used percent is measured against that full limit.",
+        "La limite hebdomadaire en cours a démarré à cette heure. La part utilisée est mesurée sur cette limite entière."
+      )
     case .promotionalCredits:
-      "Used percent is measured against the promotional credit grant. The window runs until those credits expire."
+      tr(
+        "Used percent is measured against the promotional credit grant. The window runs until those credits expire.",
+        "La part utilisée est mesurée sur les crédits promotionnels accordés. La fenêtre court jusqu'à leur expiration."
+      )
     }
   }
   var chartResetLabel: String {
     switch self {
     case .weekly: "Reset"
-    case .promotionalCredits: "Expires"
+    case .promotionalCredits: tr("Expires", "Expiration")
     }
   }
+}
+
+/// The help of a quota no longer live, while its next reading is awaited.
+var lastKnownReadingText: String {
+  tr(
+    "Showing the last known reading. Update pending.",
+    "Dernier relevé connu affiché. Mise à jour en attente.")
 }
 
 struct HarnessModel: Codable, Identifiable, Sendable {
@@ -517,11 +534,11 @@ enum QuotaChartRange: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var label: String {
     switch self {
-    case .rte: "Until reset"
-    case .rtd: "Reset to today"
-    case .today: "Today"
-    case .week: "Last 7 days"
-    case .month: "Last 30 days"
+    case .rte: tr("Until reset", "Jusqu'au reset")
+    case .rtd: tr("Reset to today", "Du reset à aujourd'hui")
+    case .today: tr("Today", "Aujourd'hui")
+    case .week: tr("Last 7 days", "7 derniers jours")
+    case .month: tr("Last 30 days", "30 derniers jours")
     }
   }
   var connectsRecordedGaps: Bool { true }
@@ -760,10 +777,11 @@ private func quotaChartDeltaPoints(samples: [QuotaSample], forecast: Forecast)
 
 func quotaChartDeltaText(_ delta: Double?) -> String? {
   guard let delta else { return nil }
-  if abs(delta) < 0.05 { return "On pace" }
-  let magnitude = abs(delta).formatted(.appNumber.precision(.fractionLength(1)))
+  if abs(delta) < 0.05 { return tr("On pace", "Au rythme") }
+  let magnitude = percentText(abs(delta).formatted(.appNumber.precision(.fractionLength(1))))
   return delta > 0
-    ? "+\(percentText(magnitude)) ahead" : "−\(percentText(magnitude)) behind"
+    ? tr("+\(magnitude) ahead", "+\(magnitude) d'avance")
+    : tr("−\(magnitude) behind", "−\(magnitude) de retard")
 }
 
 func quotaChartStep(from date: Date, forward: Bool, marks: [Date], domain: ClosedRange<Date>)
@@ -871,8 +889,8 @@ func quotaTimeLeft(_ forecast: Forecast, now: Date) -> String {
   let seconds = max(0, forecast.reset.timeIntervalSince(min(now, forecast.reset)))
   let days = Int(seconds / 86_400)
   let hours = Int((seconds - Double(days) * 86_400) / 3_600)
-  if days > 0 && hours > 0 { return "\(days)d \(hours)h" }
-  if days > 0 { return "\(days)d" }
+  if days > 0 && hours > 0 { return tr("\(days)d \(hours)h", "\(days)\u{00A0}j \(hours)\u{00A0}h") }
+  if days > 0 { return tr("\(days)d", "\(days)\u{00A0}j") }
   if hours > 0 { return "\(hours)h" }
   return "<1h"
 }

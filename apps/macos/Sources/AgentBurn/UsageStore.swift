@@ -170,8 +170,14 @@ final class UsageStore {
   /// Why no quota is read, in the words of the Windows app; nil while quotas are read.
   var quotaOffReason: String? {
     offline
-      ? "Quota not read: offline mode is on (Settings › Data)."
-      : quotas ? nil : "Quota not read: quota reading is off (Settings › Accounts)."
+      ? tr(
+        "Quota not read: offline mode is on (Settings › Data).",
+        "Quota non lu : mode hors ligne activé (Réglages › Données).")
+      : quotas
+        ? nil
+        : tr(
+          "Quota not read: quota reading is off (Settings › Accounts).",
+          "Quota non lu : la lecture des quotas est désactivée (Réglages › Comptes).")
   }
   var refreshMinutes: Int { didSet { defaults.set(refreshMinutes, forKey: "refreshMinutes") } }
   /// What the menu bar shows beside the logo, as the notification-area icon on Windows.

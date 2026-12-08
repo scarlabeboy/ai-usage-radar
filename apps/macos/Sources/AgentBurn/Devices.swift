@@ -181,10 +181,13 @@ enum DeviceError: Error, Equatable, Sendable {
   /// Said on the device when its copy cannot be read.
   var problem: String {
     switch self {
-    case .notFound: "no copy found in its folder."
-    case .unknownFormat: "copy of an unknown format; update both apps."
-    case .tooLarge: "a file of the copy is over 20 MB."
-    default: "the copy could not be read."
+    case .notFound: tr("no copy found in its folder.", "copie introuvable dans son dossier.")
+    case .unknownFormat:
+      tr(
+        "copy of an unknown format; update both apps.",
+        "copie d'un format inconnu ; mettez à jour les deux applications.")
+    case .tooLarge: tr("a file of the copy is over 20 MB.", "un fichier de la copie dépasse 20 Mo.")
+    default: tr("the copy could not be read.", "la copie n'a pas pu être lue.")
     }
   }
 }

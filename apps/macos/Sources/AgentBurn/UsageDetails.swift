@@ -56,7 +56,10 @@ struct QuotaSummary: View {
       remainingLabel
       if let paceText {
         StatusBadge(text: paceText, color: paceColor)
-          .burnTip("Recorded remaining minus even pace at the latest reading.")
+          .burnTip(
+            tr(
+              "Recorded remaining minus even pace at the latest reading.",
+              "Restant relevé moins un rythme régulier, au dernier relevé."))
       }
       remainingBar
     }
@@ -70,7 +73,10 @@ struct QuotaSummary: View {
         VStack(alignment: .trailing, spacing: 6) {
           if let paceText {
             StatusBadge(text: paceText, color: paceColor)
-              .burnTip("Recorded remaining minus even pace at the latest reading.")
+              .burnTip(
+            tr(
+              "Recorded remaining minus even pace at the latest reading.",
+              "Restant relevé moins un rythme régulier, au dernier relevé."))
           }
           Text("\(style.resetTitle) \(quotaTimeLeft(forecast, now: now))")
             .font(.system(size: 12))
@@ -87,7 +93,7 @@ struct QuotaSummary: View {
               .font(.system(size: 12, weight: .medium))
               .foregroundStyle(BurnTheme.ink)
               .lineLimit(1)
-              .burnTip("Codex rate-limit resets you can redeem now.")
+              .burnTip(tr("Codex rate-limit resets you can redeem now.", "Resets de limite Codex utilisables maintenant."))
           }
         }
         .accessibilityElement(children: .combine)
@@ -117,23 +123,25 @@ struct QuotaSummary: View {
           .lineLimit(1)
           .minimumScaleFactor(0.7)
         if !compact {
-          Text("remaining").font(.system(size: 13)).foregroundStyle(muted).fixedSize()
+          Text(tr("remaining", "restants")).font(.system(size: 13)).foregroundStyle(muted).fixedSize()
         }
       }
     }
     .burnTip(
-      "Updated \(forecast.observedAt.formatted(.appDateTime.month(.abbreviated).day().hour().minute().second()))"
+      tr("Updated ", "Mis à jour le ")
+        + forecast.observedAt.formatted(
+          .appDateTime.month(.abbreviated).day().hour().minute().second())
     )
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("Remaining quota")
+    .accessibilityLabel(tr("Remaining quota", "Quota restant"))
     .accessibilityValue(quotaChartPercentLabel(forecast.remaining))
   }
 
   @ViewBuilder private var staleMark: some View {
     Image(systemName: "clock.badge.exclamationmark")
       .foregroundStyle(.orange)
-      .burnTip(staleHelp ?? "Showing the last known reading. Update pending.")
-      .accessibilityLabel("Last known quota; update pending")
+      .burnTip(staleHelp ?? lastKnownReadingText)
+      .accessibilityLabel(tr("Last known quota; update pending", "Dernier quota connu ; mise à jour en attente"))
   }
 
   /// Weekday reads faster than a date inside one window; beyond six days it would be ambiguous.
@@ -150,32 +158,40 @@ struct QuotaSummary: View {
         detail: resetDetail,
         help: "\(style.resetHelp) \(quotaDateText(forecast.reset)).")
       row(
-        "Used",
+        tr("Used", "Utilisé"),
         "\(percentText(quotaUsedPercent(forecast).formatted(.appNumber.precision(.fractionLength(1)))))",
-        detail: "since \(quotaDayLabel(forecast.start))",
+        detail: tr("since ", "depuis le ") + quotaDayLabel(forecast.start),
         help: style.usedHelp
       )
       row(
-        "Daily",
-        "\(percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1)))))\u{00A0}/ day",
-        help: "Remaining quota divided by the time until reset.")
+        tr("Daily", "Par jour"),
+        percentText(forecast.dailyAllowance.formatted(.appNumber.precision(.fractionLength(1))))
+          + tr("\u{00A0}/ day", "\u{00A0}/ jour"),
+        help: tr(
+          "Remaining quota divided by the time until reset.",
+          "Quota restant divisé par le temps jusqu'au reset."))
       if let dollars = quotaDollarsPerPercentLabel(rates?.dollarsPerPercent) {
         row(
-          "Avg $ / %", dollars,
+          tr("Avg $ / %", "$ moyen / %"), dollars,
           detail: quotaTokensPerUnitLabel(rates?.tokensPerDollar, unit: "$"),
           help:
-            "API-equivalent spend this cycle divided by used quota percent. Tokens / $ uses logged tokens for the same days, or the last 30 days of model usage when cycle tokens are missing."
+            tr(
+              "API-equivalent spend this cycle divided by used quota percent. Tokens / $ uses logged tokens for the same days, or the last 30 days of model usage when cycle tokens are missing.",
+              "Dépense équivalente API de ce cycle divisée par la part de quota utilisée. Tokens / $ prend les tokens journalisés des mêmes jours, ou les 30 derniers jours d'usage des modèles si ceux du cycle manquent."
+            )
         )
       } else if let tokensPer = quotaTokensPerUnitLabel(rates?.tokensPerDollar, unit: "$") {
         row(
-          "Avg tokens / $", tokensPer,
-          help: "Logged tokens divided by API-equivalent spend.")
+          tr("Avg tokens / $", "Tokens moyens / $"), tokensPer,
+          help: tr(
+            "Logged tokens divided by API-equivalent spend.",
+            "Tokens journalisés divisés par la dépense équivalente API."))
       }
       if let available = availableResets {
         row(
           "Resets", "\(available)",
-          detail: "banked",
-          help: "Codex rate-limit resets you can redeem now.")
+          detail: tr("banked", "en stock"),
+          help: tr("Codex rate-limit resets you can redeem now.", "Resets de limite Codex utilisables maintenant."))
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 9)
@@ -453,7 +469,7 @@ struct SourceUsageView: View {
               stale: !forecast.isFresh(at: store.quotaCheckDate)
                 || store.quotaError(for: "cursor") != nil,
               staleHelp: store.quotaError(for: "cursor")
-                ?? "Showing the last known reading. Update pending.",
+                ?? lastKnownReadingText,
               compact: compact,
               rates: store.blendRates(for: "cursor"),
               style: .promotionalCredits)
@@ -582,14 +598,18 @@ struct QuotaChartRangePicker: View {
   @Binding var range: QuotaChartRange
   var width: CGFloat = 132
   var body: some View {
-    Picker("Quota chart range", selection: $range) {
+    Picker(tr("Quota chart range", "Plage du graphique de quota"), selection: $range) {
       ForEach(QuotaChartRange.allCases) { range in Text(range.label).tag(range) }
     }
     .labelsHidden()
     .pickerStyle(.menu)
     .controlSize(.small)
-    .frame(width: width)
-    .burnTip("Changes only the weekly quota chart. Spend period stays independent.")
-    .accessibilityLabel("Quota chart range")
+    // Wider in French: "Du reset à aujourd'hui" is longer than any English range.
+    .frame(width: Lang.current == .fr ? width + 30 : width)
+    .burnTip(
+      tr(
+        "Changes only the weekly quota chart. Spend period stays independent.",
+        "Ne change que le graphique du quota hebdomadaire. La période des dépenses reste indépendante."))
+    .accessibilityLabel(tr("Quota chart range", "Plage du graphique de quota"))
   }
 }

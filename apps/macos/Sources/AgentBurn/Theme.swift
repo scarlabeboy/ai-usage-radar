@@ -208,13 +208,15 @@ struct RefreshFooter: View {
         }
         Spacer(minLength: 8)
         if store.offline {
-          Text(tr("Offline", "Hors ligne")).fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
-            .padding(.horizontal, 8)
-            .overlay(Capsule().strokeBorder(BurnTheme.line))
-            .burnTip(
-              tr(
-                "No network call: quotas and updates paused (Settings › Data)",
-                "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Données)"))
+          Text(tr("Offline", "Hors ligne")).fixedSize().fontWeight(.semibold).foregroundStyle(
+            BurnTheme.ink
+          )
+          .padding(.horizontal, 8)
+          .overlay(Capsule().strokeBorder(BurnTheme.line))
+          .burnTip(
+            tr(
+              "No network call: quotas and updates paused (Settings › Data)",
+              "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Données)"))
         }
         Text(bundleVersionText())
           .monospacedDigit().fixedSize()
@@ -428,8 +430,10 @@ struct MetricTile: View {
     VStack(alignment: .leading, spacing: compact ? 6 : 8) {
       HStack(spacing: 7) {
         if let symbol { IconBadge(symbol: symbol, tint: tint, size: compact ? 18 : 20) }
+        // Shrinks a little rather than cut a longer French title ("Valeur mensuelle estimée").
         Text(title).font(.system(size: compact ? 11 : 12, weight: .medium))
           .foregroundStyle(compact ? BurnTheme.quotaMuted : BurnTheme.muted).lineLimit(1)
+          .minimumScaleFactor(0.85)
       }
       Text(value)
         .font(.system(size: compact ? 21 : 24, weight: .semibold, design: .rounded))

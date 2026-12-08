@@ -508,12 +508,15 @@ func quotaPercentText(_ value: Double) -> String {
   percentText(value.formatted(.appNumber.precision(.fractionLength(0...1))))
 }
 
-/// "2h 22m", "45m", or "1d 4h" for spans longer than a day.
+/// "2h 22m", "45m", or "1d 4h" for spans longer than a day ("1 j 4 h" in French, as Windows).
 func quotaDurationLabel(_ seconds: TimeInterval) -> String {
   let minutes = Int(max(0, seconds) / 60)
   let days = minutes / 1_440
   let hours = minutes % 1_440 / 60
-  if days > 0 { return hours > 0 ? "\(days)d \(hours)h" : "\(days)d" }
+  if days > 0 {
+    return hours > 0
+      ? tr("\(days)d \(hours)h", "\(days)\u{00A0}j \(hours)\u{00A0}h") : tr("\(days)d", "\(days)\u{00A0}j")
+  }
   if hours > 0 { return String(format: "%dh %02dm", hours, minutes % 60) }
   return "\(minutes)m"
 }

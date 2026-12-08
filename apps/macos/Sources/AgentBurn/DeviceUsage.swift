@@ -35,8 +35,11 @@ func copiedDateText(_ date: Date) -> String {
 func copyIssueText(name: String, issue: CopyIssue) -> String {
   switch issue {
   case .late(let date):
-    "\(name): last copied \(copiedDateText(date)), more than 2 days ago. Its figures stop there; copy its files to its folder again."
-  case .problem(let problem): "\(name): \(problem.problem)"
+    tr(
+      "\(name): last copied \(copiedDateText(date)), more than 2 days ago. Its figures stop there; copy its files to its folder again.",
+      "\(name) : dernière copie du \(copiedDateText(date)), il y a plus de 2 jours. Ses chiffres s'arrêtent là ; refaites une copie dans son dossier."
+    )
+  case .problem(let problem): tr("\(name): ", "\(name) : ") + problem.problem
   }
 }
 

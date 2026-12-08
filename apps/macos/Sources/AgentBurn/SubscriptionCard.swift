@@ -42,29 +42,39 @@ struct SubscriptionCard: View {
 
   private var card: some View {
     VStack(alignment: .leading, spacing: 14) {
-      CardHeader(title: "Subscription", symbol: "subscription", tint: BurnTheme.subscription) {
+      CardHeader(title: tr("Subscription", "Abonnement"), symbol: "subscription", tint: BurnTheme.subscription) {
         Text(chip)
           .monospacedDigit().foregroundStyle(BurnTheme.ink)
           .padding(.horizontal, 10).padding(.vertical, 4)
           .overlay(Capsule().strokeBorder(BurnTheme.cardStroke))
       }
       if forecast == nil {
-        note("Figures are hidden while the quota is not read.")
+        note(tr("Figures are hidden while the quota is not read.", "Chiffres masqués tant que le quota n'est pas lu."))
       } else {
         if agent == "claude", !known {
           note(
-            "The plan could not be detected: it is read from the Claude Code sign-in (claude command) of this Mac."
+            tr(
+              "The plan could not be detected: it is read from the Claude Code sign-in (claude command) of this Mac.",
+              "Le forfait n'a pas pu être détecté : il est lu dans la connexion de Claude Code (commande claude) de ce Mac."
+            )
           )
         }
         if let plan, plan.estimate == nil {
           note(
             (forecast?.window.usedPercent ?? 0) > 0
-              ? "Value is unavailable for now: it comes back with the next scan."
-              : "Value is worked out once the quota starts being used.")
+              ? tr(
+                "Value is unavailable for now: it comes back with the next scan.",
+                "Valeur indisponible pour l'instant : elle revient au prochain scan.")
+              : tr(
+                "Value is worked out once the quota starts being used.",
+                "Valeur calculée dès que le quota commence à être utilisé."))
         }
         stats
       }
-      note("The spend shown is an API equivalent, not your subscription bill.")
+      note(
+        tr(
+          "The spend shown is an API equivalent, not your subscription bill.",
+          "La dépense affichée est un équivalent API, pas votre facture d'abonnement."))
     }
     .burnCard(padding: 16)
   }
@@ -74,10 +84,10 @@ struct SubscriptionCard: View {
 
   /// "Codex · Plus · $20.00/month"; a free plan says so by its name, without a price of 0.
   private var chip: String {
-    guard forecast != nil else { return harnessName(agent) + " · plan not read" }
+    guard forecast != nil else { return harnessName(agent) + tr(" · plan not read", " · forfait non lu") }
     return [
-      harnessName(agent), known ? plan?.plan : "unknown plan",
-      plan?.pricePerMonth.flatMap { $0 > 0 ? currency($0) + "/month" : nil },
+      harnessName(agent), known ? plan?.plan : tr("unknown plan", "forfait inconnu"),
+      plan?.pricePerMonth.flatMap { $0 > 0 ? currency($0) + tr("/month", "/mois") : nil },
     ].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -85,29 +95,33 @@ struct SubscriptionCard: View {
     HStack(alignment: .top, spacing: 16) {
       if let estimate = plan?.estimate {
         MetricTile(
-          title: "Value / plan price", value: valueText(estimate),
-          detail: "Estimated monthly usage ÷ price", detailLines: 2)
+          title: tr("Value / plan price", "Valeur / prix du forfait"), value: valueText(estimate),
+          detail: tr("Estimated monthly usage ÷ price", "Usage mensuel estimé ÷ prix"), detailLines: 2)
         Divider()
         MetricTile(
-          title: "Estimated monthly value", value: currency(estimate.monthlyValue),
-          detail: "API equivalent", detailLines: 2)
+          title: tr("Estimated monthly value", "Valeur mensuelle estimée"),
+          value: currency(estimate.monthlyValue),
+          detail: tr("API equivalent", "Équivalent API"), detailLines: 2)
         Divider()
       }
       if let forecast, quotaProjectable(forecast.window) {
         MetricTile(
-          title: "Projected use",
+          title: tr("Projected use", "Consommation projetée"),
           value: percentText(
             quotaProjectedUse(forecast.window).formatted(.appNumber.precision(.fractionLength(0)))),
-          detail: stale ? "Last reading" : "Of the quota, at the current pace", detailLines: 2
+          detail: stale ? tr("Last reading", "Dernier relevé") : tr("Of the quota, at the current pace", "Du quota, au rythme actuel"),
+          detailLines: 2
         )
         .opacity(stale ? 0.55 : 1)
         Divider()
       } else if plan?.estimate != nil {
         MetricTile(
-          title: "Projected use", value: "too early",
-          detail:
+          title: tr("Projected use", "Consommation projetée"), value: tr("too early", "trop tôt"),
+          detail: tr(
             "Projected once \(percentText("10")) of the window has passed or \(percentText("10")) of the quota is used",
-          detailLines: 2)
+            "Projetée quand \(percentText("10")) de la fenêtre est écoulée ou \(percentText("10")) du quota utilisé"
+          ),
+          detailLines: 3)
         Divider()
       }
       paceTile
@@ -120,16 +134,19 @@ struct SubscriptionCard: View {
     let value =
       pace.map {
         $0.perDay
-          ? percentText($0.percent.formatted(.appNumber.precision(.fractionLength(1)))) + "/day"
+          ? percentText($0.percent.formatted(.appNumber.precision(.fractionLength(1)))) + tr("/day", "/j")
           : percentText($0.percent.formatted(.appNumber.precision(.fractionLength(0))))
-      } ?? "n/a"
+      } ?? tr("n/a", "n.d.")
     let detail =
       stale
-      ? "Last reading"
+      ? tr("Last reading", "Dernier relevé")
       : pace.map { !$0.perDay } == true
-        ? "Until the reset (in \(quotaDurationLabel(forecast!.reset.timeIntervalSince(now))))"
-        : "To last until the reset"
-    return MetricTile(title: "Advised pace", value: value, detail: detail, detailLines: 2)
+        ? tr(
+          "Until the reset (in \(quotaDurationLabel(forecast!.reset.timeIntervalSince(now))))",
+          "D'ici le reset (dans \(quotaDurationLabel(forecast!.reset.timeIntervalSince(now))))")
+        : tr("To last until the reset", "Pour tenir jusqu'au reset")
+    return MetricTile(
+      title: tr("Advised pace", "Rythme conseillé"), value: value, detail: detail, detailLines: 2)
       .opacity(stale && pace != nil ? 0.55 : 1)
   }
 
@@ -137,7 +154,7 @@ struct SubscriptionCard: View {
     if let multiple = estimate.valueMultiple {
       return multiple.formatted(.appNumber.precision(.fractionLength(1))) + "×"
     }
-    return plan?.pricePerMonth == 0 ? "Free" : "unknown price"
+    return plan?.pricePerMonth == 0 ? tr("Free", "Gratuit") : tr("unknown price", "prix inconnu")
   }
 
   private func note(_ text: String) -> some View {

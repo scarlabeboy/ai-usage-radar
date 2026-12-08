@@ -448,12 +448,13 @@ struct NativeUsageView: View {
       let plan = store.summary?.subscription?.agents.first { $0.agent == agent }
       VStack(alignment: .leading, spacing: 16) {
         CardHeader(
-          title: harnessName(agent) + " " + (plan?.plan ?? "account"),
+          title: plan?.plan.map { harnessName(agent) + " " + $0 }
+            ?? tr(harnessName(agent) + " account", "Compte " + harnessName(agent)),
           symbol: "rate", tint: BurnTheme.color(for: agent)
         ) {
           HStack(spacing: 12) {
             if let price = plan?.pricePerMonth {
-              Text(currency(price) + " / month").monospacedDigit()
+              Text(currency(price) + tr(" / month", " / mois")).monospacedDigit()
             }
             QuotaChartRangePicker(
               range: agent == "cursor" ? $store.cursorQuotaChartRange : $store.quotaChartRange)
@@ -468,7 +469,7 @@ struct NativeUsageView: View {
             stale: !forecast.isFresh(at: store.quotaCheckDate)
               || store.quotaError(for: agent) != nil,
             staleHelp: store.quotaError(for: agent)
-              ?? "Showing the last known reading. Update pending.",
+              ?? lastKnownReadingText,
             availableResets: style == .weekly
               ? store.reports[agent]?.resetCreditsAvailable : nil,
             rates: store.blendRates(for: agent),
@@ -490,7 +491,10 @@ struct NativeUsageView: View {
       if style == .promotionalCredits,
         (store.summary?.cursorAccount?.includedPercentUsed ?? 0) == 0
       {
-        Text("Included allowance is unused while promotional credits remain.")
+        Text(
+          tr(
+            "Included allowance is unused while promotional credits remain.",
+            "L'allocation incluse n'est pas entamée tant qu'il reste des crédits promotionnels."))
           .font(.caption).foregroundStyle(.secondary)
       }
     } else {
@@ -499,7 +503,9 @@ struct NativeUsageView: View {
       if store.signInAlert(for: agent)?.state != .ended {
         Label(
           store.quotaOffReason
-            ?? "Quota unavailable. Spend and token history are still shown above.",
+            ?? tr(
+              "Quota unavailable. Spend and token history are still shown above.",
+              "Quota indisponible. L'historique des dépenses et des tokens reste affiché plus haut."),
           systemImage: "info.circle"
         )
         .font(.caption).foregroundStyle(.secondary)

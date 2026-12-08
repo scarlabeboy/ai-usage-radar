@@ -38,35 +38,45 @@ func signInVerdict(_ alert: SignInAlert, now: Date) -> ClaudeVerdict {
   if alert.agent == "codex" {
     if alert.state == .ended {
       return ClaudeVerdict(
-        atRisk: true, headline: "Codex sign-in expired.",
-        detail:
-          "It expired on \(date), so the quota is not read. Run codex in Terminal to renew it, or codex login if that is not enough."
+        atRisk: true, headline: tr("Codex sign-in expired.", "Connexion Codex expirée."),
+        detail: tr(
+          "It expired on \(date), so the quota is not read. Run codex in Terminal to renew it, or codex login if that is not enough.",
+          "Elle a expiré le \(date), le quota n'est plus lu. Lancez codex dans le Terminal pour la renouveler, sinon codex login."
+        )
       )
     }
     return ClaudeVerdict(
-      atRisk: true, headline: "Codex sign-in expiring soon.",
-      detail:
+      atRisk: true, headline: tr("Codex sign-in expiring soon.", "La connexion Codex expire bientôt."),
+      detail: tr(
         "It expires in \(left) (\(date)) unless Codex is started by then. Run codex in Terminal to renew it.",
+        "Elle expire dans \(left) (\(date)) si Codex n'est pas lancé d'ici là. Lancez codex dans le Terminal pour la renouveler."
+      ),
       warning: true)
   }
   switch alert.state {
   case .ended:
     return ClaudeVerdict(
-      atRisk: true, headline: "Claude Code sign-in expired.",
-      detail:
-        "It stopped being renewable on \(date), so the quota is not read. Run claude, then /login in Terminal."
+      atRisk: true, headline: tr("Claude Code sign-in expired.", "Connexion Claude Code expirée."),
+      detail: tr(
+        "It stopped being renewable on \(date), so the quota is not read. Run claude, then /login in Terminal.",
+        "Elle ne peut plus être prolongée depuis le \(date), le quota n'est plus lu. Lancez claude puis /login dans le Terminal."
+      )
     )
   case .over:
     return ClaudeVerdict(
-      atRisk: true, headline: "Claude Code sign-in expiring soon.",
-      detail:
+      atRisk: true, headline: tr("Claude Code sign-in expiring soon.", "La connexion Claude Code expire bientôt."),
+      detail: tr(
         "It stopped being renewable on \(date): the quota will stop within a few hours. Run claude, then /login in Terminal.",
+        "Elle ne peut plus être prolongée depuis le \(date) : le quota s'arrêtera d'ici quelques heures. Lancez claude puis /login dans le Terminal."
+      ),
       warning: true)
   case .soon:
     return ClaudeVerdict(
-      atRisk: true, headline: "Claude Code sign-in expiring soon.",
-      detail:
+      atRisk: true, headline: tr("Claude Code sign-in expiring soon.", "La connexion Claude Code expire bientôt."),
+      detail: tr(
         "It expires in \(left) (\(date)). Run claude, then /login in Terminal to extend it.",
+        "Elle expire dans \(left) (\(date)). Lancez claude puis /login dans le Terminal pour la prolonger."
+      ),
       warning: true)
   }
 }
