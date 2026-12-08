@@ -6,6 +6,48 @@ app shows before installing an update (`scripts/prepare-release.ps1`). Only `###
 Improvements, Fixes, Removed) and an `#### Français` block (Nouveautés, Améliorations,
 Corrections, Retiré); the app shows the block of its language. Older sections are French only.
 
+## 0.10.1
+
+#### English
+
+### New
+- Other devices can now include a Mac running AI Usage Radar for macOS: choose the Mac kind and copy its daily-metrics.json and report-cache.json, found on the Mac in ~/Library/Application Support/AI Usage Radar. It is listed as Name · macOS, with a laptop icon.
+- The overview ends with your subscriptions: one tile for each plan in use in the period, with its price per month. Accounts declared by hand show their number and the sum of their plans.
+- The overview and the harness pages end with a line saying the spend is an API equivalent, not your subscription bill, and the dates the page covers.
+
+### Improvements
+- The token breakdown gives each kind its share of the total, with a colour dot, and a bar below shows the four shares side by side.
+- A thin line separates the figures of each block, and the models table sits in one rounded frame, every other line a shade lighter.
+- The settings tabs stay at the top while the page scrolls.
+- A notice about another device's copy shows on the overview and on the pages of the harnesses that device has, no longer on every page.
+- A new install shows every harness's quota in the notification area, the lowest first. Existing settings keep their icon.
+- The Claude plan of some Pro accounts that the reading tool did not recognise is now found.
+
+### Fixes
+- "1 actif" in French when a single harness is active, no longer "1 actifs".
+- A data folder whose path has a comma, or a space at either end, is refused with its own message. It could be ignored without a word.
+- Another device whose report-cache.json cannot be read, for instance a copy cut short, keeps its days, with a notice that only they count.
+
+#### Français
+
+### Nouveautés
+- Les autres appareils peuvent maintenant inclure un Mac avec AI Usage Radar pour macOS : choisissez le type Mac et copiez ses fichiers daily-metrics.json et report-cache.json, qui sont sur le Mac dans ~/Library/Application Support/AI Usage Radar. Il apparaît sous la forme Nom · macOS, avec une icône d'ordinateur portable.
+- La Vue d'ensemble se termine par vos abonnements : une tuile par forfait utilisé dans la période, avec son prix par mois. Les comptes déclarés à la main indiquent leur nombre et la somme de leurs forfaits.
+- La Vue d'ensemble et les pages des harness se terminent par une ligne qui rappelle que la dépense est un équivalent API, pas votre facture d'abonnement, avec les dates couvertes par la page.
+
+### Améliorations
+- La répartition des tokens donne la part de chaque type dans le total, avec une pastille de couleur, et une barre dessous montre les quatre parts côte à côte.
+- Un trait fin sépare les chiffres de chaque bloc, et le tableau des modèles tient dans un cadre arrondi, une ligne sur deux un peu plus claire.
+- Les onglets des Réglages restent en haut quand la page défile.
+- Le bandeau sur la copie d'un autre appareil s'affiche sur la Vue d'ensemble et sur les pages des harness de cet appareil, plus sur toutes les pages.
+- Une nouvelle installation affiche le quota de tous les harness dans la zone de notification, le plus bas d'abord. Les réglages existants gardent leur icône.
+- Le forfait Claude de certains comptes Pro que l'outil de lecture ne reconnaissait pas est maintenant trouvé.
+
+### Corrections
+- « 1 actif » au singulier quand un seul harness est actif, plus « 1 actifs ».
+- Un dossier de données dont le chemin contient une virgule, ou commence ou finit par une espace, est refusé avec son propre message. Il pouvait être ignoré sans rien dire.
+- Un autre appareil dont le fichier report-cache.json est illisible, par exemple une copie interrompue, garde ses journées, avec un bandeau qui précise que seules elles comptent.
+
 ## 0.10.0
 
 #### English
