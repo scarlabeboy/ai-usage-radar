@@ -29,24 +29,25 @@ struct CompactHarnessView: View {
         VStack(alignment: .leading, spacing: 14) {
           header
           QuotaSummary(
-          forecast: forecast,
-          samples: store.samples(
-            for: agent, range: range, now: store.quotaCheckDate),
-          now: store.quotaCheckDate,
-          stale: !forecast.isFresh(at: store.quotaCheckDate)
-            || store.quotaError(for: agent) != nil,
-          staleHelp: store.quotaError(for: agent)
-            ?? lastKnownReadingText,
-          compact: true,
-          availableResets: store.reports[agent]?.resetCreditsAvailable,
-          rates: store.blendRates(for: agent)
-        )
-        QuotaChart(
-          forecast: forecast,
-          samples: store.samples(
-            for: agent, range: range, now: store.quotaCheckDate),
-          color: BurnTheme.quotaColor(for: agent), compact: true,
-          range: range, now: store.quotaCheckDate)
+            forecast: forecast,
+            samples: store.samples(
+              for: agent, range: range, now: store.quotaCheckDate),
+            now: store.quotaCheckDate,
+            stale: !forecast.isFresh(at: store.quotaCheckDate)
+              || store.quotaError(for: agent) != nil,
+            staleHelp: store.quotaError(for: agent)
+              ?? lastKnownReadingText,
+            compact: true,
+            availableResets: store.reports[agent]?.resetCreditsAvailable,
+            rates: store.blendRates(for: agent),
+            style: .longQuota(forecast)
+          )
+          QuotaChart(
+            forecast: forecast,
+            samples: store.samples(
+              for: agent, range: range, now: store.quotaCheckDate),
+            color: BurnTheme.quotaColor(for: agent), compact: true,
+            range: range, now: store.quotaCheckDate)
 
           if let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
             .shortWindow
@@ -67,17 +68,21 @@ struct CompactHarnessView: View {
           Text(
             store.isLoading
               ? tr("Reading usage…", "Lecture de l'usage…")
-              : tr("Quota unavailable", "Quota indisponible"))
-            .font(.system(size: 20, weight: .semibold))
+              : tr("Quota unavailable", "Quota indisponible")
+          )
+          .font(.system(size: 20, weight: .semibold))
           // A sign-in notice above already says what to do: no second instruction.
           if store.isLoading || store.quotaOffReason != nil || !signInSaid {
             Text(
               store.isLoading
-                ? tr("Loading your subscription limits.", "Chargement des limites de votre abonnement.")
+                ? tr(
+                  "Loading your subscription limits.", "Chargement des limites de votre abonnement."
+                )
                 : store.quotaOffReason
                   ?? tr(
                     "Sign in to \(harnessName(agent)) and run a session, then refresh.",
-                    "Connectez-vous à \(harnessName(agent)) et lancez une session, puis actualisez.")
+                    "Connectez-vous à \(harnessName(agent)) et lancez une session, puis actualisez."
+                  )
             )
             .font(.system(size: 12)).foregroundStyle(BurnTheme.quotaMuted)
             .fixedSize(horizontal: false, vertical: true)
@@ -98,7 +103,9 @@ struct CompactHarnessView: View {
             detail(
               tr("API-equivalent · 30 days", "Équivalent API · 30\u{00A0}j"),
               currency(report.apiEquivalentPerMonth))
-            if let price = report.pricePerMonth { detail(tr("Monthly plan", "Forfait mensuel"), currency(price)) }
+            if let price = report.pricePerMonth {
+              detail(tr("Monthly plan", "Forfait mensuel"), currency(price))
+            }
             if let forecast = store.forecast(for: agent) {
               detail(
                 tr("Suggested daily pace", "Rythme quotidien conseillé"),

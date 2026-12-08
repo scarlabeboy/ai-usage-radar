@@ -417,29 +417,41 @@ func spendBucketLabel(
 }
 
 enum QuotaMeterStyle {
-  case weekly, promotionalCredits
+  case weekly, monthly, promotionalCredits
+  /// The long quota's style: monthly on Codex Free, weekly otherwise.
+  static func longQuota(_ forecast: Forecast) -> QuotaMeterStyle {
+    isMonthlyQuota(forecast.window.windowMinutes) ? .monthly : .weekly
+  }
   var title: String {
     switch self {
     case .weekly: tr("Weekly quota", "Quota hebdomadaire")
+    case .monthly: tr("Monthly quota", "Quota mensuel")
     case .promotionalCredits: tr("Promotional credits", "Crédits promotionnels")
     }
   }
   var remainingCaption: String {
     switch self {
     case .weekly: tr("Weekly remaining", "Restant cette semaine")
+    case .monthly: tr("Monthly remaining", "Quota mensuel restant")
     case .promotionalCredits: tr("Credits remaining", "Crédits restants")
     }
   }
   var resetTitle: String {
     switch self {
-    case .weekly: tr("Reset in", "Reset dans")
+    case .weekly, .monthly: tr("Reset in", "Reset dans")
     case .promotionalCredits: tr("Expires in", "Expire dans")
     }
   }
   var resetHelp: String {
     switch self {
     case .weekly:
-      tr("Time left in this weekly limit window.", "Temps restant dans cette fenêtre de limite hebdomadaire.")
+      tr(
+        "Time left in this weekly limit window.",
+        "Temps restant dans cette fenêtre de limite hebdomadaire.")
+    case .monthly:
+      tr(
+        "Time left in this monthly limit window.",
+        "Temps restant dans cette fenêtre de limite mensuelle.")
     case .promotionalCredits:
       tr(
         "Time left before promotional credits expire.",
@@ -453,6 +465,11 @@ enum QuotaMeterStyle {
         "The current weekly limit started at this time. Used percent is measured against that full limit.",
         "La limite hebdomadaire en cours a démarré à cette heure. La part utilisée est mesurée sur cette limite entière."
       )
+    case .monthly:
+      tr(
+        "The current monthly limit started at this time. Used percent is measured against that full limit.",
+        "La limite mensuelle en cours a démarré à cette heure. La part utilisée est mesurée sur cette limite entière."
+      )
     case .promotionalCredits:
       tr(
         "Used percent is measured against the promotional credit grant. The window runs until those credits expire.",
@@ -462,7 +479,7 @@ enum QuotaMeterStyle {
   }
   var chartResetLabel: String {
     switch self {
-    case .weekly: "Reset"
+    case .weekly, .monthly: "Reset"
     case .promotionalCredits: tr("Expires", "Expiration")
     }
   }

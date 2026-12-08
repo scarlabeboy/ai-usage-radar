@@ -52,15 +52,16 @@ struct QuotaChart: View {
     .accessibilityHint(
       tr(
         "Adjust to move the cursor one day at a time.",
-        "Ajustez pour déplacer le curseur d'un jour à la fois."))
+        "Ajustez pour déplacer le curseur d'un jour à la fois.")
+    )
     .accessibilityAdjustableAction { direction in
       selected = quotaChartStep(
         from: cursor, forward: direction == .increment, marks: gridDates, domain: domain)
     }
     .burnTip(
       tr(
-        "Drag across the chart to read remaining quota at any time. Recorded holds until the next live reading, then steps with each drop. Missing collector gaps stay connected. Pace spreads the weekly limit evenly until reset. Forecast projects observed usage until the next reset. The recorded line and fill stay green while remaining is ahead of pace, and turn red where remaining falls behind.",
-        "Glissez sur le graphique pour lire le quota restant à tout moment. Le relevé reste stable jusqu'au relevé en direct suivant, puis descend à chaque baisse. La courbe reste continue même lorsqu'il manque des relevés. Le rythme répartit la limite hebdomadaire de façon régulière jusqu'au reset. La prévision prolonge l'usage observé jusqu'au prochain reset. La ligne relevée et son remplissage restent verts tant que le quota restant est au-dessus du rythme régulier, et passent au rouge là où il passe en dessous."
+        "Drag across the chart to read remaining quota at any time. Recorded holds until the next live reading, then steps with each drop. Missing collector gaps stay connected. Pace spreads the \(isMonthlyQuota(forecast.window.windowMinutes) ? "monthly" : "weekly") limit evenly until reset. Forecast projects observed usage until the next reset. The recorded line and fill stay green while remaining is ahead of pace, and turn red where remaining falls behind.",
+        "Glissez sur le graphique pour lire le quota restant à tout moment. Le relevé reste stable jusqu'au relevé en direct suivant, puis descend à chaque baisse. La courbe reste continue même lorsqu'il manque des relevés. Le rythme répartit la limite \(isMonthlyQuota(forecast.window.windowMinutes) ? "mensuelle" : "hebdomadaire") de façon régulière jusqu'au reset. La prévision prolonge l'usage observé jusqu'au prochain reset. La ligne relevée et son remplissage restent verts tant que le quota restant est au-dessus du rythme régulier, et passent au rouge là où il passe en dessous."
       )
     )
   }
@@ -174,7 +175,8 @@ struct QuotaChart: View {
       position: ahead ? .bottomLeading : .topTrailing, spacing: 2,
       overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
     ) {
-      Text(tr("even pace", "rythme régulier")).font(.system(size: 10)).foregroundStyle(muted).fixedSize()
+      Text(tr("even pace", "rythme régulier")).font(.system(size: 10)).foregroundStyle(muted)
+        .fixedSize()
     }
   }
 
@@ -345,7 +347,8 @@ struct QuotaChart: View {
             position: .top, spacing: 3,
             overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
           ) {
-            Text(tr("Now", "Maintenant")).font(.system(size: 10, weight: .semibold)).foregroundStyle(color)
+            Text(tr("Now", "Maintenant")).font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(color)
           }
       } else if !past || selected != nil {
         RuleMark(x: .value("Date", cursor))
@@ -420,7 +423,8 @@ struct QuotaChart: View {
     let date = quotaChartCursorLabel(cursor, range: range)
     let prefix =
       reading.projected
-      ? tr("Projected · ", "Projeté · ") : selected == nil ? tr("Latest · ", "Dernier relevé · ") : ""
+      ? tr("Projected · ", "Projeté · ")
+      : selected == nil ? tr("Latest · ", "Dernier relevé · ") : ""
     let short =
       range == .today
       ? date : cursor.formatted(.appDateTime.month(.defaultDigits).day().hour())
@@ -455,7 +459,9 @@ struct QuotaChart: View {
   private var headerSeries: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       series(tr("Recorded", "Relevé"), reading.recorded, color: cursorStroke, dashed: false)
-      if showsForecast { series(tr("Forecast", "Prévision"), reading.forecast, color: forecastStroke, dashed: true) }
+      if showsForecast {
+        series(tr("Forecast", "Prévision"), reading.forecast, color: forecastStroke, dashed: true)
+      }
       if showsIdeal { series(tr("Pace", "Rythme"), reading.ideal, color: muted, dashed: true) }
     }
   }
@@ -470,7 +476,9 @@ struct QuotaChart: View {
     if let delta = quotaChartDeltaText(reading.paceDelta) {
       // "Au rythme" says it alone; "+3 % d'avance" says on what.
       parts.append(
-        tr(delta + " pace", reading.paceDelta.map { abs($0) < 0.05 } == true ? delta : delta + " sur le rythme"))
+        tr(
+          delta + " pace",
+          reading.paceDelta.map { abs($0) < 0.05 } == true ? delta : delta + " sur le rythme"))
     }
     if reading.projected { parts.append(tr("Projected", "Projeté")) }
     parts.append(range.label)
@@ -532,7 +540,8 @@ func quotaDurationLabel(_ seconds: TimeInterval) -> String {
   let hours = minutes % 1_440 / 60
   if days > 0 {
     return hours > 0
-      ? tr("\(days)d \(hours)h", "\(days)\u{00A0}j \(hours)\u{00A0}h") : tr("\(days)d", "\(days)\u{00A0}j")
+      ? tr("\(days)d \(hours)h", "\(days)\u{00A0}j \(hours)\u{00A0}h")
+      : tr("\(days)d", "\(days)\u{00A0}j")
   }
   if hours > 0 { return String(format: "%dh %02dm", hours, minutes % 60) }
   return "\(minutes)m"

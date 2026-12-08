@@ -92,7 +92,10 @@ struct ClaudeAccountView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       // The plan and its price are in the subscription card, as on Windows.
-      CardHeader(title: tr(harnessName(agent) + " quota", "Quota " + harnessName(agent)), symbol: "rate", tint: tint, brand: agent) {
+      CardHeader(
+        title: tr(harnessName(agent) + " quota", "Quota " + harnessName(agent)), symbol: "rate",
+        tint: tint, brand: agent
+      ) {
         HStack(spacing: 12) {
           if resetsBanked > 0 {
             Label(
@@ -106,8 +109,12 @@ struct ClaudeAccountView: View {
             .overlay(Capsule().strokeBorder(BurnTheme.cardStroke))
             .burnTip(
               tr(
-                "Resets you can use to start the weekly quota again",
-                "Resets à utiliser pour repartir sur un quota hebdomadaire neuf"))
+                monthly
+                  ? "Resets you can use to start the monthly quota again"
+                  : "Resets you can use to start the weekly quota again",
+                monthly
+                  ? "Resets à utiliser pour repartir sur un quota mensuel neuf"
+                  : "Resets à utiliser pour repartir sur un quota hebdomadaire neuf"))
           }
           if let latest = weekly ?? session { freshness(latest) }
         }
@@ -212,11 +219,13 @@ struct ClaudeAccountView: View {
     ) {
       ForEach(account.scoped) { window in
         ClaudeMeterRow(
-          title: window.name + tr(" · weekly", " · hebdomadaire"), used: window.usedPercent, tint: tint)
+          title: window.name + tr(" · weekly", " · hebdomadaire"), used: window.usedPercent,
+          tint: tint)
       }
       if showsExtra(account) {
         ClaudeMeterRow(
-          title: tr("Extra usage", "Usage supplémentaire"), used: extraUsedPercent(account), tint: tint,
+          title: tr("Extra usage", "Usage supplémentaire"), used: extraUsedPercent(account),
+          tint: tint,
           value: account.extraUsedUSD.map { extraRemaining(account, used: $0) },
           detail: account.extraLimitUSD.map {
             tr("of " + currency($0) + " limit", "sur une limite de " + currency($0))
@@ -338,7 +347,8 @@ func claudeVerdict(
     atRisk: false, headline: tr("On track.", "Dans les temps."),
     detail: tr(
       "At the current pace, ≈ \(wholePercent(weekly.projectedRemaining)) will be left at the reset (\(reset)).",
-      "Au rythme actuel, il restera ≈ \(wholePercent(weekly.projectedRemaining)) au reset (\(reset)).")
+      "Au rythme actuel, il restera ≈ \(wholePercent(weekly.projectedRemaining)) au reset (\(reset))."
+    )
       + (pace.perDay
         ? tr(" You can use up to \(perDay).", " Vous pouvez monter jusqu'à \(perDay).") : ""))
 }
@@ -348,7 +358,8 @@ func claudeVerdict(
 func quotaBannerDay(_ date: Date, now: Date) -> String {
   let style = Date.FormatStyle.appDateTime.weekday(.abbreviated).hour().minute()
   return date.formatted(
-    abs(date.timeIntervalSince(now)) >= 6 * 86_400 ? style.day(.twoDigits).month(.twoDigits) : style)
+    abs(date.timeIntervalSince(now)) >= 6 * 86_400 ? style.day(.twoDigits).month(.twoDigits) : style
+  )
 }
 
 /// The account meter's session use when it has no reset, which still says a session is under
@@ -386,7 +397,8 @@ private func claudeRunOutVerdict(_ forecast: Forecast, now: Date) -> ClaudeVerdi
     atRisk: true,
     headline: tr("Session runs out ≈ \(empty).", "La session sera épuisée ≈ \(empty)."),
     detail: tr(
-      "\(pace) to last until the \(reset) reset.", "\(pace) pour tenir jusqu'au reset de \(reset)."))
+      "\(pace) to last until the \(reset) reset.", "\(pace) pour tenir jusqu'au reset de \(reset).")
+  )
 }
 
 private func quotaRateText(_ value: Double) -> String {
@@ -491,7 +503,9 @@ struct ClaudeLimitPanel: View {
           .font(.system(size: 11)).foregroundStyle(.orange)
           .burnTip(lastKnownReadingText)
           .accessibilityLabel(
-            tr("Last known reading; update pending", "Dernier relevé connu ; mise à jour en attente"))
+            tr(
+              "Last known reading; update pending", "Dernier relevé connu ; mise à jour en attente")
+          )
       }
       navigation
       Spacer(minLength: 8)
@@ -503,11 +517,13 @@ struct ClaudeLimitPanel: View {
     if !cycles.isEmpty {
       HStack(spacing: 0) {
         navigationButton(
-          "chevron.left", label: tr("Previous window", "Fenêtre précédente"), enabled: older != nil) {
+          "chevron.left", label: tr("Previous window", "Fenêtre précédente"), enabled: older != nil
+        ) {
           shownEnd = older?.end
         }
         navigationButton(
-          "chevron.right", label: tr("Next window", "Fenêtre suivante"), enabled: shown != nil) {
+          "chevron.right", label: tr("Next window", "Fenêtre suivante"), enabled: shown != nil
+        ) {
           shownEnd = newer?.end
         }
         if shown != nil {
@@ -543,7 +559,8 @@ struct ClaudeLimitPanel: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(quotaPercentText(cycle.forecast.remaining))
           .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
-        Text(tr("left at the last reading", "restants au dernier relevé")).font(.system(size: 14)).foregroundStyle(BurnTheme.muted)
+        Text(tr("left at the last reading", "restants au dernier relevé")).font(.system(size: 14))
+          .foregroundStyle(BurnTheme.muted)
       }
       .lineLimit(1).minimumScaleFactor(0.7)
       .accessibilityElement(children: .combine)
@@ -578,7 +595,8 @@ struct ClaudeLimitPanel: View {
         forecast: forecast, samples: samples, color: tint, range: .rte, now: now,
         height: 150, idleBadge: false, minimal: true)
     } else if idle {
-      IdleQuotaChart(note: tr("Starts with your first message.", "Démarre dès votre premier message."))
+      IdleQuotaChart(
+        note: tr("Starts with your first message.", "Démarre dès votre premier message."))
     } else {
       placeholder
     }
@@ -682,7 +700,8 @@ struct ClaudeMeterRow: View {
           Text(value).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
         } else {
           Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
-            .foregroundStyle(BurnTheme.ink) + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted)
+            .foregroundStyle(BurnTheme.ink)
+            + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted)
         }
       }
       .font(.system(size: 13)).monospacedDigit()

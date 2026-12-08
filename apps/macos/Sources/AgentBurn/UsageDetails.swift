@@ -74,9 +74,9 @@ struct QuotaSummary: View {
           if let paceText {
             StatusBadge(text: paceText, color: paceColor)
               .burnTip(
-            tr(
-              "Recorded remaining minus even pace at the latest reading.",
-              "Restant relevé moins un rythme régulier, au dernier relevé."))
+                tr(
+                  "Recorded remaining minus even pace at the latest reading.",
+                  "Restant relevé moins un rythme régulier, au dernier relevé."))
           }
           Text("\(style.resetTitle) \(quotaTimeLeft(forecast, now: now))")
             .font(.system(size: 12))
@@ -93,7 +93,10 @@ struct QuotaSummary: View {
               .font(.system(size: 12, weight: .medium))
               .foregroundStyle(BurnTheme.ink)
               .lineLimit(1)
-              .burnTip(tr("Codex rate-limit resets you can redeem now.", "Resets de limite Codex utilisables maintenant."))
+              .burnTip(
+                tr(
+                  "Codex rate-limit resets you can redeem now.",
+                  "Resets de limite Codex utilisables maintenant."))
           }
         }
         .accessibilityElement(children: .combine)
@@ -123,7 +126,8 @@ struct QuotaSummary: View {
           .lineLimit(1)
           .minimumScaleFactor(0.7)
         if !compact {
-          Text(tr("remaining", "restants")).font(.system(size: 13)).foregroundStyle(muted).fixedSize()
+          Text(tr("remaining", "restants")).font(.system(size: 13)).foregroundStyle(muted)
+            .fixedSize()
         }
       }
     }
@@ -141,7 +145,8 @@ struct QuotaSummary: View {
     Image(systemName: "clock.badge.exclamationmark")
       .foregroundStyle(.orange)
       .burnTip(staleHelp ?? lastKnownReadingText)
-      .accessibilityLabel(tr("Last known quota; update pending", "Dernier quota connu ; mise à jour en attente"))
+      .accessibilityLabel(
+        tr("Last known quota; update pending", "Dernier quota connu ; mise à jour en attente"))
   }
 
   /// Weekday reads faster than a date inside one window; beyond six days it would be ambiguous.
@@ -191,7 +196,9 @@ struct QuotaSummary: View {
         row(
           "Resets", "\(available)",
           detail: tr("banked", "en stock"),
-          help: tr("Codex rate-limit resets you can redeem now.", "Resets de limite Codex utilisables maintenant."))
+          help: tr(
+            "Codex rate-limit resets you can redeem now.",
+            "Resets de limite Codex utilisables maintenant."))
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 9)
@@ -363,7 +370,8 @@ struct HarnessSpendDetails: View {
       if let mix = report.spendMix, !mix.isEmpty {
         VStack(alignment: .leading, spacing: 14) {
           SectionLabel(
-            title: tr("Spend by token type", "Dépense par type de token"), detail: tr("Past 30 days", "30 derniers jours"))
+            title: tr("Spend by token type", "Dépense par type de token"),
+            detail: tr("Past 30 days", "30 derniers jours"))
           ForEach(mix) { category in
             HStack {
               Text(category.label.capitalized).frame(maxWidth: .infinity, alignment: .leading)
@@ -389,11 +397,13 @@ struct HarnessSpendDetails: View {
           SectionLabel(
             title: tr("Quota value estimate", "Estimation de la valeur du quota"),
             detail: tr("Based on current cycle", "D'après le cycle en cours"))
-          detail(tr("Full quota value", "Valeur du quota complet"), currency(estimate.fullQuotaValue))
+          detail(
+            tr("Full quota value", "Valeur du quota complet"), currency(estimate.fullQuotaValue))
           if let dollars = quotaDollarsPerPercentLabel(estimate.fullQuotaValue / 100) {
             detail(tr("Average $ / %", "Moyenne $ / %"), dollars)
           }
-          detail(tr("Monthly quota value", "Valeur mensuelle du quota"), currency(estimate.monthlyValue))
+          detail(
+            tr("Monthly quota value", "Valeur mensuelle du quota"), currency(estimate.monthlyValue))
           detail(
             tr("Projected quota consumption", "Consommation projetée du quota"),
             "\(percentText(estimate.projectedUsePercent.formatted(.appNumber.precision(.fractionLength(0)))))"
@@ -407,9 +417,12 @@ struct HarnessSpendDetails: View {
       }
       if let images = report.imageGenerations, report.agent == "codex" {
         VStack(alignment: .leading, spacing: 14) {
-          SectionLabel(title: tr("Image generations", "Générations d'images"), detail: tr("Past 30 days", "30 derniers jours"))
+          SectionLabel(
+            title: tr("Image generations", "Générations d'images"),
+            detail: tr("Past 30 days", "30 derniers jours"))
           detail(tr("Generated images", "Images générées"), images.count.formatted(.appNumber))
-          detail(tr("Estimated image cost", "Coût estimé des images"), currency(images.estimatedCost))
+          detail(
+            tr("Estimated image cost", "Coût estimé des images"), currency(images.estimatedCost))
           Text(
             tr(
               "\(currency(images.pricePerImageEstimate)) per image estimate. Separate from token usage.",
@@ -448,7 +461,9 @@ struct SourceUsageView: View {
         HarnessIcon(agent: agent, size: 28)
         VStack(alignment: .leading, spacing: 2) {
           Text(harnessName(agent)).font(.system(size: 15, weight: .semibold))
-          Text(subscription?.plan ?? tr("Harness usage", "Usage du harness")).font(.system(size: 11)).foregroundStyle(
+          Text(subscription?.plan ?? tr("Harness usage", "Usage du harness")).font(
+            .system(size: 11)
+          ).foregroundStyle(
             BurnTheme.quotaMuted)
         }
         Spacer()
@@ -504,7 +519,8 @@ struct SourceUsageView: View {
           .burnCard(padding: 12, radius: 12)
           if !compact, let price = subscription?.pricePerMonth {
             MetricTile(
-              title: tr("Monthly plan", "Forfait mensuel"), value: currency(price), detail: subscription?.plan ?? "",
+              title: tr("Monthly plan", "Forfait mensuel"), value: currency(price),
+              detail: subscription?.plan ?? "",
               symbol: "subscription", tint: BurnTheme.subscription, compact: true
             )
             .burnCard(padding: 12, radius: 12)
@@ -530,7 +546,9 @@ struct SourceUsageView: View {
             agent == "cursor" && !cursorHasPromotionalCredits(store.ownSummary?.cursorAccount)
             ? modelUsage(models, scope: cursorScope) : models
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: tr("Model breakdown", "Répartition par modèle"), detail: store.effectivePeriod.label)
+            SectionLabel(
+              title: tr("Model breakdown", "Répartition par modèle"),
+              detail: store.effectivePeriod.label)
             ForEach(Array(shown.prefix(compact ? 3 : shown.count))) { model in
               HStack {
                 Text(model.model).lineLimit(1).burnTip(model.model)
@@ -544,7 +562,9 @@ struct SourceUsageView: View {
         }
         if !compact, let breakdown = usage.tokenBreakdown {
           VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(title: tr("Token breakdown", "Répartition des tokens"), detail: store.effectivePeriod.label)
+            SectionLabel(
+              title: tr("Token breakdown", "Répartition des tokens"),
+              detail: store.effectivePeriod.label)
             ForEach(
               [
                 ("input", tr("Input", "Entrée")), ("output", tr("Output", "Sortie")),
@@ -608,8 +628,9 @@ struct QuotaChartRangePicker: View {
     .frame(width: Lang.current == .fr ? width + 30 : width)
     .burnTip(
       tr(
-        "Changes only the weekly quota chart. Spend period stays independent.",
-        "Ne change que le graphique du quota hebdomadaire. La période des dépenses reste indépendante."))
+        "Changes only the quota chart. Spend period stays independent.",
+        "Ne change que le graphique de quota. La période des dépenses reste indépendante.")
+    )
     .accessibilityLabel(tr("Quota chart range", "Plage du graphique de quota"))
   }
 }

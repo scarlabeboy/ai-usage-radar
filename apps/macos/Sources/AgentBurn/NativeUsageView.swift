@@ -121,7 +121,8 @@ struct NativeUsageView: View {
               Text(
                 tr(
                   "Snapshot: \(snapshot). Current-cycle model data is shown above.",
-                  "Instantané : \(snapshot). Les modèles du cycle en cours sont affichés plus haut.")
+                  "Instantané : \(snapshot). Les modèles du cycle en cours sont affichés plus haut."
+                )
               )
               .font(.caption).foregroundStyle(.secondary)
               ModelUsageTable(
@@ -141,7 +142,8 @@ struct NativeUsageView: View {
               VStack(alignment: .leading, spacing: 20) {
                 HStack {
                   SpendMetric(
-                    title: tr("Past 30 days", "30 derniers jours"), value: currency(report.apiEquivalentPerMonth))
+                    title: tr("Past 30 days", "30 derniers jours"),
+                    value: currency(report.apiEquivalentPerMonth))
                   SpendMetric(
                     title: tr("Monthly plan", "Forfait mensuel"),
                     value: report.pricePerMonth.map(currency) ?? tr("Unavailable", "Indisponible"))
@@ -245,8 +247,10 @@ struct NativeUsageView: View {
       )
       Divider()
       MetricTile(
-        title: tr("Models", "Modèles"), value: store.hasPeriodDetails ? models.count.formatted(.appNumber) : "—",
-        detail: agent.map(harnessName) ?? tr("Across all harnesses", "Tous les harness"), symbol: "models",
+        title: tr("Models", "Modèles"),
+        value: store.hasPeriodDetails ? models.count.formatted(.appNumber) : "—",
+        detail: agent.map(harnessName) ?? tr("Across all harnesses", "Tous les harness"),
+        symbol: "models",
         tint: BurnTheme.models
       )
     }
@@ -406,7 +410,8 @@ struct NativeUsageView: View {
               "\(models.count) · données sources disponibles"))
           HStack(spacing: 5) {
             Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-            TextField(tr("Filter models", "Filtrer les modèles"), text: $modelSearch).textFieldStyle(.plain)
+            TextField(tr("Filter models", "Filtrer les modèles"), text: $modelSearch)
+              .textFieldStyle(.plain)
               .font(.system(size: 12))
           }
           .padding(.horizontal, 9).padding(.vertical, 5)
@@ -421,8 +426,8 @@ struct NativeUsageView: View {
             "Aucun usage de modèle enregistré sur cette période."),
           systemImage: "cpu"
         )
-          .font(.system(size: 12)).foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, minHeight: 60)
+        .font(.system(size: 12)).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, minHeight: 60)
       } else {
         ModelUsageTable(
           models: models.filter {
@@ -445,6 +450,7 @@ struct NativeUsageView: View {
     if let error = store.errors[agent] { ReportNotice(message: error) }
     if let error = store.errors["quotaService"] { ReportNotice(message: error) }
     if let forecast = store.forecast(for: agent) {
+      let style = style == .weekly ? QuotaMeterStyle.longQuota(forecast) : style
       let plan = store.summary?.subscription?.agents.first { $0.agent == agent }
       VStack(alignment: .leading, spacing: 16) {
         CardHeader(
@@ -470,7 +476,7 @@ struct NativeUsageView: View {
               || store.quotaError(for: agent) != nil,
             staleHelp: store.quotaError(for: agent)
               ?? lastKnownReadingText,
-            availableResets: style == .weekly
+            availableResets: style != .promotionalCredits
               ? store.reports[agent]?.resetCreditsAvailable : nil,
             rates: store.blendRates(for: agent),
             style: style
@@ -494,8 +500,9 @@ struct NativeUsageView: View {
         Text(
           tr(
             "Included allowance is unused while promotional credits remain.",
-            "L'allocation incluse n'est pas entamée tant qu'il reste des crédits promotionnels."))
-          .font(.caption).foregroundStyle(.secondary)
+            "L'allocation incluse n'est pas entamée tant qu'il reste des crédits promotionnels.")
+        )
+        .font(.caption).foregroundStyle(.secondary)
       }
     } else {
       // An ended sign-in, said at the top of the page, is why the quota is missing: the generic
@@ -505,7 +512,8 @@ struct NativeUsageView: View {
           store.quotaOffReason
             ?? tr(
               "Quota unavailable. Spend and token history are still shown above.",
-              "Quota indisponible. L'historique des dépenses et des tokens reste affiché plus haut."),
+              "Quota indisponible. L'historique des dépenses et des tokens reste affiché plus haut."
+            ),
           systemImage: "info.circle"
         )
         .font(.caption).foregroundStyle(.secondary)
@@ -869,13 +877,15 @@ private struct ActivityChart: View {
             Text(
               metric == .cost
                 ? tr("No spend in this period", "Aucune dépense sur cette période")
-                : tr("No tokens in this period", "Aucun token sur cette période"))
-              .font(.system(size: 13, weight: .medium))
+                : tr("No tokens in this period", "Aucun token sur cette période")
+            )
+            .font(.system(size: 13, weight: .medium))
             Text(
               tr(
                 "Choose a longer range or run a session with this agent.",
-                "Choisissez une période plus longue ou lancez une session avec cet agent."))
-              .font(.system(size: 11)).foregroundStyle(.secondary)
+                "Choisissez une période plus longue ou lancez une session avec cet agent.")
+            )
+            .font(.system(size: 11)).foregroundStyle(.secondary)
           }
           .padding(.horizontal, 16).padding(.vertical, 12)
           .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -9,15 +9,12 @@ import SwiftUI
   private let unregister: () async throws -> Void
   private(set) var status: SMAppService.Status
   private(set) var isUpdating = false
+  /// What could not be changed, written when it is shown so it follows the language.
+  private let failureTitle: () -> String
   /// The system's reason when the last change failed.
   private var failure: String?
-  /// Written when it is shown, so it follows the language.
   var errorMessage: String? {
-    failure.map {
-      tr(
-        "Could not change login behavior: \($0)",
-        "Impossible de changer l'ouverture à la connexion : \($0)")
-    }
+    failure.map { failureTitle() + tr(": ", "\u{00A0}: ") + $0 }
   }
 
   var isEnabled: Bool { status == .enabled || status == .requiresApproval }
@@ -26,9 +23,13 @@ import SwiftUI
   init(
     readStatus: @escaping () -> SMAppService.Status = { SMAppService.mainApp.status },
     register: @escaping () throws -> Void = { try SMAppService.mainApp.register() },
-    unregister: @escaping () async throws -> Void = { try await SMAppService.mainApp.unregister() }
+    unregister: @escaping () async throws -> Void = { try await SMAppService.mainApp.unregister() },
+    failureTitle: @escaping () -> String = {
+      tr("Could not change login behavior", "Impossible de changer l'ouverture à la connexion")
+    }
   ) {
     self.readStatus = readStatus
+    self.failureTitle = failureTitle
     self.register = register
     self.unregister = unregister
     status = readStatus()
@@ -76,8 +77,9 @@ struct LoginItemSettings: View {
           tr(
             "Allow AI Usage Radar in System Settings to finish enabling launch at login.",
             "Autorisez AI Usage Radar dans les Réglages Système pour finir d'activer l'ouverture à la connexion."
-          ))
-          .font(.caption).foregroundStyle(.secondary)
+          )
+        )
+        .font(.caption).foregroundStyle(.secondary)
         Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
       }
       if let error = loginItem.errorMessage {

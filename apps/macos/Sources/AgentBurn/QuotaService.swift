@@ -23,7 +23,12 @@ struct QuotaCollectionSettings: View {
   @State private var item = LoginItem(
     readStatus: { QuotaService.service.status },
     register: { try QuotaService.service.register() },
-    unregister: { try await QuotaService.service.unregister() })
+    unregister: { try await QuotaService.service.unregister() },
+    failureTitle: {
+      tr(
+        "Could not change background quota collection",
+        "Impossible de changer le relevé des quotas en arrière-plan")
+    })
 
   var body: some View {
     Section(tr("Background quota history", "Historique des quotas en arrière-plan")) {
@@ -49,8 +54,9 @@ struct QuotaCollectionSettings: View {
           tr(
             "Allow AI Usage Radar to run in the background in System Settings to enable collection.",
             "Autorisez AI Usage Radar à fonctionner en arrière-plan dans les Réglages Système pour activer le relevé."
-          ))
-          .font(.caption).foregroundStyle(.secondary)
+          )
+        )
+        .font(.caption).foregroundStyle(.secondary)
         Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
       }
       if let error = item.errorMessage {

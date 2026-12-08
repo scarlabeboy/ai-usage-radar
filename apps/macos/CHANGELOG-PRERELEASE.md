@@ -152,6 +152,8 @@ Each part covers the work of one day. It has an English block and a French block
 - A refused Claude sign-in is said in the menu bar popover too, and the alert ends once a newer quota reading is collected.
 - Reads of a removed device are dropped; a Hermes read that is no longer wanted does not run the CLI; old Hermes copies are swept after 24 hours.
 - The spend chart is computed once per frame, so it no longer lags with All devices.
+- Codex Free's monthly quota is shown as monthly, not weekly, in the menu bar popover, on the dashboard and in the quota tooltips.
+- When macOS refuses the background quota collection switch, the error names that switch, not launch at login.
 
 #### Français
 
@@ -177,3 +179,5 @@ Each part covers the work of one day. It has an English block and a French block
 - Une connexion Claude refusée est aussi signalée dans la fenêtre de la barre des menus, et l'alerte s'arrête dès qu'une lecture de quota plus récente est collectée.
 - Les lectures d'un appareil retiré sont abandonnées ; une lecture Hermes qui n'est plus voulue ne lance pas le CLI ; les anciennes copies Hermes sont effacées après 24 heures.
 - Le graphique des dépenses est calculé une fois par image : il ne rame plus avec All devices.
+- Le quota mensuel de Codex gratuit apparaît comme mensuel, et non hebdomadaire, dans la fenêtre de la barre des menus, sur le tableau de bord et dans les infobulles du quota.
+- Quand macOS refuse l'interrupteur du relevé des quotas en arrière-plan, l'erreur parle de ce relevé, et non de l'ouverture à la connexion.
