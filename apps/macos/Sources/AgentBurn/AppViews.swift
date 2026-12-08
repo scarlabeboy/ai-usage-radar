@@ -30,8 +30,9 @@ struct MenuPopover: View {
       }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14)
       PopoverTabs(
         selection: Binding(get: { tab }, set: { store.selection = $0 }),
-        shown: store.ownSubscriptions)
-        .padding(.horizontal, 14).padding(.bottom, 14)
+        shown: store.ownSubscriptions
+      )
+      .padding(.horizontal, 14).padding(.bottom, 14)
       ScrollView {
         Group {
           if tab == "summary" {
@@ -267,7 +268,13 @@ private struct SidebarLock: NSViewRepresentable {
     private func lock() {
       var view = superview
       while let current = view, !(current is NSSplitView) { view = current.superview }
-      if let side = (view as? NSSplitView)?.subviews.first { thinScroller(in: side) }
+      // The side bar's own view, from its split view item: the split view's first subview may be
+      // the page, whose scroll bar stays the standard one.
+      if let side = ((view as? NSSplitView)?.delegate as? NSSplitViewController)?.splitViewItems
+        .first?.viewController.view
+      {
+        thinScroller(in: side)
+      }
       guard let split = view as? NSSplitView,
         let item = (split.delegate as? NSSplitViewController)?.splitViewItems.first,
         item.canCollapse || item.minimumThickness != width || item.maximumThickness != width
@@ -314,10 +321,10 @@ private final class ThinScroller: NSScroller {
   }
 }
 
-private extension View {
+extension View {
   /// The page chosen, as on Windows: a pill filled with a darker shade of the accent, its text
   /// white.
-  func pagePill(_ chosen: Bool) -> some View {
+  fileprivate func pagePill(_ chosen: Bool) -> some View {
     foregroundStyle(chosen ? Color.white : Color.primary)
       .listRowBackground(
         Group {
