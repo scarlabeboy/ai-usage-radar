@@ -29,7 +29,8 @@ More screenshots are in the [app's README](apps/windows/README.md).
 
 - Windows app: [`apps/windows/`](apps/windows/README.md) (Tauri v2, React, TypeScript)
 - macOS app: [`apps/macos/`](apps/macos/README.md) (SwiftUI, macOS 14 or newer, Apple
-  Silicon), adapted from Agent Burn's; no version is published yet
+  Silicon), adapted from Agent Burn's; download it from the
+  [macOS release](https://github.com/scarlabeboy/ai-usage-radar/releases/tag/macos)
 - What changed in each version: [CHANGELOG](apps/windows/CHANGELOG.md)
 - Original project, CLI and macOS app: [Agent Burn](https://github.com/Melvynx/agent-burn),
   [agent-burn.melvynx.dev](https://agent-burn.melvynx.dev). Its macOS app is the base of

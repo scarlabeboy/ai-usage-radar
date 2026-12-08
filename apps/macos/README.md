@@ -1,8 +1,8 @@
 # AI Usage Radar for macOS
 
 Native SwiftUI dashboard and menu-bar app, backed by the Rust `ai-usage-radar-cli`.
-macOS 14 or newer. It started as the macOS app of Melvynx's Agent Burn (MIT) and is
-being adapted to AI Usage Radar; it is not released yet.
+macOS 14 or newer, Apple Silicon. It started as the macOS app of Melvynx's Agent Burn (MIT),
+adapted to AI Usage Radar.
 
 The Codex and Claude menu-bar tabs focus on remaining quota, its reset time, and
 a compact usage forecast. Expand **Usage details** for spend, plan pricing, and
@@ -10,15 +10,13 @@ top models. Saved readings and update failures remain visible beside the quota.
 
 ## Install
 
-There is no download yet: build the app from source (below), move
-`dist/AI Usage Radar.app` to Applications, and open it. No Node.js installation
-is needed.
-
-A downloaded version will come as a zip from this repository's `macos-v…`
-releases: unzip it and move `AI Usage Radar.app` to Applications. As it is not
-notarized, macOS blocks its first launch: open **System Settings › Privacy &
+Download `AI-Usage-Radar-macOS.zip` from the
+[macOS release](https://github.com/scarlabeboy/ai-usage-radar/releases/tag/macos)
+(each version also has its own `macos-v…` release), unzip it and move
+`AI Usage Radar.app` to Applications. As it is not notarized, macOS blocks its first launch: open **System Settings › Privacy &
 Security** and click **Open Anyway**. Later versions install themselves through
-the app's updates. Enable **Settings → Background → Launch at login** to start automatically
+the app's updates. You can also build the app from source (below) and move
+`dist/AI Usage Radar.app` to Applications; no Node.js installation is needed. Enable **Settings → Background → Launch at login** to start automatically
 when you sign in. Registration uses macOS Login Items; any required approval is
 shown in Settings. Disable the option to remove the login item. Menu-bar-only mode
 is respected at startup.
@@ -123,7 +121,7 @@ sign-in from the login keychain (item `Claude Code-credentials`), so macOS may a
 to allow it. Updates come through Sparkle from the signed
 feed of this repository's GitHub releases (`macos` release, `appcast.xml`),
 checked automatically unless turned off in Settings › Updates or in offline
-mode. No macOS version is published yet. The test app (`./build.sh --test`) has
+mode. The test app (`./build.sh --test`) has
 no feed and never updates itself.
 
 ## Release
