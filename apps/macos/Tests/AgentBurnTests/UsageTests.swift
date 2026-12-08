@@ -191,12 +191,8 @@ import Testing
   #expect(menuBarQuotaText(nil) == "Burn")
 }
 
-@Test func appVersionTextIncludesShortVersionAndBuild() {
-  #expect(appVersionText(short: "0.1.1", build: "1451") == "v0.1.1 (1451)")
-}
-
-@Test func appVersionTextOmitsEmptyBuild() {
-  #expect(appVersionText(short: "0.1.1", build: "") == "v0.1.1")
+@Test func appVersionTextIsTheVersionAlone() {
+  #expect(appVersionText(short: "0.9.0") == "v0.9.0")
 }
 
 @Test @MainActor func remainingPercentFollowsLiveCodexWindow() throws {

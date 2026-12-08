@@ -147,6 +147,7 @@ Each part covers the work of one day. It has an English block and a French block
 - Chart legends wrap onto several lines and cut names that are too long, as on Windows.
 - The status bar works as on Windows: a dot for the state of the reading, "Updated at … · … ago (next in … min)" or the failed read in red, an Offline tag, and the version. The menu bar popover shows the same and keeps its ⟳; a text too long for it ends with "…" and is shown whole in its tooltip.
 - ⟳ in the toolbar shows "…" and is greyed out while usage is read, and ⌘R does nothing until the reading ends; ⇧⌘R still reads the quotas.
+- The app has its own version, 0.9.0, shown without a build number ("v0.9.0"); macOS and update checks read the same number.
 
 ### Fixes
 - A refused Claude sign-in is said in the menu bar popover too, and the alert ends once a newer quota reading is collected.
@@ -177,6 +178,7 @@ Each part covers the work of one day. It has an English block and a French block
 - Les légendes des graphiques passent à la ligne et coupent les noms trop longs, comme sous Windows.
 - La barre d'état fonctionne comme sous Windows : un point pour l'état de la lecture, « Updated at … · … ago (next in … min) » ou la lecture échouée en rouge, une pastille Offline, et la version. La fenêtre de la barre des menus affiche la même chose et garde son ⟳ ; un texte trop long pour elle finit par « … » et s'affiche en entier dans son infobulle.
 - ⟳ dans la barre d'outils affiche « … » et est grisé pendant la lecture de l'usage, et ⌘R ne fait rien tant que la lecture n'est pas finie ; ⇧⌘R lit toujours les quotas.
+- L'app a sa propre version, 0.9.0, affichée sans numéro de build (« v0.9.0 ») ; macOS et la recherche de mises à jour lisent le même numéro.
 
 ### Corrections
 - Une connexion Claude refusée est aussi signalée dans la fenêtre de la barre des menus, et l'alerte s'arrête dès qu'une lecture de quota plus récente est collectée.

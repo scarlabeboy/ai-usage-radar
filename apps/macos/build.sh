@@ -10,7 +10,6 @@ name="AI Usage Radar"
 if [[ "${1:-}" == "--test" ]]; then identifier+=".test"; name+=" Test"; fi
 version="$(tr -d '\n' < Config/version)"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid version" >&2; exit 1; fi
-build_number="${AGENT_BURN_BUILD_NUMBER:-$(git -C ../.. rev-list --count HEAD)}"
 # SwiftPM stamps the binary with the minimum macOS as its SDK, so macOS would run the app in
 # compatibility mode (old toolbar and sidebar, no Liquid Glass). Stamp the real SDK instead.
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
@@ -85,7 +84,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>$build_number</string>
+<key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

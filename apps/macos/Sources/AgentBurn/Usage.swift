@@ -1151,14 +1151,12 @@ func menuBarQuotaText(_ remaining: Double?) -> String {
   remaining.map { percentText("\(Int($0))") } ?? "Burn"
 }
 
-func appVersionText(short: String, build: String = "") -> String {
-  build.isEmpty ? "v\(short)" : "v\(short) (\(build))"
-}
+/// "v0.9.0": our versions carry no build number.
+func appVersionText(short: String) -> String { "v\(short)" }
 
 func bundleVersionText(bundle: Bundle = .main) -> String {
   let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-  let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-  return appVersionText(short: short ?? "0.0.0", build: build ?? "")
+  return appVersionText(short: short ?? "0.0.0")
 }
 
 func harnessName(_ key: String) -> String {
