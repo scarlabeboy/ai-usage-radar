@@ -361,15 +361,16 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
 /// it, however old that reading gets: a `/login` is not forgotten when the collector stalls.
 @Test func aRefusedSignInEndsWithAReadingCollectedAfterIt() {
   let report = Date(timeIntervalSince1970: 1_000_000)
-  let window = QuotaWindow(
-    windowMinutes: 10_080, usedPercent: 10, elapsedPercent: 50, apiEquivalentSpent: 0)
-  func reading(_ offset: TimeInterval, live: Bool = true) -> Forecast {
-    Forecast(window: window, observedAt: report.addingTimeInterval(offset), isLive: live)
+  let now = report.addingTimeInterval(3_600)
+  func refused(_ status: String?, readAt offset: TimeInterval?) -> Bool {
+    claudeSignInRefused(
+      status: status, statusDate: report, readAt: offset.map { report.addingTimeInterval($0) },
+      now: now)
   }
-  #expect(!claudeSignInRefused(status: nil, statusDate: report, reading: nil))
-  #expect(claudeSignInRefused(status: "signInExpired", statusDate: report, reading: nil))
-  #expect(claudeSignInRefused(status: "signInExpired", statusDate: report, reading: reading(-30)))
-  #expect(
-    claudeSignInRefused(status: "signInExpired", statusDate: report, reading: reading(60, live: false)))
-  #expect(!claudeSignInRefused(status: "signInExpired", statusDate: report, reading: reading(60)))
+  #expect(!refused(nil, readAt: nil))
+  #expect(refused("signInExpired", readAt: nil))
+  #expect(refused("signInExpired", readAt: -30))
+  #expect(!refused("signInExpired", readAt: 60))
+  // A reading dated in the future, the clock set back, does not end it.
+  #expect(refused("signInExpired", readAt: 7_200))
 }

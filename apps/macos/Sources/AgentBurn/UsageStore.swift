@@ -569,9 +569,11 @@ final class UsageStore {
 
   /// Claude Code's sign-in refused by Anthropic, as the last report says.
   var claudeSignInExpired: Bool {
+    // The newest reading collected, before the over-count filter that may hold it back.
     claudeSignInRefused(
       status: ownSummary?.claudeAccountStatus, statusDate: claudeStatusDate,
-      reading: forecast(for: "claude"))
+      readAt: quotaHistory.latest(agent: "claude", source: quotaSourceKey)?.date,
+      now: quotaCheckDate)
   }
 
   /// The sign-in notice at the top of a harness page: a countdown is left out once Claude Code's
@@ -1049,9 +1051,10 @@ final class UsageStore {
 }
 
 /// A refused sign-in, as the report read at `statusDate` says, unless a reading collected after
-/// that report proves Claude Code renewed it (with `/login`): however old that reading gets.
-func claudeSignInRefused(status: String?, statusDate: Date?, reading: Forecast?) -> Bool {
+/// that report proves Claude Code renewed it (with `/login`): however old that reading gets. A
+/// reading dated after `now` (the clock set back) proves nothing.
+func claudeSignInRefused(status: String?, statusDate: Date?, readAt: Date?, now: Date) -> Bool {
   guard status == "signInExpired" else { return false }
-  guard let reading, reading.isLive, let statusDate else { return true }
-  return reading.observedAt <= statusDate
+  guard let readAt, let statusDate, readAt <= now else { return true }
+  return readAt <= statusDate
 }
