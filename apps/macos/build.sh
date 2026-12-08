@@ -15,13 +15,12 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid version" >
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
 swift_args=(--disable-keychain -c release
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk")
+# A release is for Apple Silicon only.
 if [[ "$release" == 1 ]]; then
   swift build "${swift_args[@]}" --triple arm64-apple-macosx14.0
-  swift build "${swift_args[@]}" --triple x86_64-apple-macosx14.0
   cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli --target aarch64-apple-darwin
-  cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli --target x86_64-apple-darwin
+  cli=../../rust/target/aarch64-apple-darwin/release/ai-usage-radar-cli
   bin="$(swift build "${swift_args[@]}" --triple arm64-apple-macosx14.0 --show-bin-path)"
-  intel="$(swift build "${swift_args[@]}" --triple x86_64-apple-macosx14.0 --show-bin-path)"
 else
   if [[ -z "${AGENT_BURN_CLI:-}" ]]; then
     cargo build --manifest-path ../../rust/Cargo.toml --release --bin ai-usage-radar-cli
@@ -31,17 +30,11 @@ else
   bin="$(swift build "${swift_args[@]}" --show-bin-path)"
 fi
 collector="$PWD/.build/AgentBurnQuotaCollector"
-if [[ "$release" == 1 ]]; then
-  swiftc -O -target arm64-apple-macosx14.0 -o "$collector-arm64" \
-    Sources/AgentBurn/{AppMessage,CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
-  swiftc -O -target x86_64-apple-macosx14.0 -o "$collector-x86_64" \
-    Sources/AgentBurn/{AppMessage,CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
-  lipo -create "$collector-arm64" "$collector-x86_64" -output "$collector"
-else
-  # The app's own minimum, macOS 14, not the version of the Mac that builds it.
-  swiftc -O -target "$(uname -m)-apple-macosx14.0" -o "$collector" \
-    Sources/AgentBurn/{AppMessage,CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
-fi
+# The app's own minimum, macOS 14, not the version of the Mac that builds it.
+arch="$(uname -m)"
+[[ "$release" == 0 ]] || arch=arm64
+swiftc -O -target "$arch-apple-macosx14.0" -o "$collector" \
+  Sources/AgentBurn/{AppMessage,CLIClient,QuotaCollector,QuotaHistory,QuotaJournal}.swift Tools/QuotaTypes.swift Tools/QuotaCollectorMain.swift
 # Assemble in a new directory so obsolete frameworks cannot survive a rebuild.
 staging="$(mktemp -d "$PWD/dist-staging.XXXXXX")"
 trap 'trash "$staging"' EXIT
@@ -51,15 +44,9 @@ mkdir -p "$app/Contents/Library/LaunchAgents"
 sed "s/dev\.scarlabeboy\.aiusageradar\.quota/$identifier.quota/" \
   Config/dev.scarlabeboy.aiusageradar.quota.plist \
   > "$app/Contents/Library/LaunchAgents/$identifier.quota.plist"
-if [[ "$release" == 1 ]]; then
-  lipo -create "$bin/AgentBurn" "$intel/AgentBurn" -output "$app/Contents/MacOS/AgentBurn"
-  lipo -create ../../rust/target/{aarch64-apple-darwin,x86_64-apple-darwin}/release/ai-usage-radar-cli -output "$app/Contents/Resources/ai-usage-radar-cli"
-  cp "$collector" "$app/Contents/MacOS/AgentBurnQuotaCollector"
-else
-  cp "$bin/AgentBurn" "$app/Contents/MacOS/AgentBurn"
-  cp "$cli" "$app/Contents/Resources/ai-usage-radar-cli"
-  cp "$collector" "$app/Contents/MacOS/AgentBurnQuotaCollector"
-fi
+cp "$bin/AgentBurn" "$app/Contents/MacOS/AgentBurn"
+cp "$cli" "$app/Contents/Resources/ai-usage-radar-cli"
+cp "$collector" "$app/Contents/MacOS/AgentBurnQuotaCollector"
 ditto "$bin/AgentBurn_AgentBurn.bundle" "$app/Contents/Resources/AgentBurn_AgentBurn.bundle"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$app/Contents/MacOS/AgentBurn"
@@ -104,12 +91,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 $updates
 </dict></plist>
 PLIST
+# Signed ad hoc, releases too: AI Usage Radar has no Apple Developer ID. Updates are trusted
+# through Sparkle's own signature. No hardened runtime: its library validation would refuse to
+# load Sparkle in an ad hoc signed app.
 identity="${AGENT_BURN_SIGN_IDENTITY:--}"
 flags=(--force --sign "$identity")
-if [[ "$release" == 1 ]]; then
-  if [[ "$identity" == - ]]; then echo "Set AGENT_BURN_SIGN_IDENTITY to a Developer ID identity" >&2; exit 1; fi
-  flags+=(--options runtime --timestamp)
-fi
+if [[ "$identity" != - ]]; then flags+=(--options runtime --timestamp); fi
 codesign "${flags[@]}" "$app/Contents/Resources/ai-usage-radar-cli"
 codesign "${flags[@]}" "$app/Contents/MacOS/AgentBurnQuotaCollector"
 # Sign Sparkle's nested helpers before the enclosing framework and application.

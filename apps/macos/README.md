@@ -120,6 +120,10 @@ no feed and never updates itself.
 
 ## Release
 
+`./build.sh --release` builds the app for Apple Silicon only, signed ad hoc:
+AI Usage Radar has no Apple Developer ID, so it is not notarized, and its
+updates are trusted through Sparkle's own signature.
+
 `release.sh` is still Agent Burn's release script (Melvynx's repository, Sparkle
 key and site). It will be adapted when AI Usage Radar for macOS is distributed;
 do not run it as is.
