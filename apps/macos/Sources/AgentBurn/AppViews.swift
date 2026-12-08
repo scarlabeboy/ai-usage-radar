@@ -368,7 +368,7 @@ private struct DashboardSidebar: View {
   /// As in the Windows side bar: an alert when the sign-in has ended, a clock when it ends soon.
   @ViewBuilder private func signInFlag(_ agent: String) -> some View {
     // Another device alone has no sign-in read, as no quota.
-    if !store.deviceChoice.deviceOnly, let alert = store.signInAlert(for: agent),
+    if !store.deviceChoice.deviceOnly, let alert = store.shownSignInAlert(for: agent),
       let glyph = TitleGlyphs.images[alert.state == .ended ? "alert" : "clock"]
     {
       let verdict = signInVerdict(alert, now: store.quotaCheckDate)

@@ -237,8 +237,8 @@ extension UsageStore {
     if seeded { changePeriod() }
   }
 
-  /// Whether read `number` of a device is still the one wanted.
+  /// Whether read `number` of a device is still the one wanted, the device not removed meanwhile.
   func isLatestRead(_ id: String, _ number: Int) -> Bool {
-    pendingDeviceReads[id]?.read == number
+    pendingDeviceReads[id]?.read == number && devices.contains { $0.id == id }
   }
 }

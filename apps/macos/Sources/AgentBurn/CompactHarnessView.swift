@@ -10,6 +10,11 @@ struct CompactHarnessView: View {
       // As on the dashboard page: the sign-in to renew first. The popover is always this Mac's.
       if let alert = store.shownSignInAlert(for: agent) {
         SignInNotice(alert: alert, now: store.quotaCheckDate)
+      } else if agent == "claude", store.claudeSignInExpired,
+        store.signInAlert(for: agent)?.state != .ended
+      {
+        // A sign-in refused before its end: said as on the dashboard's quota card.
+        ClaudeVerdictBanner(verdict: claudeSignInExpiredVerdict)
       }
       if let forecast = store.forecast(for: agent) {
         let range = store.chartRange(for: agent)
