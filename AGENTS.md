@@ -5,15 +5,16 @@ what the app does, what it reads and sends, and how it is installed.
 
 ## Layout
 
-- `apps/windows/`: the Windows app (Tauri v2, React, TypeScript), the only thing built and
-  released here. Its rules for code, tests and releases are in `apps/windows/AGENTS.md`:
+- `apps/windows/`: the Windows app (Tauri v2, React, TypeScript), built and released by the
+  "Windows release" workflow. Its rules for code, tests and releases are in `apps/windows/AGENTS.md`:
   read them before changing it.
 - `rust/`: the CLI, `ai-usage-radar-cli`, from Melvynx's Agent Burn and changed in this fork. The app builds
   it with `apps/windows/scripts/prepare-cli.ps1` and ships it as a sidecar. The changes this
   fork allows in it are listed in `apps/windows/AGENTS.md`; `rust/crates/ai-usage-radar/src/adapter/AGENTS.md`
   describes the harness readers.
-- `apps/macos/`: Melvynx's macOS app, kept as a possible base for a future macOS app. It is
-  not built, tested or released here.
+- `apps/macos/`: the macOS app (SwiftUI), adapted from Melvynx's. Its build, tests and
+  releases (`release.sh`: `macos-vX.Y.Z` tags, never GitHub's latest release, which the
+  Windows app's updates read) are in `apps/macos/README.md`.
 - `.github/`: contributing and security notes, issue templates, and the "Windows release"
   workflow, the only workflow in use.
 - `.cargo/config.toml` and `rust-toolchain.toml`: read by cargo and rustup when building `rust/`.
