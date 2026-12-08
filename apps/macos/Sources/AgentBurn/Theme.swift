@@ -10,19 +10,32 @@ enum BurnTheme {
   static let green = Color.green
   static let line = Color(nsColor: .separatorColor).opacity(0.5)
   static let grid = Color(nsColor: .separatorColor)
-  /// Aquamarine, the radar icon's teal: the Windows app's default theme (#0a7f8d light, #1fb0c0 dark).
-  static let radar = adaptiveQuotaColor(
-    light: NSColor(red: 0.039, green: 0.498, blue: 0.553, alpha: 1),
-    dark: NSColor(red: 0.122, green: 0.690, blue: 0.753, alpha: 1))
-  /// The page chosen in the side bar: Aquamarine's darker shade (`--nav-selected` on Windows).
-  static let navSelected = Color(red: 0x2f / 255, green: 0x6d / 255, blue: 0xde / 255)
+  /// The accent of the colour theme chosen in Settings (`--accent` on Windows), Aquamarine by
+  /// default. The palette colours are read at each draw: the windows are rebuilt when it changes.
+  static var radar: Color { Palette.current.colors.accent.color }
+  /// Text on the accent (`--on-accent`): dark on the light grey of Graphite in dark mode.
+  static var onAccent: Color { Palette.current.colors.onAccent.color }
+  /// The card title icons that follow the theme (`--title-accent`).
+  static var titleAccent: Color { Palette.current.colors.titleAccent.color }
+  /// The models' pricing badges (`--pricing-tone`).
+  static var pricingTone: Color { Palette.current.colors.pricingTone.color }
+  /// The first series of a chart (`--chart-1`).
+  static var chart1: Color { Palette.current.colors.chart1.color }
+  /// The page chosen in the side bar (`--nav-selected`): a darker shade of the accent.
+  static var navSelected: Color { Palette.current.colors.navSelected.color }
+  /// The title of the current device's frame: the title accent, its darker shade in light mode.
+  static var frameTitle: Color {
+    let colors = Palette.current.colors
+    return Palette.Tone(colors.titleAccent.dark, colors.navSelected.light).color
+  }
   /// The tints of the Windows app's card pictograms (`TONES` in apps/windows/src/TitleIcons.tsx).
   static let tokens = Color(red: 0x4f / 255, green: 0x7c / 255, blue: 0xff / 255)
   static let rate = Color(red: 0x2e / 255, green: 0xd5 / 255, blue: 0x73 / 255)
   static let models = Color(red: 0xc4 / 255, green: 0x4d / 255, blue: 0xff / 255)
   static let subscription = Color(red: 0xf4 / 255, green: 0xd3 / 255, blue: 0x5e / 255)
-  /// Warnings and the second series of a chart, as `--chart-4` in the Windows app.
-  static let warm = Color.orange
+  static let monitor = Color(red: 0x2e / 255, green: 0xc4 / 255, blue: 0xb6 / 255)
+  /// The contrasting series of a chart (`--chart-4`): orange, or teal beside Amber's orange.
+  static var warm: Color { Palette.current.colors.chart4.color }
   static let card = adaptiveQuotaColor(
     light: NSColor(white: 1, alpha: 0.9), dark: NSColor(white: 1, alpha: 0.055))
   static let cardStroke = adaptiveQuotaColor(
@@ -347,7 +360,7 @@ extension View {
 
 struct IconBadge: View {
   let symbol: String
-  var tint: Color = BurnTheme.radar
+  var tint: Color = BurnTheme.titleAccent
   var size: CGFloat = 22
   /// A harness whose logo stands in for the glyph, as the quota cards' `QuotaIcon` on Windows.
   var brand: String? = nil
@@ -377,7 +390,7 @@ struct IconBadge: View {
 struct CardHeader<Trailing: View>: View {
   let title: String
   var symbol: String? = nil
-  var tint: Color = BurnTheme.radar
+  var tint: Color = BurnTheme.titleAccent
   var brand: String? = nil
   @ViewBuilder var trailing: Trailing
   var body: some View {
@@ -391,7 +404,7 @@ struct CardHeader<Trailing: View>: View {
 }
 
 extension CardHeader where Trailing == EmptyView {
-  init(title: String, symbol: String? = nil, tint: Color = BurnTheme.radar) {
+  init(title: String, symbol: String? = nil, tint: Color = BurnTheme.titleAccent) {
     self.init(title: title, symbol: symbol, tint: tint) { EmptyView() }
   }
 }
@@ -401,7 +414,7 @@ struct MetricTile: View {
   let value: String
   var detail = ""
   var symbol: String? = nil
-  var tint: Color = BurnTheme.radar
+  var tint: Color = BurnTheme.titleAccent
   var compact = false
   var detailLines = 1
   var body: some View {

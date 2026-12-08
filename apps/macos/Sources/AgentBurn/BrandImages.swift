@@ -19,21 +19,31 @@ import SwiftUI
   }()
 }
 
-/// The Overview badge of the Windows app (`OverviewIcon` in apps/windows/src/views.tsx), in its
-/// Aquamarine colours, so both apps mark the overview the same way.
+/// The Overview badge of the Windows app (`OverviewIcon` in apps/windows/src/views.tsx), in the
+/// gradient of the colour theme (`--overview-from`, `--overview-to`), so both apps mark the
+/// overview the same way.
 struct OverviewIcon: View {
   var size: CGFloat = 20
-  @MainActor static let image: NSImage? = {
+  @MainActor private static var images: [Palette: NSImage] = [:]
+
+  /// The SVG drawn with Aquamarine's colours, which the palette's replace.
+  @MainActor static func image(_ palette: Palette) -> NSImage? {
+    if let image = images[palette] { return image }
     let resources =
       Bundle.main.url(forResource: "AgentBurn_AgentBurn", withExtension: "bundle")
       .flatMap { Bundle(url: $0) } ?? Bundle.module
-    return resources.url(forResource: "Overview", withExtension: "svg")
-      .flatMap { NSImage(contentsOf: $0) }
-  }()
+    guard
+      let url = resources.url(forResource: "Overview", withExtension: "svg"),
+      let svg = try? String(contentsOf: url, encoding: .utf8)
+    else { return nil }
+    let image = NSImage(data: Data(overviewBadgeSVG(svg, palette: palette).utf8))
+    images[palette] = image
+    return image
+  }
 
   var body: some View {
     Group {
-      if let image = Self.image {
+      if let image = Self.image(Palette.current) {
         Image(nsImage: image).resizable().interpolation(.high)
       } else {
         RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).fill(BurnTheme.radar)
@@ -84,3 +94,12 @@ struct OverviewIcon: View {
       })
   }()
 }
+
+/// The Overview badge's SVG, drawn with Aquamarine's gradient, in the palette's.
+func overviewBadgeSVG(_ svg: String, palette: Palette) -> String {
+  svg.replacingOccurrences(of: "#2ad0d8", with: hexText(palette.colors.overviewFrom))
+    .replacingOccurrences(of: "#2563eb", with: hexText(palette.colors.overviewTo))
+}
+
+/// "#2ad0d8" for 0x2ad0d8.
+func hexText(_ hex: Int) -> String { "#" + String(format: "%06x", hex) }

@@ -46,3 +46,23 @@ import Testing
   let unknown = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
   #expect(unknown.theme == .system)
 }
+
+/// The colour theme: Aquamarine by default, remembered, and the one the colours are read from.
+@Test @MainActor func theColourThemeIsRememberedAndDrawn() throws {
+  let suite = "AgentBurn.palette.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  let before = Palette.current
+  defer {
+    defaults.removePersistentDomain(forName: suite)
+    Palette.current = before
+  }
+  let appearance = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  #expect(appearance.palette == .aquamarine)
+  appearance.palette = .ruby
+  #expect(Palette.current == .ruby)
+  let reopened = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  #expect(reopened.palette == .ruby)
+  defaults.set("pink", forKey: "palette")
+  let unknown = AppAppearance(defaults: defaults, applyPolicy: { _ in }, applyTheme: { _ in })
+  #expect(unknown.palette == .aquamarine)
+}

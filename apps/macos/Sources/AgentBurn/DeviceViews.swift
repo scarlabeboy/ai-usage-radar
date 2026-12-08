@@ -304,7 +304,7 @@ struct SidebarDevices: View {
           .font(.system(size: 10, weight: .bold))
           .rotationEffect(.degrees(folded ? -90 : 0))
           .frame(width: 22, height: 22)
-          .foregroundStyle(chosen ? Color.white : BurnTheme.radar)
+          .foregroundStyle(chosen ? BurnTheme.onAccent : BurnTheme.radar)
           .background(
             chosen ? Color.black.opacity(0.22) : BurnTheme.radar.opacity(0.18),
             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -321,7 +321,7 @@ struct SidebarDevices: View {
             HStack(spacing: 5) {
               Text(store.devices.count == 1 ? "1 device" : "\(store.devices.count) devices")
                 .font(.system(size: 10))
-                .foregroundStyle(chosen ? Color.white.opacity(0.85) : .secondary)
+                .foregroundStyle(chosen ? BurnTheme.onAccent.opacity(0.85) : .secondary)
               // Folded, the card says that one of its devices needs a look.
               if folded, let flag = firstIssue { clockFlag(flag) }
             }
@@ -335,7 +335,7 @@ struct SidebarDevices: View {
       .accessibilityAddTraits(chosen ? .isSelected : [])
     }
     .padding(.vertical, 4).padding(.horizontal, 6)
-    .foregroundStyle(chosen ? Color.white : .primary)
+    .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
     .background(
       chosen ? BurnTheme.radar : Color.clear,
       in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -366,7 +366,7 @@ struct SidebarDevices: View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Current device").textCase(.uppercase)
         .font(.system(size: 10, weight: .semibold)).tracking(0.6)
-        .foregroundStyle(BurnTheme.radar)
+        .foregroundStyle(BurnTheme.frameTitle)
         .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 2)
       row(
         title: store.thisName, glyph: "monitor", bold: true, spend: store.ownSidebarSpend,
@@ -409,7 +409,7 @@ struct SidebarDevices: View {
 
   private func spendText(_ value: Double?, chosen: Bool) -> some View {
     Text(value.map(currency) ?? "").font(.system(size: 11)).monospacedDigit()
-      .foregroundStyle(chosen ? Color.white : .secondary).fixedSize()
+      .foregroundStyle(chosen ? BurnTheme.onAccent : .secondary).fixedSize()
   }
 
   /// Windows or WSL, side by side, each on its own ground; a logo in its color turns white with
@@ -422,12 +422,12 @@ struct SidebarDevices: View {
     } label: {
       HStack(spacing: 6) {
         GlyphImage(name: logo.glyph, size: 14)
-          .foregroundStyle(chosen ? Color.white : logo.color ?? .secondary)
+          .foregroundStyle(chosen ? BurnTheme.onAccent : logo.color ?? .secondary)
         Text(part.label).font(.system(size: 11, weight: chosen ? .semibold : .regular))
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 5)
-      .foregroundStyle(chosen ? Color.white : .primary)
+      .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
       .background(
         chosen ? BurnTheme.radar : BurnTheme.hover,
         in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -444,7 +444,7 @@ struct SidebarDevices: View {
     Button(action: action) {
       HStack(spacing: 7) {
         GlyphImage(name: glyph, size: 16).frame(width: 18, height: 18)
-          .foregroundStyle(chosen ? Color.white : .secondary)
+          .foregroundStyle(chosen ? BurnTheme.onAccent : .secondary)
         Text(title).fontWeight(bold ? .semibold : .regular).lineLimit(1)
         // Beside the name, outside it: a long name is cut, never its clock.
         if let flag { clockFlag(flag) }
@@ -452,7 +452,7 @@ struct SidebarDevices: View {
         spendText(spend, chosen: chosen)
       }
       .padding(.vertical, 4).padding(.leading, 6 + indent).padding(.trailing, 6)
-      .foregroundStyle(chosen ? Color.white : .primary)
+      .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
       .contentShape(Rectangle())
       .background(
         chosen ? BurnTheme.radar : Color.clear,
@@ -489,7 +489,8 @@ struct DeviceSplit: View {
     let devices = Set(parts.map { $0.id.split(separator: ":").prefix(2).joined(separator: ":") })
     VStack(alignment: .leading, spacing: 12) {
       CardHeader(
-        title: devices.count > 1 ? "By device" : "By environment", symbol: "monitor"
+        title: devices.count > 1 ? "By device" : "By environment", symbol: "monitor",
+        tint: BurnTheme.monitor
       ) {
         Text("Separate sources, added up")
       }

@@ -132,6 +132,7 @@ Each part covers the work of one day. It has an English block and a French block
 
 ### New
 - Settings › General › Theme, as on Windows: System (the default, which follows macOS), Dark or Light, for every window of the app.
+- Settings › General › Colors: the six colour themes of the Windows app (Aquamarine, the default, Amber, Emerald, Amethyst, Ruby and Graphite), each shown by its logo. The theme colours the accent, the chosen page and device, the title icons of the spend, chart and By harness cards, the pricing badges, the first and fourth series of the Codex weekly quota chart, the daily chart outside a harness page and the Overview badge, in light and dark mode. It applies at once, without losing what is chosen on the page.
 - Page notices like Windows: device copy problems in orange, the Claude Code and Codex sign-in alerts at the top of the page, report errors in red.
 - A device's copy notice is shown on the pages of its harnesses, and on the Overview.
 
@@ -151,6 +152,7 @@ Each part covers the work of one day. It has an English block and a French block
 
 ### Nouveautés
 - Réglages › General › Theme, comme sous Windows : System (par défaut, qui suit macOS), Dark ou Light, pour toutes les fenêtres de l'app.
+- Réglages › General › Colors : les six thèmes de couleur de l'app Windows (Aigue-marine, par défaut, Ambre, Émeraude, Améthyste, Rubis et Graphite), chacun montré par son logo. Le thème colore l'accent, la page et l'appareil choisis, les icônes de titre des cartes de dépenses, de graphique et By harness, les badges de tarif, la 1re et la 4e série du graphique du quota hebdomadaire de Codex, le graphique quotidien hors page de harness et le badge de la Vue d'ensemble, en clair et en sombre. Il s'applique tout de suite, sans perdre ce qui est choisi sur la page.
 - Bandeaux de page comme sous Windows : problèmes de copie d'un appareil en orange, alertes de connexion Claude Code et Codex en haut de la page, erreurs de rapport en rouge.
 - Le bandeau de copie d'un appareil s'affiche sur les pages de ses harness, et sur la Vue d'ensemble.
 

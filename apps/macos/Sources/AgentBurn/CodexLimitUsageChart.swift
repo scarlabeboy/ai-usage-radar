@@ -97,9 +97,12 @@ func limitUsageSegments(_ days: [LimitUsageDay], grouping: LimitUsageGrouping)
 
 /// The colours of the Codex series, as the Windows chart: the theme colour first, the fourth one
 /// the warm `--chart-4`, and grey for "Other".
-private let limitSeriesColors: [Color] = [
-  BurnTheme.radar, BurnTheme.tokens, BurnTheme.models, BurnTheme.warm, BurnTheme.subscription,
-]
+/// Read at each draw: the first one follows the colour theme.
+private var limitSeriesColors: [Color] {
+  [
+    BurnTheme.chart1, BurnTheme.tokens, BurnTheme.models, BurnTheme.warm, BurnTheme.subscription,
+  ]
+}
 private let limitOtherColor = Color(red: 0x8d / 255, green: 0x99 / 255, blue: 0xae / 255)
 
 /// The weekly Codex limit each day used, stacked by surface (CLI, desktop app, IDE…) or by model.
@@ -127,7 +130,8 @@ struct CodexLimitUsageChart: View {
     guard name != limitUsageOtherSeries,
       let index = series.firstIndex(where: { $0.name == name })
     else { return limitOtherColor }
-    return limitSeriesColors[index % limitSeriesColors.count]
+    let colors = limitSeriesColors
+    return colors[index % colors.count]
   }
   private var selectedDay: (date: Date, day: LimitUsageDay)? {
     guard let selected else { return nil }

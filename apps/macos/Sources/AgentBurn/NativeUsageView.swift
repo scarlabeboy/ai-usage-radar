@@ -75,7 +75,7 @@ struct NativeUsageView: View {
         if agent == nil, store.shownParts.count > 1 { DeviceSplit(parts: store.shownParts) }
         HStack(alignment: .top, spacing: 14) {
           ActivityChart(
-            days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.radar,
+            days: days, color: agent.map(BurnTheme.color) ?? BurnTheme.chart1,
             domain: store.chartDomain,
             scope: agent == "cursor" && !hasCursorCredits ? $cursorScope : nil,
             series: chartSeries
@@ -568,7 +568,7 @@ private struct PricingBadge: View {
 
   var body: some View {
     // The app bubble, as on every other control.
-    IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.radar, size: 18)
+    IconBadge(symbol: "spend", tint: tip.muted ? BurnTheme.muted : BurnTheme.pricingTone, size: 18)
       .contentShape(Rectangle())
       .burnTip(tip.text)
       .accessibilityElement()
@@ -649,7 +649,8 @@ private struct ActivityChart: View {
     }
     VStack(alignment: .leading, spacing: 16) {
       HStack {
-        IconBadge(symbol: "chart", tint: color)
+        // The title takes the theme colour on every page, as on Windows; the bars the harness's.
+        IconBadge(symbol: "chart", tint: BurnTheme.titleAccent)
         Text(metric.title).font(.system(size: 13, weight: .semibold)).fixedSize()
         Picker("Granularity", selection: granularityBinding) {
           ForEach(SpendGranularity.allCases) { option in
