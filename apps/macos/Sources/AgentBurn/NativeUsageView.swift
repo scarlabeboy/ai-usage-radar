@@ -638,8 +638,10 @@ private struct ModelUsageTable: View {
             Capsule().fill(BurnTheme.radar).frame(width: max(2, 44 * share), height: 4)
           }
           .accessibilityHidden(true)
+        // A fixed width up to "100,0 %", so every bar starts at the same place whatever its figure.
         Text(total > 0 ? share.formatted(.appPercent.precision(.fractionLength(1))) : "—")
           .foregroundStyle(.secondary)
+          .frame(width: 52, alignment: .trailing)
       }
       .frame(width: shareWidth, alignment: .trailing)
     }

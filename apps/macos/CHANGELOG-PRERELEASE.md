@@ -154,6 +154,8 @@ Each part covers the work of one day. It has an English block and a French block
 - The spend chart is computed once per frame, so it no longer lags with All devices.
 - Codex Free's monthly quota is shown as monthly, not weekly, in the menu bar popover, on the dashboard and in the quota tooltips.
 - When macOS refuses the background quota collection switch, the error names that switch, not launch at login.
+- The window's minimum width is 1,074 pt in every language, so the Overview in French is no longer cut on both sides at that width.
+- The share bars of the models table all start at the same place, whatever the percentage beside them.
 
 #### Français
 
@@ -181,3 +183,5 @@ Each part covers the work of one day. It has an English block and a French block
 - Le graphique des dépenses est calculé une fois par image : il ne rame plus avec All devices.
 - Le quota mensuel de Codex gratuit apparaît comme mensuel, et non hebdomadaire, dans la fenêtre de la barre des menus, sur le tableau de bord et dans les infobulles du quota.
 - Quand macOS refuse l'interrupteur du relevé des quotas en arrière-plan, l'erreur parle de ce relevé, et non de l'ouverture à la connexion.
+- La largeur minimale de la fenêtre est de 1 074 pt dans toutes les langues : la Vue d'ensemble en français n'est plus coupée des deux côtés à cette largeur.
+- Les barres de part du tableau des modèles commencent toutes au même endroit, quel que soit le pourcentage à côté.
