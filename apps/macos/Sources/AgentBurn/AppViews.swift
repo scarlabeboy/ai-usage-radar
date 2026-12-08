@@ -165,7 +165,7 @@ private struct PopoverPill: View {
 private let sidebarWidth: CGFloat = 264
 /// The narrowest page the dashboard lays out whole (the Overview's spend and harness cards side
 /// by side): a narrower window would have both its sides cut.
-private let pageMinWidth: CGFloat = 760
+private let pageMinWidth: CGFloat = 770
 
 struct DashboardView: View {
   @Environment(UsageStore.self) private var store

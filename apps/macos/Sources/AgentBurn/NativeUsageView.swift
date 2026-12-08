@@ -83,7 +83,11 @@ struct NativeUsageView: View {
           .frame(maxHeight: .infinity, alignment: .top)
           .burnCard()
           .frame(maxWidth: .infinity)
-          if agent == nil { harnessList.frame(width: 280) }
+          // As on Windows, By harness never makes the row taller than the chart beside it: past
+          // that, its list scrolls inside the card. The clear column takes the row's height.
+          if agent == nil {
+            Color.clear.frame(width: 290).frame(maxHeight: .infinity).overlay { harnessList }
+          }
         }
         .fixedSize(horizontal: false, vertical: true)
         if store.hasPeriodDetails, let breakdown { tokenBreakdown(breakdown) }
@@ -316,9 +320,11 @@ struct NativeUsageView: View {
           }
         }
       }
-      .scrollIndicators(.never)
-      .frame(maxHeight: 214)
-      .padding(.horizontal, -8)
+      // A scroll bar shown as on Windows: the list may hold more than the card. It runs in the
+      // card's margin, not over the rows' width.
+      .scrollIndicators(.visible)
+      .controlSize(.small)
+      .padding(.leading, -8).padding(.trailing, -16)
     }
     .frame(maxHeight: .infinity, alignment: .top)
     .burnCard()
@@ -622,10 +628,6 @@ private struct ActivityChart: View {
       )
     }
   }
-  private var selectedBucket: (date: Date, end: Date, usage: DailyUsage)? {
-    guard let selected else { return nil }
-    return buckets.first { selected >= $0.date && selected <= $0.end }
-  }
   // Largest harness first so it sits at the bottom of every stacked bar.
   private var stacked: [SpendSegment] {
     let calendar = spendCalendar()
@@ -639,6 +641,16 @@ private struct ActivityChart: View {
     }
   }
   var body: some View {
+    // Worked out once a drawing: every bar asked for the selection, which went over every day
+    // again, and a long range (all the devices) lagged under the pointer.
+    let effective = self.effective
+    let plotDomain = self.plotDomain
+    let barWidth = self.barWidth
+    let buckets = self.buckets
+    let stacked = self.stacked
+    let selectedBucket = selected.flatMap { selected in
+      buckets.first { selected >= $0.date && selected <= $0.end }
+    }
     VStack(alignment: .leading, spacing: 16) {
       HStack {
         IconBadge(symbol: "chart", tint: color)
@@ -799,19 +811,15 @@ private struct ActivityChart: View {
     }
     let agents = series.filter { total($0) > 0 && !($0.daily ?? []).isEmpty }
       .sorted { total($0) > total($1) }
-    return HStack(spacing: 14) {
-      ForEach(agents.prefix(5)) { agent in
+    // Every harness, on as many rows as needed, as the Windows legend wraps.
+    return LegendFlow {
+      ForEach(agents) { agent in
         HStack(spacing: 5) {
           Circle().fill(BurnTheme.color(for: agent.agent)).frame(width: 7, height: 7)
           Text(harnessName(agent.agent))
         }
         .fixedSize()
       }
-      if agents.count > 5 {
-        Text("+\(agents.count - 5)").fixedSize()
-          .burnTip(agents.dropFirst(5).map { harnessName($0.agent) }.joined(separator: ", "))
-      }
-      Spacer(minLength: 0)
     }
     .font(.system(size: 11)).foregroundStyle(.secondary)
     .accessibilityElement(children: .combine)
