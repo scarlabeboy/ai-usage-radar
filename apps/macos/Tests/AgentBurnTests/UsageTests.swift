@@ -532,3 +532,16 @@ private func spendTestCalendar() -> Calendar {
   #expect(!isMonthlyQuota(7 * 24 * 60))
   #expect(!isMonthlyQuota(300))
 }
+
+/// The thin scroll bar of By harness: hidden when all is shown, its knob as long as the share
+/// shown (24 pt at least), from the top to the bottom of the bar as the list scrolls.
+@Test func theThinScrollBarFollowsTheList() {
+  #expect(thinScrollKnob(visible: 200, content: 200, offset: 0) == nil)
+  #expect(thinScrollKnob(visible: 0, content: 400, offset: 0) == nil)
+  let top = thinScrollKnob(visible: 200, content: 400, offset: 0)
+  #expect(top?.length == 100)
+  #expect(top?.position == 0)
+  #expect(thinScrollKnob(visible: 200, content: 400, offset: 200)?.position == 100)
+  #expect(thinScrollKnob(visible: 200, content: 400, offset: 500)?.position == 100)
+  #expect(thinScrollKnob(visible: 200, content: 10_000, offset: 0)?.length == 24)
+}

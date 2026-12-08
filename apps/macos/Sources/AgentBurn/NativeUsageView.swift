@@ -285,7 +285,7 @@ struct NativeUsageView: View {
       CardHeader(title: "By harness", symbol: "bot") {
         Text("\(agents.count) active")
       }
-      ScrollView {
+      ThinScrollView {
         VStack(spacing: 2) {
           ForEach(agents) { usage in
             Button {
@@ -320,11 +320,7 @@ struct NativeUsageView: View {
           }
         }
       }
-      // A scroll bar shown as on Windows: the list may hold more than the card. It runs in the
-      // card's margin, not over the rows' width.
-      .scrollIndicators(.visible)
-      .controlSize(.small)
-      .padding(.leading, -8).padding(.trailing, -16)
+      .padding(.horizontal, -8)
     }
     .frame(maxHeight: .infinity, alignment: .top)
     .burnCard()
@@ -831,4 +827,53 @@ private struct SpendSegment: Identifiable {
   let agent: String
   let value: Double
   var id: String { agent + "|" + date.timeIntervalSince1970.description }
+}
+
+/// A scroll view with the Windows app's thin scroll bar (6 pt, the muted colour at 45 %), shown
+/// whenever its content is taller than it: the bar macOS draws is a window's, far too wide for a
+/// card. It runs in a 10 pt gutter beside the rows; the content scrolls with the wheel or trackpad.
+struct ThinScrollView<Content: View>: View {
+  @ViewBuilder let content: Content
+  @State private var contentFrame = CGRect.zero
+  @State private var height: CGFloat = 0
+  private let space = "thin-scroll"
+
+  var body: some View {
+    ScrollView {
+      content
+        .padding(.trailing, 10)
+        .background(
+          GeometryReader { proxy in
+            Color.clear.onChange(of: proxy.frame(in: .named(space)), initial: true) { _, frame in
+              contentFrame = frame
+            }
+          })
+    }
+    .scrollIndicators(.never)
+    .coordinateSpace(.named(space))
+    .background(
+      GeometryReader { proxy in
+        Color.clear.onChange(of: proxy.size.height, initial: true) { _, value in height = value }
+      })
+    .overlay(alignment: .topTrailing) {
+      if let knob = thinScrollKnob(
+        visible: height, content: contentFrame.height, offset: -contentFrame.minY)
+      {
+        Capsule().fill(BurnTheme.muted.opacity(0.45))
+          .frame(width: 6, height: knob.length)
+          .offset(y: knob.position)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+}
+
+/// The knob of a thin scroll bar: its length and where it starts, or nil when all is shown.
+func thinScrollKnob(visible: CGFloat, content: CGFloat, offset: CGFloat)
+  -> (length: CGFloat, position: CGFloat)?
+{
+  guard visible > 0, content > visible + 1 else { return nil }
+  let length = max(24, visible * visible / content)
+  let progress = min(1, max(0, offset / (content - visible)))
+  return (length, (visible - length) * progress)
 }
