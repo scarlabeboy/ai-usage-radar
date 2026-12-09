@@ -49,7 +49,7 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
   }
   private var timer: Timer?
   /// An automatic check fell due while Sparkle was busy, its window open on a version or an
-  /// error: it runs once Sparkle can check again.
+  /// error, or not started yet: it runs once, when its session ends or once it is ready.
   private var overdue = false
   private var offline = UserDefaults.standard.bool(forKey: "offline")
   private var observations: [AnyCancellable] = []
@@ -74,6 +74,7 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
         .sink { [weak self] ready in
           guard let self else { return }
           self.canCheck = ready
+          // Ready at last after its start; an open window is waited for in `finished`.
           if ready && self.overdue { self.runCheck() }
         })
     // Offline mode pauses the automatic checks, and going back online plans one again.
@@ -113,9 +114,12 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
   }
 
   /// An automatic check: it opens no window, and the next one is due 6 hours after it. While
-  /// Sparkle is not ready, it waits for it (`overdue`), with no retry in between.
+  /// Sparkle is busy, it waits for it (`overdue`), with no retry in between. Sparkle says it can
+  /// check while its window shows a version or an error, but it refuses a check until that
+  /// session ends: `sessionInProgress` tells it.
   private func runCheck() {
-    guard controller.updater.canCheckForUpdates else {
+    let updater = controller.updater
+    guard updater.canCheckForUpdates, !updater.sessionInProgress else {
       overdue = true
       nextCheck = nil
       return
@@ -123,7 +127,7 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
     overdue = false
     checking = true
     checkError = nil
-    controller.updater.checkForUpdateInformation()
+    updater.checkForUpdateInformation()
     plan(after: checkEvery)
   }
 
@@ -145,6 +149,13 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
 
   fileprivate func finished(_ error: NSError?) {
     checking = false
+    // A session ended, its window closed: a check that fell due meanwhile runs now, after
+    // Sparkle is done with this callback.
+    if overdue {
+      DispatchQueue.main.async { [weak self] in
+        if self?.overdue == true { self?.runCheck() }
+      }
+    }
     guard let error else {
       checkError = nil
       return
