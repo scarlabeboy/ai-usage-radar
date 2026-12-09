@@ -26,9 +26,9 @@ const CREDITS_URL = `${REPO_URL}#readme`;
 /** The tabs of the settings, in order, with the icon shown above each name. */
 const TABS = [
   { id: "general", icon: "general" },
-  { id: "background", icon: "monitor" },
-  { id: "data", icon: "data" },
+  { id: "sources", icon: "data" },
   { id: "accounts", icon: "subscription" },
+  { id: "devices", icon: "monitor" },
   { id: "updates", icon: "updates" },
   { id: "about", icon: "about" },
 ] as const satisfies readonly { id: string; icon: GlyphKind }[];
@@ -79,9 +79,9 @@ export function SettingsPage({
   };
   const names: Record<SettingsTab, string> = {
     general: text.settings.general,
-    background: text.settings.background,
-    data: text.settings.data,
+    sources: text.settings.sources,
     accounts: text.settings.accounts,
+    devices: text.settings.devicesTab,
     updates: text.settings.updates,
     about: text.settings.about,
   };
@@ -123,119 +123,119 @@ export function SettingsPage({
 
       <div id="set-panel" className="set-panel" role="tabpanel" aria-labelledby={`set-tab-${tab}`}>
         {tab === "general" && (
-          <SettingsCard id="general" title={text.settings.general} icon={<Glyph kind="general" size={16} />}>
-            <SettingRow title={text.settings.language} description={text.settings.languageHint}>
-              <select
-                value={lang}
-                onChange={(event) => updateSettings({ ...settings, language: event.target.value as Lang })}
-              >
-                {(Object.keys(LANG_NAMES) as Lang[]).map((value) => (
-                  <option key={value} value={value}>
-                    {LANG_NAMES[value]}
-                  </option>
-                ))}
-              </select>
-            </SettingRow>
-            <SettingRow title={text.settings.theme} description={text.settings.themeHints[settings.theme]}>
-              <select
-                aria-label={text.settings.theme}
-                value={settings.theme}
-                onChange={(event) => {
-                  const theme = event.target.value;
-                  if (theme === "system" || theme === "dark" || theme === "light") {
-                    updateSettings({ ...settings, theme });
-                  }
-                }}
-              >
-                <option value="system">{text.settings.themes.system}</option>
-                <option value="dark">{text.settings.themes.dark}</option>
-                <option value="light">{text.settings.themes.light}</option>
-              </select>
-            </SettingRow>
-            <SettingRow title={text.settings.palette} description={text.settings.paletteHint}>
-              {/* Each theme shows its logo, so its colour is seen before it is chosen. */}
-              <div className="palette-picker" role="group" aria-label={text.settings.palette}>
-                {PALETTES.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={value === settings.palette ? "palette-choice on" : "palette-choice"}
-                    aria-pressed={value === settings.palette}
-                    onClick={() => updateSettings({ ...settings, palette: value })}
-                  >
-                    <img src={appLogo(value, "small")} alt="" width={32} height={32} />
-                    {text.settings.palettes[value]}
-                  </button>
-                ))}
-              </div>
-            </SettingRow>
-          </SettingsCard>
-        )}
-
-        {tab === "background" && (
-          <SettingsCard id="background" title={text.settings.background} icon={<Glyph kind="monitor" size={16} />}>
-            <SettingRow title={text.settings.autostart} description={text.settings.autostartHint}>
-              <Switch
-                checked={autostart ?? false}
-                disabled={autostart === null || autostartBusy}
-                tip={autostartBusy ? text.settings.autostartBusy : undefined}
-                label={text.settings.autostart}
-                onChange={toggleAutostart}
-              />
-            </SettingRow>
-            <SettingRow title={text.settings.restartOnCrash} description={text.settings.restartOnCrashHint}>
-              <Switch
-                checked={settings.restartOnCrash}
-                label={text.settings.restartOnCrash}
-                onChange={(next) => updateSettings({ ...settings, restartOnCrash: next })}
-              />
-            </SettingRow>
-            <SettingRow title={text.settings.tray} description={text.settings.trayHint}>
-              <Switch
-                checked={settings.closeToTray}
-                label={text.settings.tray}
-                onChange={(next) => updateSettings({ ...settings, closeToTray: next })}
-              />
-            </SettingRow>
-            <SettingRow
-              title={text.settings.trayIcon}
-              description={quotasOn ? text.settings.trayIconHint : text.settings.trayIconIdle}
-            >
-              <select
-                aria-label={text.settings.trayIcon}
-                value={settings.trayIcon}
-                disabled={!quotasOn}
-                onChange={(event) => updateSettings({ ...settings, trayIcon: event.target.value as Settings["trayIcon"] })}
-              >
-                <option value="logo">{text.settings.trayLogo}</option>
-                <option value="all">{text.settings.trayAll}</option>
-                {QUOTA_HARNESSES.map((harness) => (
-                  <option key={harness} value={harness}>
-                    {agentLabel(harness)}
-                  </option>
-                ))}
-              </select>
-            </SettingRow>
-            {settings.trayIcon !== "logo" && (
-              <SettingRow title={text.settings.trayWindow} description={text.settings.trayWindowHints[settings.trayWindow]}>
+          <>
+            <SettingsCard id="general" title={text.settings.appearance} icon={<Glyph kind="general" size={16} />}>
+              <SettingRow title={text.settings.language} description={text.settings.languageHint}>
                 <select
-                  aria-label={text.settings.trayWindow}
-                  value={settings.trayWindow}
-                  disabled={!quotasOn}
-                  onChange={(event) => updateSettings({ ...settings, trayWindow: event.target.value as TrayWindow })}
+                  value={lang}
+                  onChange={(event) => updateSettings({ ...settings, language: event.target.value as Lang })}
                 >
-                  {(["tightest", "session", "weekly"] as TrayWindow[]).map((window) => (
-                    <option key={window} value={window}>
-                      {text.settings.trayWindows[window]}
+                  {(Object.keys(LANG_NAMES) as Lang[]).map((value) => (
+                    <option key={value} value={value}>
+                      {LANG_NAMES[value]}
                     </option>
                   ))}
                 </select>
               </SettingRow>
-            )}
-          </SettingsCard>
+              <SettingRow title={text.settings.theme} description={text.settings.themeHints[settings.theme]}>
+                <select
+                  aria-label={text.settings.theme}
+                  value={settings.theme}
+                  onChange={(event) => {
+                    const theme = event.target.value;
+                    if (theme === "system" || theme === "dark" || theme === "light") {
+                      updateSettings({ ...settings, theme });
+                    }
+                  }}
+                >
+                  <option value="system">{text.settings.themes.system}</option>
+                  <option value="dark">{text.settings.themes.dark}</option>
+                  <option value="light">{text.settings.themes.light}</option>
+                </select>
+              </SettingRow>
+              <SettingRow title={text.settings.palette} description={text.settings.paletteHint}>
+                {/* Each theme shows its logo, so its colour is seen before it is chosen. */}
+                <div className="palette-picker" role="group" aria-label={text.settings.palette}>
+                  {PALETTES.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={value === settings.palette ? "palette-choice on" : "palette-choice"}
+                      aria-pressed={value === settings.palette}
+                      onClick={() => updateSettings({ ...settings, palette: value })}
+                    >
+                      <img src={appLogo(value, "small")} alt="" width={32} height={32} />
+                      {text.settings.palettes[value]}
+                    </button>
+                  ))}
+                </div>
+              </SettingRow>
+            </SettingsCard>
+
+            <SettingsCard id="background" title={text.settings.background} icon={<Glyph kind="monitor" size={16} />}>
+              <SettingRow title={text.settings.autostart} description={text.settings.autostartHint}>
+                <Switch
+                  checked={autostart ?? false}
+                  disabled={autostart === null || autostartBusy}
+                  tip={autostartBusy ? text.settings.autostartBusy : undefined}
+                  label={text.settings.autostart}
+                  onChange={toggleAutostart}
+                />
+              </SettingRow>
+              <SettingRow title={text.settings.restartOnCrash} description={text.settings.restartOnCrashHint}>
+                <Switch
+                  checked={settings.restartOnCrash}
+                  label={text.settings.restartOnCrash}
+                  onChange={(next) => updateSettings({ ...settings, restartOnCrash: next })}
+                />
+              </SettingRow>
+              <SettingRow title={text.settings.tray} description={text.settings.trayHint}>
+                <Switch
+                  checked={settings.closeToTray}
+                  label={text.settings.tray}
+                  onChange={(next) => updateSettings({ ...settings, closeToTray: next })}
+                />
+              </SettingRow>
+              <SettingRow
+                title={text.settings.trayIcon}
+                description={quotasOn ? text.settings.trayIconHint : text.settings.trayIconIdle}
+              >
+                <select
+                  aria-label={text.settings.trayIcon}
+                  value={settings.trayIcon}
+                  disabled={!quotasOn}
+                  onChange={(event) => updateSettings({ ...settings, trayIcon: event.target.value as Settings["trayIcon"] })}
+                >
+                  <option value="logo">{text.settings.trayLogo}</option>
+                  <option value="all">{text.settings.trayAll}</option>
+                  {QUOTA_HARNESSES.map((harness) => (
+                    <option key={harness} value={harness}>
+                      {agentLabel(harness)}
+                    </option>
+                  ))}
+                </select>
+              </SettingRow>
+              {settings.trayIcon !== "logo" && (
+                <SettingRow title={text.settings.trayWindow} description={text.settings.trayWindowHints[settings.trayWindow]}>
+                  <select
+                    aria-label={text.settings.trayWindow}
+                    value={settings.trayWindow}
+                    disabled={!quotasOn}
+                    onChange={(event) => updateSettings({ ...settings, trayWindow: event.target.value as TrayWindow })}
+                  >
+                    {(["tightest", "session", "weekly"] as TrayWindow[]).map((window) => (
+                      <option key={window} value={window}>
+                        {text.settings.trayWindows[window]}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
+              )}
+            </SettingsCard>
+          </>
         )}
 
-        {tab === "data" && (
+        {tab === "sources" && (
           <>
             {/* The refresh comes first: under the offline switch it would look governed by it, as
                 the WSL mode is by its switch, while it keeps going offline. */}
@@ -264,17 +264,39 @@ export function SettingsPage({
               </SettingRow>
             </SettingsCard>
 
+            {/* Hidden when there is no WSL to turn off; kept while off so it can be turned back on. */}
+            {showsWslCard(settings, hasDistros) && (
+              <SettingsCard id="wsl" title="WSL" icon={<EnvIcon env="wsl" size={16} />}>
+                <SettingRow
+                  title={text.settings.wslRead}
+                  description={settings.wslRead ? text.settings.wslReadOn : text.settings.wslReadOff}
+                >
+                  <Switch
+                    checked={settings.wslRead}
+                    label={text.settings.wslRead}
+                    onChange={(next) => updateSettings({ ...settings, wslRead: next })}
+                  />
+                </SettingRow>
+                {/* The mode is kept while reading is off, and greyed out. */}
+                <SettingRow title={text.settings.wslModeTitle} description={text.settings.wslModeHints[settings.wslMode]}>
+                  <select
+                    value={settings.wslMode}
+                    disabled={!settings.wslRead}
+                    onChange={(event) => updateSettings({ ...settings, wslMode: event.target.value as WslMode })}
+                  >
+                    {(["auto", "keep"] as WslMode[]).map((mode) => (
+                      <option key={mode} value={mode}>
+                        {text.settings.wslModes[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
+              </SettingsCard>
+            )}
+
             <SettingsCard id="harnesses" title={text.app.harness} icon={<Glyph kind="bot" size={16} />}>
               <HarnessSettings groups={harnessGroups} onToggle={toggleHarness} />
               <p className="muted small set-note">{text.settings.harnessNote}</p>
-            </SettingsCard>
-
-            <SettingsCard id="folders" title={text.settings.foldersCard} icon={<Glyph kind="data" size={16} />}>
-              <DataFolderSettings settings={settings} updateSettings={updateSettings} />
-            </SettingsCard>
-
-            <SettingsCard id="devices" title={text.settings.devicesCard} icon={<Glyph kind="monitor" size={16} />}>
-              <DeviceSettings settings={settings} updateSettings={updateSettings} />
             </SettingsCard>
           </>
         )}
@@ -307,36 +329,19 @@ export function SettingsPage({
             <SettingsCard id="multi-account" title={text.settings.multiCard} icon={<Glyph kind="subscription" size={16} />}>
               <MultiAccountSettings settings={settings} updateSettings={updateSettings} detectedPlans={detectedPlans} />
             </SettingsCard>
+          </>
+        )}
 
-            {/* Hidden when there is no WSL to turn off; kept while off so it can be turned back on. */}
-            {showsWslCard(settings, hasDistros) && (
-              <SettingsCard id="wsl" title="WSL" icon={<EnvIcon env="wsl" size={16} />}>
-                <SettingRow
-                  title={text.settings.wslRead}
-                  description={settings.wslRead ? text.settings.wslReadOn : text.settings.wslReadOff}
-                >
-                  <Switch
-                    checked={settings.wslRead}
-                    label={text.settings.wslRead}
-                    onChange={(next) => updateSettings({ ...settings, wslRead: next })}
-                  />
-                </SettingRow>
-                {/* The mode is kept while reading is off, and greyed out. */}
-                <SettingRow title={text.settings.wslModeTitle} description={text.settings.wslModeHints[settings.wslMode]}>
-                  <select
-                    value={settings.wslMode}
-                    disabled={!settings.wslRead}
-                    onChange={(event) => updateSettings({ ...settings, wslMode: event.target.value as WslMode })}
-                  >
-                    {(["auto", "keep"] as WslMode[]).map((mode) => (
-                      <option key={mode} value={mode}>
-                        {text.settings.wslModes[mode]}
-                      </option>
-                    ))}
-                  </select>
-                </SettingRow>
-              </SettingsCard>
-            )}
+        {/* The other computers, then this one's extra folders: both read from folders added here. */}
+        {tab === "devices" && (
+          <>
+            <SettingsCard id="devices" title={text.settings.devicesCard} icon={<Glyph kind="monitor" size={16} />}>
+              <DeviceSettings settings={settings} updateSettings={updateSettings} />
+            </SettingsCard>
+
+            <SettingsCard id="folders" title={text.settings.foldersCard} icon={<Glyph kind="data" size={16} />}>
+              <DataFolderSettings settings={settings} updateSettings={updateSettings} />
+            </SettingsCard>
           </>
         )}
 

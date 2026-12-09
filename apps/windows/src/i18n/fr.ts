@@ -111,7 +111,10 @@ export const fr = {
   },
   settings: {
     general: "Général",
-    background: "Arrière-plan",
+    background: "Démarrage et barre des tâches",
+    appearance: "Apparence",
+    sources: "Sources",
+    devicesTab: "Appareils",
     quotasCard: "Quotas",
     accounts: "Comptes",
     multiCard: "Multicompte",
@@ -220,7 +223,7 @@ export const fr = {
       weekly: "Le quota de la semaine, ou du mois pour Codex en gratuit, quelle que soit la session.",
       tightest: "Le plus bas des deux, session 5 h ou semaine (ou mois) : l'icône passe de l'un à l'autre toute seule.",
     },
-    data: "Données",
+    data: "Lecture",
     offline: "Mode hors ligne",
     quotas: "Lecture des quotas",
     claudeRenew: "Renouveler la connexion Claude Code",
@@ -286,7 +289,7 @@ export const fr = {
         ? `Vous avez sauté la mise à jour ${versions[0]} : ses nouveautés ne sont pas listées ici.`
         : `Vous avez sauté ${versions.length} mises à jour (${versions[0]} à ${versions[versions.length - 1]}) : leurs nouveautés ne sont pas listées ici.`,
     allNotes: "Voir toutes les notes sur GitHub ↗",
-    offlineInstall: "Mode hors ligne : repassez en ligne (Réglages › Données) pour l'installer.",
+    offlineInstall: "Mode hors ligne : repassez en ligne (Réglages › Sources) pour l'installer.",
     restartNote: "L'application se fermera pendant l'installation, puis redémarrera.",
     cannotInstall: (message: string) => `Installation impossible : ${message}`,
     preparing: "Préparation…",
@@ -306,7 +309,7 @@ export const fr = {
     refreshNever: "Pas de relecture régulière : seulement au démarrage, avec ⟳ ou quand WSL change.",
     autoUpdateOffline: "Désactivé en mode hors ligne : aucune recherche sur GitHub.",
     autoUpdateOn: "Au démarrage puis toutes les 6 heures, sur GitHub. Rien n'est installé sans votre accord.",
-    quotaOffOffline: "Quota non lu : mode hors ligne activé (Réglages › Données).",
+    quotaOffOffline: "Quota non lu : mode hors ligne activé (Réglages › Sources).",
     quotaOffSwitch: "Quota non lu : la lecture des quotas est désactivée (Réglages › Quotas).",
     subscriptionOffOffline:
       "Valeur et rythme indisponibles en mode hors ligne : ils demandent les tarifs et le quota en direct.",
@@ -363,7 +366,7 @@ export const fr = {
     autoOff: " (actualisation auto désactivée)",
     notRead: "Pas encore lu",
     offline: "Hors ligne",
-    offlineTitle: "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Données)",
+    offlineTitle: "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Sources)",
     builtInPrices: "Tarifs intégrés",
     builtInPricesTitle:
       "Les tarifs du jour n'ont pas pu être téléchargés : les coûts utilisent les tarifs intégrés à cette version (les modèles récents peuvent afficher 0 $). Nouvel essai à la prochaine lecture.",
