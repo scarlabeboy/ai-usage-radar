@@ -457,7 +457,9 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
 /// A device's copy notice shows on the Overview and on the pages of the harnesses it has: a Hermes
 /// VM's late copy is not said on the Codex page; a copy never read is said everywhere.
 @Test func aDeviceNoticeShowsOnThePagesOfItsHarnesses() {
-  let hermes = deviceHarnesses(kind: .hermes, sources: nil)
+  // A Hermes server never read, as any other device: everywhere.
+  #expect(deviceIssueShown(on: "codex", harnesses: deviceHarnesses(kind: .hermes, sources: nil)))
+  let hermes = deviceHarnesses(kind: .hermes, sources: [])
   #expect(deviceIssueShown(on: nil, harnesses: hermes))
   #expect(deviceIssueShown(on: "hermes", harnesses: hermes))
   #expect(!deviceIssueShown(on: "codex", harnesses: hermes))
@@ -467,8 +469,9 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     sources: [
       DeviceSource(
         id: "device:abcdefgh:windows", own: "windows", report: nil, loadedAt: nil,
-        days: ["claude": ["2026-09-01": day]])
+        days: ["claude": ["2026-09-01": day], "codex": [:]])
     ])
+  // A harness without any day is not one the device has.
   #expect(pc == ["claude"])
   #expect(deviceIssueShown(on: "claude", harnesses: pc))
   #expect(!deviceIssueShown(on: "codex", harnesses: pc))
