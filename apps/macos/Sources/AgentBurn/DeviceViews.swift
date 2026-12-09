@@ -26,6 +26,8 @@ private struct DeviceDraft: Equatable {
 struct DeviceSettings: View {
   @Environment(UsageStore.self) private var store
   @State private var ownName = ""
+  /// This Mac's saved name when the page opened, kept when a typed name is refused.
+  @State private var nameBefore: String?
   // Messages are kept as what writes them, so they follow a change of language.
   @State private var ownProblem: (() -> String)?
   @State private var draft: DeviceDraft?
@@ -101,7 +103,10 @@ struct DeviceSettings: View {
           "Seuls l'usage et les coûts de ces appareils sont lus, jamais leurs quotas. Les copies sont relues à chaque actualisation, aussi en mode hors ligne ; la date de la dernière s'affiche sur l'appareil."
         ))
     }
-    .onAppear { ownName = store.thisDeviceName ?? "" }
+    .onAppear {
+      nameBefore = store.thisDeviceName
+      ownName = store.thisDeviceName ?? ""
+    }
   }
 
   private func edit(_ device: Device) -> String {
@@ -170,12 +175,10 @@ struct DeviceSettings: View {
 
   /// Empty gives the default name back; a name another device has is refused.
   private func saveOwnName() {
-    let shown = cleanDeviceName(ownName)
-    let refused =
-      shown.isEmpty ? nil : deviceNameProblem(shown, devices: store.devices, thisName: "")
-    ownProblem = refused.map { refused in { refused.text } }
-    guard refused == nil else { return }
-    store.thisDeviceName = shown.isEmpty ? nil : shown
+    let saved = ownDeviceName(
+      ownName, before: nameBefore, saved: store.thisDeviceName, devices: store.devices)
+    ownProblem = saved.problem.map { refused in { refused.text } }
+    store.thisDeviceName = saved.name
   }
 
   /// Any change to the form clears the last message, which no longer matches what is filled in.

@@ -163,6 +163,23 @@ func deviceNameProblem(
   return others.contains { sameDeviceName($0, shown) } ? .taken : nil
 }
 
+/// What this Mac's name becomes as `typed` is entered in its field, saved at each key: nil for
+/// the default name, or `typed` when no other device has it. Empty gives the default name, which
+/// is checked too. A refused name keeps `before`, the name when editing began, so no part of it
+/// stays saved ("Offic" on the way to a taken "Office"); if a device added since has that name,
+/// it keeps `saved`, the name saved now.
+func ownDeviceName(
+  _ typed: String, before: String?, saved: String?, devices: [Device]
+) -> (name: String?, problem: DeviceNameProblem?) {
+  func problem(_ name: String?) -> DeviceNameProblem? {
+    deviceNameProblem(name ?? defaultDeviceName, devices: devices, thisName: "")
+  }
+  let shown = cleanDeviceName(typed)
+  let name = shown.isEmpty ? nil : shown
+  guard let refused = problem(name) else { return (name, nil) }
+  return (problem(before) == nil ? before : saved, refused)
+}
+
 /// Whether `folder` is already the folder of a device other than `except`.
 func deviceFolderTaken(_ folder: String, devices: [Device], except: String? = nil) -> Bool {
   devices.contains { $0.id != except && deviceFolderKey($0.folder) == deviceFolderKey(folder) }

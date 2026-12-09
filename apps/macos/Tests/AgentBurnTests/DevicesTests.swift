@@ -481,3 +481,21 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   #expect(unread == nil)
   #expect(deviceIssueShown(on: "codex", harnesses: unread))
 }
+
+/// This Mac's name is saved at each key: a refused name keeps the one from before, not the part
+/// typed on the way to it, and an empty one gives the default name only when no device has it.
+@Test func thisMacsNameIsSavedAsTyped() {
+  let devices = [Device(id: "abcdefgh", kind: .windows, name: "Office", folder: "/a")]
+  #expect(ownDeviceName(" Offic ", before: "Studio", saved: "Studio", devices: devices) == ("Offic", nil))
+  let taken = ownDeviceName("office", before: "Studio", saved: "Offic", devices: devices)
+  #expect(taken.name == "Studio" && taken.problem == .taken)
+  #expect(ownDeviceName(String(repeating: "a", count: 31), before: nil, saved: nil, devices: devices).problem == .long)
+  #expect(ownDeviceName("", before: "Studio", saved: "Studio", devices: devices) == (nil, nil))
+  // A device added since with the name from before: the name saved now stays.
+  let since = devices + [Device(id: "bcdefghi", kind: .mac, name: "Studio", folder: "/b")]
+  let kept = ownDeviceName("office", before: "Studio", saved: "Desk", devices: since)
+  #expect(kept.name == "Desk" && kept.problem == .taken)
+  let named = [Device(id: "abcdefgh", kind: .mac, name: defaultDeviceName, folder: "/a")]
+  let empty = ownDeviceName("", before: "Studio", saved: "Studio", devices: named)
+  #expect(empty.name == "Studio" && empty.problem == .taken)
+}
