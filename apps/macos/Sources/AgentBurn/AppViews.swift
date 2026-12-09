@@ -547,7 +547,7 @@ struct SettingsView: View {
       }
       .tabItem { SettingsTab(tr("General", "Général"), "gearshape") }
       SettingsPage { SourceSettings() }
-        .tabItem { SettingsTab(tr("Sources", "Sources"), "externaldrive") }
+        .tabItem { SettingsTab(tr("Sources", "Sources"), glyph: "data") }
       SettingsPage { AccountSettings() }
         .tabItem { SettingsTab(tr("Accounts", "Comptes"), "creditcard") }
       SettingsPage {
@@ -831,7 +831,7 @@ private struct SourceSettings: View {
   var body: some View {
     @Bindable var store = store
     // The refresh comes first: under the offline switch it would look governed by it.
-    SettingsCard(id: "data", title: tr("Reading", "Lecture"), icon: .symbol("externaldrive")) {
+    SettingsCard(id: "data", title: tr("Reading", "Lecture"), icon: .glyph("data")) {
       SettingRow(
         tr("Refresh usage automatically", "Actualiser l'usage automatiquement"),
         store.refreshMinutes > 0
@@ -886,7 +886,7 @@ private struct DataFolderSettings: View {
   var body: some View {
     SettingsCard(
       id: "folders", title: tr("Data folders", "Dossiers de données"),
-      icon: .symbol("externaldrive")
+      icon: .glyph("data")
     ) {
       ForEach(extraFolderKinds, id: \.harness) { kind in
         let name = harnessName(kind.harness)
