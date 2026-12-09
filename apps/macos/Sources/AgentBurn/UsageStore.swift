@@ -239,6 +239,11 @@ final class UsageStore {
   private let historyURL: URL
   private let cacheURL: URL
   private var cache: ReportCache?
+  /// The rates downloaded by online scans, the newest for each model, kept for the next launch.
+  private var savedRates: [String: ModelPricing] = [:]
+  /// The rates of offline scans, or built into the CLI when the download failed: shown over the
+  /// saved ones until a scan downloads those models' again, never saved, as on Windows.
+  private var sessionRates: [String: ModelPricing] = [:]
   private var storedClaudeAccount: ClaudeAccount?
   private var archive = MetricsArchive()
   private var archiveWritable = true
@@ -352,6 +357,15 @@ final class UsageStore {
         reports[agent] = saved.report
         updated[agent] = saved.date
       }
+    }
+    if let rates = ModelRatesFile(directory: cacheURL.deletingLastPathComponent()).load() {
+      savedRates = rates
+    } else if !offline {
+      // Before the table, each period's report kept its scan's rates: the newest first, once.
+      for saved in (cache?.summaries.values ?? [:].values).sorted(by: { $0.date > $1.date }) {
+        savedRates.merge(saved.report.pricing ?? [:]) { kept, _ in kept }
+      }
+      if !savedRates.isEmpty { saveRates() }
     }
     storedClaudeAccount = ClaudeAccountFile(directory: cacheURL.deletingLastPathComponent()).load()
     rememberClaudeAccount(
@@ -684,13 +698,10 @@ final class UsageStore {
     summary?.claudeAccount = latestClaudeAccount(
       claudeReports.compactMap(\.claudeAccount) + [storedClaudeAccount].compactMap { $0 })
     summary?.claudeAccountStatus = claudeReports.first?.claudeAccountStatus
-    // Rates do not depend on the period, and a report rebuilt from the archive has none:
-    // every saved report's rates, the newest first.
-    let rates =
-      cache?.summaries.values.sorted { $0.date > $1.date }.compactMap(\.report.pricing) ?? []
-    summary?.pricing =
-      rates.isEmpty
-      ? nil : rates.reduce(into: [:]) { all, next in all.merge(next) { kept, _ in kept } }
+    // Rates do not depend on the period, and a report rebuilt from the archive has none: the
+    // saved ones, and this session's offline or built-in ones over them.
+    let rates = savedRates.merging(sessionRates) { _, session in session }
+    summary?.pricing = rates.isEmpty ? nil : rates
     summary = summary.map { withoutHarnesses($0, disabledHarnesses) }
     // Quotas not read are not shown anywhere, the Claude and Cursor meters included.
     if !quotasOn {
@@ -767,11 +778,12 @@ final class UsageStore {
     let source = sourceKey
     do {
       let executable = try CLIClient.executable(customPath: customPath)
-      let (report, output) = try await CLIClient.readWithOutput(
+      let (read, output) = try await CLIClient.readWithOutput(
         SummaryReport.self, executable: executable,
         arguments: query.arguments, offline: offline,
         environment: cliEnvironment(agents: query.agent.map { [$0] } ?? query.agents))
       guard source == sourceKey else { return }
+      var report = read
       // A new reset day replaces the report of the previous one.
       if query.since != nil {
         for key in cache?.summaries.keys ?? [:].keys
@@ -791,6 +803,20 @@ final class UsageStore {
           cache?.summaries[key] = nil
         }
       }
+      // The rates go to their own table, not with the period's report: offline (this scan's mode,
+      // the source not having changed since it started) or built into the CLI, for this session
+      // only.
+      if let rates = report.pricing {
+        if offline || report.pricingFallback == true {
+          sessionRates.merge(rates) { _, new in new }
+        } else {
+          savedRates.merge(rates) { _, new in new }
+          sessionRates = sessionRates.filter { rates[$0.key] == nil }
+          saveRates()
+        }
+      }
+      report.pricing = nil
+      report.pricingFallback = nil
       cache?.summaries[query.cacheKey] = CachedReport(report: report, date: .now)
       saveCache()
       rememberClaudeAccount(report.claudeAccount)
@@ -857,6 +883,10 @@ final class UsageStore {
   func changePeriod() {
     publishSummary()
     queueSummary()
+  }
+
+  private func saveRates() {
+    try? ModelRatesFile(directory: cacheURL.deletingLastPathComponent()).save(savedRates)
   }
 
   private func saveCache() {

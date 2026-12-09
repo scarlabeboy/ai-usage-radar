@@ -13,6 +13,35 @@ struct ModelPricing: Codable, Equatable, Sendable {
   var fastMultiplier: Double? = nil
 }
 
+/// The rates downloaded by the last online scans, by model, kept for the next launch apart from
+/// the period reports (`model-rates.json`), as Windows keeps them with its cached reports
+/// (`cachedPricing`): offline mode and a failed download never write here, and a damaged rate is
+/// skipped alone.
+struct ModelRatesFile {
+  let directory: URL
+  var url: URL { directory.appendingPathComponent("model-rates.json") }
+
+  /// One saved rate, nil when it lacks a base rate or holds something other than numbers.
+  private struct Entry: Decodable {
+    let rates: ModelPricing?
+    init(from decoder: Decoder) throws { rates = try? ModelPricing(from: decoder) }
+  }
+
+  /// nil without a readable file.
+  func load() -> [String: ModelPricing]? {
+    guard let data = try? Data(contentsOf: url),
+      let entries = try? JSONDecoder().decode([String: Entry].self, from: data)
+    else { return nil }
+    return entries.compactMapValues(\.rates)
+  }
+
+  func save(_ rates: [String: ModelPricing]) throws {
+    try FileManager.default.createDirectory(
+      at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    try JSONEncoder().encode(rates).write(to: url, options: .atomic)
+  }
+}
+
 private let autoReviewPrefix = "codex-auto-review@"
 
 /// The CLI names Codex Auto-review usage `codex-auto-review@<model it is priced as>`.
@@ -47,7 +76,9 @@ func modelPricingTip(_ pricing: ModelPricing?, model: String) -> (text: String, 
   func tip(_ body: String, muted: Bool) -> (text: String, muted: Bool) {
     ((intro + [body]).joined(separator: "\n"), muted)
   }
-  guard let pricing else { return tip(tr("Unknown rate for this model.", "Tarif inconnu pour ce modèle."), muted: true) }
+  guard let pricing else {
+    return tip(tr("Unknown rate for this model.", "Tarif inconnu pour ce modèle."), muted: true)
+  }
   let rates: [(label: String, rate: Double, above: Double?)] = [
     (tr("Input", "Entrée"), pricing.input, pricing.inputAbove200k),
     (tr("Output", "Sortie"), pricing.output, pricing.outputAbove200k),
@@ -55,17 +86,24 @@ func modelPricingTip(_ pricing: ModelPricing?, model: String) -> (text: String, 
     (tr("Cache read", "Lecture cache"), pricing.cacheRead, pricing.cacheReadAbove200k),
   ]
   if rates.allSatisfy({ $0.rate == 0 && ($0.above ?? 0) == 0 }) {
-    return tip(tr("Rate of 0: free model or no rate listed.", "Tarif à 0 : modèle gratuit ou non tarifé."), muted: true)
+    return tip(
+      tr("Rate of 0: free model or no rate listed.", "Tarif à 0 : modèle gratuit ou non tarifé."),
+      muted: true)
   }
   func rateLine(_ label: String, _ rate: Double) -> String {
     tr("\(label): \(rateText(rate)) US$ / M tokens", "\(label) : \(rateText(rate)) $US / M tokens")
   }
-  var lines = [tr("Reference rate:", "Tarif de référence :")] + rates.map { rateLine($0.label, $0.rate) }
+  var lines =
+    [tr("Reference rate:", "Tarif de référence :")] + rates.map { rateLine($0.label, $0.rate) }
   let above = rates.compactMap { rate in rate.above.map { rateLine(rate.label, $0) } }
-  if !above.isEmpty { lines += [tr("Above 200k tokens:", "Au-delà de 200\u{00A0}000 tokens :")] + above }
+  if !above.isEmpty {
+    lines += [tr("Above 200k tokens:", "Au-delà de 200\u{00A0}000 tokens :")] + above
+  }
   if let fast = pricing.fastMultiplier {
     lines.append(tr("Fast mode: ×\(rateText(fast))", "Mode rapide : ×\(rateText(fast))"))
   }
-  lines += ["", tr("(may differ from the displayed cost)", "(pas forcément celui du coût affiché)")]
+  lines += [
+    "", tr("(may differ from the displayed cost)", "(pas forcément celui du coût affiché)"),
+  ]
   return tip(lines.joined(separator: "\n"), muted: false)
 }

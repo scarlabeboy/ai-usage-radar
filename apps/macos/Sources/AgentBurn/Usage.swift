@@ -12,6 +12,8 @@ struct SummaryReport: Codable, Sendable {
   var claudeAccountStatus: String? = nil
   /// Reference rates by model name, in US$ per million tokens.
   var pricing: [String: ModelPricing]? = nil
+  /// The rates could not be downloaded: `pricing` holds the ones built into the CLI.
+  var pricingFallback: Bool? = nil
 }
 
 struct Totals: Codable, Sendable {

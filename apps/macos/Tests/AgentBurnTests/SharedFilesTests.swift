@@ -443,3 +443,102 @@ private func calls(_ folder: URL) -> [String] {
   let store = try store(output: scan(cost: 3, day: "2026-09-01"), folder: folder, suite: suite)
   #expect(file.primaryIsReadable && store.errors["archive"] == nil)
 }
+
+/// A scan whose `pricing` holds these models' input rates (the other rates fixed).
+private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -> String {
+  let pricing = rates.sorted { $0.key < $1.key }.map {
+    #""\#($0.key)":{"input":\#($0.value),"output":15,"cacheWrite":3.75,"cacheRead":0.3}"#
+  }
+  return scan(cost: 3, day: day).replacingOccurrences(
+    of: #""pricing":{}"#,
+    with: #""pricing":{"# + pricing.joined(separator: ",") + "}"
+      + (builtIn ? #","pricingFallback":true"# : ""))
+}
+
+/// As on Windows (`cachedPricing`): only rates an online scan downloaded are kept for the next
+/// launch, in their own table, the newest for each model; offline or built-in ones are shown for
+/// the session only.
+@Test @MainActor func onlyDownloadedRatesAreKeptForTheNextLaunch() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.rates.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  let output = folder.appendingPathComponent("output.json")
+  func savedRates() -> [String: Double]? {
+    ModelRatesFile(directory: folder).load()?.mapValues(\.input)
+  }
+  func launch() throws -> UsageStore {
+    try store(output: String(contentsOf: output, encoding: .utf8), folder: folder, suite: suite)
+  }
+  let app = try store(
+    output: scan(day: today, rates: ["m": 3, "n": 1]), folder: folder, suite: suite)
+  await app.refresh()
+  #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
+  #expect(savedRates() == ["m": 3, "n": 1])
+  // The period reports keep no rates.
+  let periods = try String(
+    contentsOf: folder.appendingPathComponent("period-cache.json"), encoding: .utf8)
+  #expect(!periods.contains("pricing"))
+
+  // A failed download: the built-in rate is shown, never saved.
+  try Data(scan(day: today, rates: ["m": 9], builtIn: true).utf8).write(to: output)
+  await app.refresh()
+  #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 9, "n": 1])
+  #expect(savedRates() == ["m": 3, "n": 1])
+  #expect(try launch().summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
+
+  // Offline: the CLI's own rates, unflagged, shown and not saved; the saved ones stay for a
+  // launch offline.
+  try Data(scan(day: today, rates: ["m": 7]).utf8).write(to: output)
+  app.offline = true
+  await app.refresh()
+  #expect(app.summary?.pricing?["m"]?.input == 7)
+  #expect(savedRates() == ["m": 3, "n": 1])
+  #expect(try launch().summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
+  app.offline = false
+
+  // A download wins again, model by model: a scan without `n` leaves its rate.
+  try Data(scan(day: today, rates: ["m": 5]).utf8).write(to: output)
+  await app.refresh()
+  #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 5, "n": 1])
+  #expect(savedRates() == ["m": 5, "n": 1])
+}
+
+/// A damaged saved rate is skipped alone; the table is first filled from the period reports that
+/// kept their scan's rates before it existed.
+@Test @MainActor func savedRatesSkipADamagedEntryAndStartFromOldReports() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.rates.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  // An old cache: two periods' reports, each with its scan's rates.
+  func report(_ rates: [String: Double]) throws -> SummaryReport {
+    try JSONDecoder().decode(
+      SummaryReport.self, from: Data(scan(day: today, rates: rates).utf8))
+  }
+  let executable = folder.appendingPathComponent("fixture").path
+  let old = ReportCache(
+    source: executable + "|/fixture|false",
+    summaries: [
+      "all": CachedReport(report: try report(["m": 2, "n": 1]), date: .now.addingTimeInterval(-60)),
+      "today": CachedReport(report: try report(["m": 4]), date: .now),
+    ],
+    harnesses: [:])
+  try ReportCacheFile(directory: folder).save(old)
+  let first = try store(output: scan(day: today, rates: [:]), folder: folder, suite: suite)
+  #expect(first.summary?.pricing?.mapValues(\.input) == ["m": 4, "n": 1])
+  #expect(ModelRatesFile(directory: folder).load()?.mapValues(\.input) == ["m": 4, "n": 1])
+
+  try Data(
+    #"""
+    {"m":{"input":6,"output":15,"cacheWrite":3.75,"cacheRead":0.3},
+     "bad":{"input":"6","output":15,"cacheWrite":3.75,"cacheRead":0.3},
+     "short":{"input":6,"output":15,"cacheWrite":3.75}}
+    """#.utf8
+  ).write(to: ModelRatesFile(directory: folder).url)
+  let next = try store(output: scan(day: today, rates: [:]), folder: folder, suite: suite)
+  #expect(next.summary?.pricing?.mapValues(\.input) == ["m": 6])
+}
