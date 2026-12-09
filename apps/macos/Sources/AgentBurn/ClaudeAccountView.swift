@@ -239,38 +239,26 @@ struct ScopedLimitRow: View {
   let now: Date
 
   var body: some View {
-    let ended = scopedLimitEnded(window, now: now)
+    let texts = ScopedLimitTexts(window, observedAtMs: observedAtMs, now: now)
     let left = max(0, 100 - (window.usedPercent ?? 0))
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 12) {
-        (Text(window.name + tr(" · weekly", " · hebdomadaire")).fontWeight(.semibold)
-          + Text(
-            scopedReadingAge(observedAtMs: observedAtMs, now: now).map {
-              tr(" · read \(formatAge($0)) ago", " · relevé il y a \(formatAge($0))")
-            } ?? ""
-          ).foregroundStyle(BurnTheme.muted))
+        (Text(texts.name).fontWeight(.semibold)
+          + Text(texts.age ?? "").foregroundStyle(BurnTheme.muted))
           .lineLimit(1)
         Spacer(minLength: 8)
-        if ended {
-          Text(
-            tr("Cycle ended · waiting for a new reading", "Cycle terminé · nouveau relevé attendu")
-          )
-          .foregroundStyle(BurnTheme.warnBar).fixedSize()
+        if let notice = texts.ended {
+          Text(notice).foregroundStyle(BurnTheme.warnBar).fixedSize()
         } else {
-          (Text(
-            claudeDate(window.resetsAtMs).map {
-              tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now))
-                + " · "
-            } ?? ""
-          ).foregroundStyle(BurnTheme.muted)
-            + Text(quotaPercentText(left)).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
-            + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted))
+          (Text(texts.reset ?? "").foregroundStyle(BurnTheme.muted)
+            + Text(texts.percent).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
+            + Text(texts.left).foregroundStyle(BurnTheme.muted))
             .monospacedDigit().fixedSize()
         }
       }
       .font(.system(size: 13)).lineLimit(1)
-      if !ended {
-        ShareBar(value: left / 100, tint: BurnTheme.scopedTint(left), height: 6)
+      if texts.ended == nil {
+        ShareBar(value: left / 100, tint: BurnTheme.quotaTone(scopedLimitTone(left)), height: 6)
       }
     }
     .accessibilityElement(children: .combine)
@@ -711,7 +699,7 @@ func claudePaceText(_ delta: Double) -> String {
     : tr("−\(magnitude) pts behind", "−\(magnitude) pts de retard")
 }
 
-/// Model-scoped limits and extra usage: title, optional detail, a thin bar and the value.
+/// Extra usage: title, optional detail, a thin bar and the value.
 struct ClaudeMeterRow: View {
   let title: String
   let used: Double?
@@ -751,6 +739,40 @@ struct ClaudeMeterRow: View {
     }
     .accessibilityElement(children: .combine)
   }
+}
+
+/// The texts of a model-scoped limit's row, as Windows' (`scopedWeekly`, `scopedAge`, `resetIn`,
+/// `percentLeft`, `cycleEnded`): what is left as a whole number, as Windows' `toFixed(0)`.
+struct ScopedLimitTexts: Equatable {
+  let name: String
+  let age: String?
+  let reset: String?
+  let percent: String
+  let left: String
+  /// Said instead of the reset and what is left, once the limit is past its reset.
+  let ended: String?
+
+  init(_ window: ClaudeScopedLimit, observedAtMs: Double?, now: Date) {
+    name = window.name + tr(" · weekly", " · hebdomadaire")
+    age = scopedReadingAge(observedAtMs: observedAtMs, now: now).map {
+      tr(" · read \(formatAge($0)) ago", " · relevé il y a \(formatAge($0))")
+    }
+    reset = claudeDate(window.resetsAtMs).map {
+      tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now)) + " · "
+    }
+    percent = percentText(String(Int(max(0, 100 - (window.usedPercent ?? 0)).rounded())))
+    left = tr(" left", " restants")
+    ended =
+      scopedLimitEnded(window, now: now)
+      ? tr("Cycle ended · waiting for a new reading", "Cycle terminé · nouveau relevé attendu")
+      : nil
+  }
+}
+
+/// A model-scoped limit's bar colour, as Windows' `trayTone`: 20% left or less red, 50% or less
+/// orange, green above.
+func scopedLimitTone(_ remaining: Double) -> QuotaPillTone {
+  remaining <= 20 ? .bad : remaining <= 50 ? .mid : .ok
 }
 
 /// A model-scoped limit past its reset: the percentage read before is no longer the account's.

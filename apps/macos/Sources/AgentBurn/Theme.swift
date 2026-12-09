@@ -55,10 +55,13 @@ enum BurnTheme {
     light: NSColor(red: 0x7a / 255, green: 0x45 / 255, blue: 0, alpha: 1),
     dark: NSColor(red: 0xf4 / 255, green: 0xb7 / 255, blue: 0x40 / 255, alpha: 1))
 
-  /// A model-scoped limit's bar, as `trayTone` in the Windows app: 20% left or less red, 50% or
-  /// less orange, green above.
-  static func scopedTint(_ remaining: Double) -> Color {
-    remaining <= 20 ? behind : remaining <= 50 ? warnBar : ahead
+  /// Windows' `--ok`, `--warn` and `--danger`, for a tone of `scopedLimitTone`.
+  static func quotaTone(_ tone: QuotaPillTone) -> Color {
+    switch tone {
+    case .ok: adaptiveQuotaColor(light: rgb(0x1f9d55), dark: rgb(0x2ed573))
+    case .mid: warnBar
+    case .bad, .stale: adaptiveQuotaColor(light: rgb(0xd63447), dark: rgb(0xff5d6c))
+    }
   }
   /// Windows' `--warn`: an orange bar or a late notice, where `warn` is a text colour.
   static let warnBar = adaptiveQuotaColor(light: rgb(0xb7791f), dark: rgb(0xe3a23c))

@@ -421,8 +421,25 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(scopedLimitEnded(ClaudeScopedLimit(name: "Fable", usedPercent: 40, resetsAtMs: ms), now: now))
   #expect(scopedReadingAge(observedAtMs: ms - 60_000, now: now) == nil)
   #expect(scopedReadingAge(observedAtMs: ms - 300_000, now: now) == nil)
-  // Said as Windows' formatAge: an hour and five minutes is "1 h".
-  #expect(formatAge(3_900) == "1 h")
+  // The row's texts, in English as Windows' en.ts: what is left as a whole number.
+  let texts = ScopedLimitTexts(
+    ClaudeScopedLimit(name: "Fable", usedPercent: 40.6, resetsAtMs: ms + 2 * 3_600_000),
+    observedAtMs: ms - 3_900_000, now: now)
+  #expect(texts.name == "Fable · weekly")
+  #expect(texts.age == " · read 1 h ago")
+  #expect(texts.reset == "Resets in 2h 00m · ")
+  #expect(texts.percent == "59%")
+  #expect(texts.left == " left")
+  #expect(texts.ended == nil)
+  let over = ScopedLimitTexts(ended, observedAtMs: ms, now: now)
+  #expect(over.age == nil)
+  #expect(over.ended == "Cycle ended · waiting for a new reading")
+  #expect(ScopedLimitTexts(unknown, observedAtMs: nil, now: now).reset == nil)
+  // The bar's colour, as Windows' trayTone.
+  #expect(scopedLimitTone(20) == .bad)
+  #expect(scopedLimitTone(20.1) == .mid)
+  #expect(scopedLimitTone(50) == .mid)
+  #expect(scopedLimitTone(50.1) == .ok)
   #expect(scopedReadingAge(observedAtMs: ms - 600_000, now: now) == 600)
   #expect(scopedReadingAge(observedAtMs: nil, now: now) == nil)
 }
