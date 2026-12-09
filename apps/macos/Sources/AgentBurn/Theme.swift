@@ -179,6 +179,7 @@ struct SectionLabel: View {
 /// no toolbar it keeps its ⟳ here.
 struct RefreshFooter: View {
   @Environment(UsageStore.self) private var store
+  @ObservedObject private var updater = AppUpdater.shared
   var compact = false
   var body: some View {
     // Drawn again every 15 seconds, as on Windows; the clock is read now, not at the tick, which
@@ -229,6 +230,14 @@ struct RefreshFooter: View {
             tr(
               "No network call: quotas and updates paused (Settings › Sources)",
               "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Sources)"))
+        }
+        // A version found, as on Windows: its button opens Sparkle's window.
+        if let version = updater.found, !store.offline {
+          Button(tr("Version \(version) available · See", "Version \(version) disponible · Voir")) {
+            updater.check()
+          }
+          .buttonStyle(.plain).fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.radar)
+          .burnTip(tr("See what's new before installing", "Voir les nouveautés avant d'installer"))
         }
         Text(bundleVersionText())
           .monospacedDigit().fixedSize()

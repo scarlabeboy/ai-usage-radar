@@ -556,8 +556,11 @@ struct SettingsView: View {
       }
       // The app's own screen, empty as in Current device: the filled one is too much colour.
       .tabItem { SettingsTab(tr("Devices", "Appareils"), glyph: "monitor") }
-      SettingsPage { UpdateSettings() }
-        .tabItem { SettingsTab(tr("Updates", "Mises à jour"), "arrow.down.circle") }
+      SettingsPage {
+        UpdateSettings()
+        VersionHistory()
+      }
+      .tabItem { SettingsTab(tr("Updates", "Mises à jour"), "arrow.down.circle") }
       SettingsPage { AboutSettings() }
         .tabItem { SettingsTab(tr("About", "À propos"), "info.circle") }
     }
