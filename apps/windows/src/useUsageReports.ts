@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { loadUsage } from "./api";
-import { cacheReport, cachedReports, flush, loadArchive } from "./archive";
+import { cachedPricing, cacheReport, cachedReports, flush, loadArchive } from "./archive";
 import { quotasActive } from "./settingsHints";
 import { scanOptions, sourceOptions, sourcesToScan } from "./scanPlan";
 import { loadedAtOf, reportOf } from "./sourceState";
@@ -50,6 +50,9 @@ export function useUsageReports({
           }
           return next;
         });
+        // The rates of the last reports, until a scan brings the current ones (which win).
+        const saved = cachedPricing();
+        setPricing((current) => ({ ...saved, ...current }));
         setArchiveReady(true);
       });
     window.addEventListener("beforeunload", flush);
@@ -85,7 +88,7 @@ export function useUsageReports({
         if (nextPricing && optionsRef.current(id) === startedWith) setPricing((current) => ({ ...current, ...nextPricing }));
         setFallbacks((current) => ({ ...current, [id]: pricingFallback === true }));
         const loadedAt = Date.now();
-        cacheReport(id, report, loadedAt, !settings.offline);
+        cacheReport(id, report, loadedAt, !settings.offline, nextPricing);
         setStates((current) => ({ ...current, [id]: { status: "ready", report, loadedAt } }));
       })
       .catch((error) =>

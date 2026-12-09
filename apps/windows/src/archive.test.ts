@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { archivedDays, cacheReport, mergeBackfill, pastCycles, readSeries, recordReading } from "./archive";
+import { archivedDays, cachedPricing, cacheReport, cachedReports, mergeBackfill, pastCycles, readSeries, recordReading } from "./archive";
 import type { QuotaReading, UsageReport } from "./types";
 
 const WEEK = 10_080;
@@ -60,6 +60,21 @@ test("an offline scan leaves the daily archive as the last online one left it", 
   // Offline, a model without a built-in price costs $0.
   cacheReport("windows", dayReport(0), 2, false);
   assert.equal(archivedDays("windows").claude["2026-11-03"].cost, 4.2);
+});
+
+test("the rates of each source's last scan are kept with its report", () => {
+  const opus = { input: 5e-6, output: 25e-6, cacheWrite: 6.25e-6, cacheRead: 0.5e-6 };
+  const sol = { input: 1.25e-6, output: 10e-6, cacheWrite: 0, cacheRead: 0.125e-6 };
+  cacheReport("windows", dayReport(1), 1, true, { "claude-opus-5-5": opus });
+  cacheReport("wsl:Ubuntu", dayReport(2), 1, true, { "gpt-5.6-sol": sol });
+  // A scan without rates keeps none for its source.
+  cacheReport("wsl:Other", dayReport(3), 1, true);
+  assert.deepEqual(cachedPricing(), { "claude-opus-5-5": opus, "gpt-5.6-sol": sol });
+  assert.equal("pricing" in cachedReports()["wsl:Other"], false);
+
+  // A damaged entry is skipped, the others still count.
+  cachedReports()["wsl:Other"].pricing = { broken: null } as never;
+  assert.deepEqual(Object.keys(cachedPricing()).sort(), ["claude-opus-5-5", "gpt-5.6-sol"]);
 });
 
 test("past cycles of a window are listed newest first, one per cycle", () => {

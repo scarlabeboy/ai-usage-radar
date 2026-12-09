@@ -2,7 +2,7 @@ import { archiveRead, archiveWrite, type BackfillSeries } from "./api";
 import { recordDays, type DayStore } from "./dailyArchive";
 import { isMonthly } from "./quota";
 import { consistentSamples, currentUsed, type Sample } from "./quotaFilter";
-import type { QuotaReading, QuotaWindow, UsageReport } from "./types";
+import type { ModelPricing, QuotaReading, QuotaWindow, UsageReport } from "./types";
 
 export type { Sample };
 
@@ -16,6 +16,8 @@ interface QuotaStore {
 export interface CachedReport {
   report: UsageReport;
   loadedAt: number;
+  /** The reference rates of the scan's models, shown while the source cannot be read again. */
+  pricing?: Record<string, ModelPricing>;
 }
 
 export interface ReportStore {
@@ -251,13 +253,31 @@ export async function loadArchive(): Promise<void> {
 
 export const cachedReports = (): Record<string, CachedReport> => reports.sources;
 
+/** The rates saved with the last reports, every source together; a damaged entry is skipped. */
+export function cachedPricing(): Record<string, ModelPricing> {
+  const pricing: Record<string, ModelPricing> = {};
+  for (const cached of Object.values(reports.sources)) {
+    if (!isDict(cached.pricing)) continue;
+    for (const [model, rates] of Object.entries(cached.pricing)) {
+      if (isDict(rates)) pricing[model] = rates;
+    }
+  }
+  return pricing;
+}
+
 /**
  * Keep the last report of a source. Its days go to the daily archive only when it was read
  * online: offline, models without a built-in price cost $0, and those days would replace the
  * real figures of days that may be purged before the next online scan.
  */
-export function cacheReport(sourceId: string, report: UsageReport, loadedAt: number, online: boolean) {
-  reports.sources[sourceId] = { report, loadedAt };
+export function cacheReport(
+  sourceId: string,
+  report: UsageReport,
+  loadedAt: number,
+  online: boolean,
+  pricing?: Record<string, ModelPricing>,
+) {
+  reports.sources[sourceId] = pricing ? { report, loadedAt, pricing } : { report, loadedAt };
   save("report-cache");
   if (online) recordDaily(sourceId, report);
 }
