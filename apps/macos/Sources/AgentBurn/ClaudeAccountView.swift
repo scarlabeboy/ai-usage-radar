@@ -63,7 +63,8 @@ struct ClaudeAccountView: View {
   private var now: Date { store.quotaCheckDate }
   private var tint: Color { BurnTheme.color(for: agent) }
   private var weekly: Forecast? { store.forecast(for: agent) }
-  /// The newest saved session reading, kept after its window resets for the reset time.
+  /// The session of the newest quota reading, kept after its window resets for the reset time,
+  /// until the quota is read without one (Codex Free).
   private var lastSession: Forecast? { store.sessionForecast(for: agent) }
   private var session: Forecast? { lastSession.flatMap { $0.reset > now ? $0 : nil } }
   /// The report's status is only as new as the report; a live reading collected

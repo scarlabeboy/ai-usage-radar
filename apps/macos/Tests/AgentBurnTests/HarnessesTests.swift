@@ -151,9 +151,10 @@ private func quotaReading(
   #expect(store.menuBarFigure == nil)
 }
 
-/// A session is dimmed by its own reading, and leaves once its read has failed for five minutes;
-/// a quota read since without it (Codex Free) ends it, as on Windows.
-@Test @MainActor func theMenuBarJudgesTheSessionByItsOwnReading() throws {
+/// A session goes with the quota reading it came with: dimmed when that reading is old, gone once
+/// the read has failed for five minutes or the quota is read without it (Codex Free), as on
+/// Windows.
+@Test @MainActor func theMenuBarSessionGoesWithItsQuotaReading() throws {
   let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: folder) }
   let suite = "AgentBurn.menubar.\(UUID().uuidString)"

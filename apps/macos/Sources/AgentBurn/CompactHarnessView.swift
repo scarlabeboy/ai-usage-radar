@@ -103,7 +103,9 @@ struct CompactHarnessView: View {
             detail(
               tr("API-equivalent · 30 days", "Équivalent API · 30\u{00A0}j"),
               currency(report.apiEquivalentPerMonth))
-            if let price = report.pricePerMonth {
+            if let price = popoverPlan(
+              agent: agent, known: store.knownPlan(for: agent), report: report
+            ).price {
               detail(tr("Monthly plan", "Forfait mensuel"), currency(price))
             }
             if let forecast = store.forecast(for: agent) {
@@ -136,11 +138,14 @@ struct CompactHarnessView: View {
       HarnessIcon(agent: agent, size: 22)
       Text(harnessName(agent)).font(.system(size: 13, weight: .semibold))
       Spacer()
-      Text(store.reports[agent]?.plan ?? tr("Subscription", "Abonnement"))
-        .font(.system(size: 11, weight: .medium)).foregroundStyle(BurnTheme.quotaMuted)
-        .lineLimit(1)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(BurnTheme.track, in: Capsule())
+      Text(
+        popoverPlan(agent: agent, known: store.knownPlan(for: agent), report: store.reports[agent])
+          .name ?? tr("Subscription", "Abonnement")
+      )
+      .font(.system(size: 11, weight: .medium)).foregroundStyle(BurnTheme.quotaMuted)
+      .lineLimit(1)
+      .padding(.horizontal, 8).padding(.vertical, 3)
+      .background(BurnTheme.track, in: Capsule())
     }
   }
 
@@ -165,4 +170,18 @@ struct CompactHarnessView: View {
       Text(value).monospacedDigit().lineLimit(1)
     }.font(.system(size: 12))
   }
+}
+
+/// The popover's plan and monthly price: the newest plan named, not the harness report kept,
+/// which may be older (Codex Plus after a move to Free). Named as on the overview; a price of 0
+/// (Codex Free) is not shown, as on Windows.
+func popoverPlan(agent: String, known: SubscriptionAgent?, report: HarnessReport?) -> (
+  name: String?, price: Double?
+) {
+  let plan = known?.plan ?? report?.plan
+  let price = known != nil ? known?.pricePerMonth : report?.pricePerMonth
+  return (
+    planProfile(agent: agent, plan: plan, price: price)?.label ?? plan,
+    price.flatMap { $0 > 0 ? $0 : nil }
+  )
 }

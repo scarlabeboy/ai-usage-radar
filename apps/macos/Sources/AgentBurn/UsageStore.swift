@@ -590,15 +590,19 @@ final class UsageStore {
     }
   }
 
-  /// The plan the CLI last named for a harness. A period without its usage carries none, but the
-  /// plan does not follow the period: the newest saved report that names it stands.
+  /// The plan the CLI last named for a harness. A period without its usage carries none, and the
+  /// plan does not follow the period: the newest report that names it stands, the one shown
+  /// included, so an older period's report never brings back a plan left since (Codex Plus after
+  /// a move to Free).
   func knownPlan(for agent: String) -> SubscriptionAgent? {
     func named(_ report: SummaryReport?) -> SubscriptionAgent? {
       report?.subscription?.agents.first { $0.agent == agent && !($0.plan ?? "").isEmpty }
     }
-    return named(summary)
-      ?? (cache.map { Array($0.summaries.values) } ?? []).sorted { $0.date > $1.date }
-      .lazy.compactMap { named($0.report) }.first
+    let shown = summary.map { [(report: $0, date: updated["summary"] ?? .distantPast)] } ?? []
+    let saved = (cache.map { Array($0.summaries.values) } ?? []).map {
+      (report: $0.report, date: $0.date)
+    }
+    return (shown + saved).sorted { $0.date > $1.date }.lazy.compactMap { named($0.report) }.first
   }
 
   /// The Claude Code or Codex sign-in to renew, from the dates the collector keeps.

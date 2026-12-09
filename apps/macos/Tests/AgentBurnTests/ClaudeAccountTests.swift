@@ -355,6 +355,29 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(store.summary?.subscription == nil)
   #expect(store.knownPlan(for: "claude")?.plan == "max20")
   #expect(store.knownPlan(for: "codex") == nil)
+  // A period's report read before a plan changed does not bring the old plan back.
+  let plus = SubscriptionAgent(
+    agent: "codex", plan: "Plus", pricePerMonth: 20, periodUsage: 50, liveLimits: true,
+    shortWindow: nil)
+  let free = SubscriptionAgent(
+    agent: "codex", plan: "Free", pricePerMonth: 0, periodUsage: 50, liveLimits: true,
+    shortWindow: nil)
+  try ReportCacheFile(directory: directory).save(
+    ReportCache(
+      source: "/missing/cli|/test/codex|false",
+      summaries: [
+        "all": CachedReport(report: report(SubscriptionReport(agents: [free])), date: .now),
+        "today": CachedReport(
+          report: report(SubscriptionReport(agents: [plus])), date: .now.addingTimeInterval(-60)),
+      ], harnesses: [:]))
+  let moved = UsageStore(defaults: defaults, period: .today, storageDirectory: directory)
+  #expect(moved.summary?.subscription?.agents.first?.plan == "Plus")
+  #expect(moved.knownPlan(for: "codex")?.plan == "Free")
+  // The popover names it as the overview, without Free's price of 0.
+  let shown = popoverPlan(agent: "codex", known: moved.knownPlan(for: "codex"), report: nil)
+  #expect(shown.name == planProfile(agent: "codex", plan: "Free", price: 0)?.label ?? "Free")
+  #expect(shown.price == nil)
+  #expect(popoverPlan(agent: "claude", known: ultra, report: nil).price == 200)
 }
 
 /// A refused Claude Code sign-in stays said until a reading collected after the report that saw
