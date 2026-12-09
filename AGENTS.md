@@ -13,10 +13,10 @@ what the app does, what it reads and sends, and how it is installed.
   fork allows in it are listed in `apps/windows/AGENTS.md`; `rust/crates/ai-usage-radar/src/adapter/AGENTS.md`
   describes the harness readers.
 - `apps/macos/`: the macOS app (SwiftUI), adapted from Melvynx's. Its build, tests and
-  releases (`release.sh`: `macos-vX.Y.Z` tags, never GitHub's latest release, which the
-  Windows app's updates read) are in `apps/macos/README.md`.
-- `.github/`: contributing and security notes, issue templates, and the "Windows release"
-  workflow, the only workflow in use.
+  releases (the "macOS release" workflow: `macos-vX.Y.Z` pre-releases, never GitHub's latest
+  release, which the Windows app's updates read) are in `apps/macos/README.md`.
+- `.github/`: contributing and security notes, issue templates, and the workflows: "Windows
+  release", "macOS release" and "macOS update channel".
 - `.cargo/config.toml` and `rust-toolchain.toml`: read by cargo and rustup when building `rust/`.
 - `flake.lock` and `ai-usage-radar.example.json`, left from upstream's tooling, are still read by
   the CLI: its build takes the LiteLLM revision of the embedded prices from `flake.lock` (when

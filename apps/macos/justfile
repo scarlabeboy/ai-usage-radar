@@ -22,6 +22,6 @@ fmt:
 lint:
     xcrun swift-format lint --strict --recursive Sources Tests Package.swift
 
-# Publish a pushed version from a Mac with release credentials
+# Draft the release of the pushed version on GitHub Actions (README › Release)
 release:
-    ./release.sh
+    gh workflow run macos-release.yaml

@@ -1,11 +1,53 @@
 # Changelog
 
 Each version's section becomes the notes of its GitHub release (`macos-v…`) and of the update
-feed, which the app shows before installing an update (`release.sh`, which stops when the version
-has no section). A section starts with `## X.Y.Z`, the version in `Config/version`, and holds one
+feed, which the app shows before installing an update (the "macOS release" workflow, which stops
+when the version has no section). A section starts with `## X.Y.Z`, the version in `Config/version`, and holds one
 `#### English` block (New, Improvements, Fixes, Removed) and one `#### Français` block
 (Nouveautés, Améliorations, Corrections, Retiré), written in Markdown, with no `## ` line and no
 `]]>` inside; the app shows the block of its language. The history before the first version is in `CHANGELOG-PRERELEASE.md`.
+
+## 0.10.0
+
+#### English
+
+### New
+- Settings in the six tabs of the Windows app: General, Sources, Accounts, Devices, Updates and About. Each section is a card that folds, and stays folded at the next launch.
+- Other devices: a Mac running AI Usage Radar can be added, apart from a Windows PC and a Hermes server, each kind with its own icon. A device saved under the wrong kind shows nothing and must be added again under its own.
+- Updates as in the Windows app: the app checks 20 seconds after launch, then every 6 hours. Settings › Updates says when it last checked and when it checks next, a new version shows as "Version X available · See" at the bottom of the window, and a Version history card shows each version's notes in the app's language.
+- A "Built-in prices" tag at the bottom of the window when the current model prices could not be downloaded.
+
+### Improvements
+- The CLI of each release carries the model prices of its release day, used offline and when they cannot be downloaded.
+- Downloaded model prices are kept for the next launch, offline mode included.
+- The devices in the side bar are aligned cards, as in the Windows app, and this Mac has the laptop icon.
+- Claude's model limits (Fable) say their reset, the age of their reading and the end of their cycle, with the Windows colours.
+
+### Fixes
+- Codex Free: the Codex page no longer shows the 5-hour session left from a Plus subscription, and the menu bar window says "Free" with no monthly price.
+- A Claude weekly limit reset before its day keeps the week before it in the charts.
+- Another device's copy is flagged as in the Windows app, a Hermes server's on its own pages only.
+- This Mac's name is saved as it is typed, and a name refused keeps the one before.
+
+#### Français
+
+### Nouveautés
+- Réglages dans les six onglets de l'app Windows : Général, Sources, Comptes, Appareils, Mises à jour et À propos. Chaque section est une carte repliable, qui reste repliée au lancement suivant.
+- Autres appareils : un Mac avec AI Usage Radar peut être ajouté, à part d'un PC Windows et d'un serveur Hermes, chaque type avec son icône. Un appareil enregistré sous le mauvais type n'affiche rien et doit être ajouté de nouveau sous le sien.
+- Mises à jour comme dans l'app Windows : l'app vérifie 20 secondes après son lancement, puis toutes les 6 heures. Réglages › Mises à jour indique la dernière et la prochaine vérification, une nouvelle version s'affiche en « Version X disponible · Voir » en bas de la fenêtre, et une carte Historique des versions montre les notes de chaque version dans la langue de l'app.
+- Une étiquette « Tarifs intégrés » en bas de la fenêtre quand les tarifs actuels des modèles n'ont pas pu être téléchargés.
+
+### Améliorations
+- Le CLI de chaque version embarque les tarifs des modèles du jour de sa publication, utilisés hors ligne et quand ils ne peuvent pas être téléchargés.
+- Les tarifs téléchargés sont gardés pour le lancement suivant, mode hors ligne compris.
+- Les appareils de la barre latérale sont des cartes alignées, comme dans l'app Windows, et ce Mac a l'icône d'ordinateur portable.
+- Les limites par modèle de Claude (Fable) indiquent leur reset, l'âge de leur relevé et la fin de leur cycle, avec les couleurs de Windows.
+
+### Corrections
+- Codex gratuit : la page Codex n'affiche plus la session de 5 heures restée d'un abonnement Plus, et la fenêtre de la barre des menus indique « Free » sans prix mensuel.
+- Une limite hebdomadaire de Claude remise à zéro avant son jour garde la semaine d'avant dans les graphiques.
+- La copie d'un autre appareil est signalée comme dans l'app Windows, celle d'un serveur Hermes sur ses propres pages seulement.
+- Le nom de ce Mac est enregistré pendant la saisie, et un nom refusé garde le précédent.
 
 ## 0.9.0
 

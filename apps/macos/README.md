@@ -137,21 +137,25 @@ To publish a version:
 1. Raise `Config/version`: Sparkle offers an update only to a higher version.
 2. Write its section in `CHANGELOG.md`, with an English and a French block.
 3. Commit and push.
-4. Run `apps/macos/release.sh --dry-run`, which builds the archive, the signed
-   feed and the checksums in `dist` without publishing, then
-   `apps/macos/release.sh`.
+4. Run the "macOS release" workflow (Actions › macOS release › Run workflow, or
+   `gh workflow run macos-release.yaml`). On a GitHub Apple Silicon runner
+   (`xcode-27`), it runs the tests, builds the pushed commit with LiteLLM's prices
+   of the day embedded in the CLI for offline mode, as the Windows release does
+   (the version locked in `flake.lock` if they cannot be fetched or look wrong),
+   signs the archive and the feed, and drafts the `macos-vX.Y.Z` release with the
+   archive, `appcast.xml` and `SHA256SUMS`.
+5. Review the draft, then publish it. It is a pre-release, so GitHub never makes
+   it the latest release, which the Windows app reads. Publishing starts the
+   "macOS update channel" workflow, which checks the files and puts the archive
+   and the feed on the `macos` pre-release, where installed apps look for
+   updates: they see the version only then.
 
-`release.sh` builds exactly the pushed commit, with LiteLLM's prices as fetched at
-build time embedded in the CLI for offline mode, as the Windows release does (the
-version locked in `flake.lock` if they cannot be fetched or look wrong). It needs
-`gh` signed in to GitHub
-and the Sparkle private key in the login keychain (account
-`dev.scarlabeboy.aiusageradar`, whose public key is `Config/sparkle-public-key`);
-macOS asks for the keychain password when Sparkle's tools read it, unless
-**Always Allow** was chosen. Keep a copy of this key elsewhere: without it, no
-installed app can be updated. The script publishes the `macos-vX.Y.Z` release,
-never GitHub's latest release, which the Windows app reads, then the archive and
-the feed on the `macos` pre-release, where installed apps look for updates.
+The Sparkle private key is the repository secret `SPARKLE_PRIVATE_KEY`, exported
+once from the login keychain (`generate_keys --account dev.scarlabeboy.aiusageradar
+-x <file>`; its public key is `Config/sparkle-public-key`); the workflow passes it
+to Sparkle's tools through standard input only. Keep a copy of this key
+elsewhere: without it, no installed app can be updated. `release.sh.bak`, the
+former local release script, is kept for now as a fallback.
 
 Sparkle is BSD licensed; its license ships in the application. AI Usage Radar is
 MIT licensed, like Agent Burn it is based on. Provider logos belong to their

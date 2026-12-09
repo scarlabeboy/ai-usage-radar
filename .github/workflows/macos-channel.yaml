@@ -1,0 +1,95 @@
+# Once a macos-v<version> release is published, puts its archive and signed feed on the `macos`
+# pre-release, the update channel installed apps read: they see the version only from here. It
+# runs when a person publishes the draft the "macOS release" workflow made (a release published
+# with GITHUB_TOKEN starts no workflow). It builds and signs nothing: it copies the published
+# release's files, after checking them, and the feed alone and last.
+name: macOS update channel
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-channel
+  cancel-in-progress: false
+
+# bash -eo pipefail: a failed command in a pipe stops the step too.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  channel:
+    if: startsWith(github.event.release.tag_name, 'macos-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+      TARGET: ${{ github.event.release.target_commitish }}
+    steps:
+      - name: Check the latest release is still the Windows one
+        run: |
+          # The Windows app takes its updates from the latest release.
+          latest="$(gh api "repos/$REPO/releases/latest" --jq .tag_name)"
+          if [[ "$latest" == macos* ]]; then
+            echo "::error::GitHub made $latest its latest release, which the Windows app reads. Mark the Windows release latest again (gh release edit <tag> --latest), then rerun this workflow."
+            exit 1
+          fi
+
+      - name: Check the published files
+        working-directory: ${{ runner.temp }}
+        run: |
+          gh release download "$TAG" --repo "$REPO" \
+            -p AI-Usage-Radar-macOS.zip -p appcast.xml -p SHA256SUMS
+          sha256sum -c SHA256SUMS
+          version="${TAG#macos-v}"
+          grep -qF "<sparkle:shortVersionString>$version</sparkle:shortVersionString>" appcast.xml \
+            || { echo "::error::appcast.xml is not the feed of $version."; exit 1; }
+          # The feed points to this release's archive, which stays when the channel's is replaced.
+          grep -qF "url=\"https://github.com/$REPO/releases/download/$TAG/AI-Usage-Radar-macOS.zip\"" appcast.xml \
+            || { echo "::error::appcast.xml does not point to the $TAG archive."; exit 1; }
+
+      - name: Update the macos channel
+        working-directory: ${{ runner.temp }}
+        run: |
+          # Any other error than a missing release stops here, so it is not taken for one.
+          if channel="$(gh release view macos --repo "$REPO" --json isDraft,isPrerelease \
+            --jq '"\(.isDraft) \(.isPrerelease)"' 2>&1)"; then
+            :
+          elif [[ "$channel" == "release not found" ]]; then
+            channel=""
+          else
+            echo "::error::$channel"; exit 1
+          fi
+          if [[ -z "$channel" ]]; then
+            gh release create macos --repo "$REPO" --target "$TARGET" \
+              --title 'macOS update channel' \
+              --notes 'Current Mac download and signed update feed. Versioned archives are in the macos-v* releases.' \
+              --prerelease --latest=false
+          elif [[ "$channel" != "false true" ]]; then
+            echo "::error::The macos release must be a published pre-release."; exit 1
+          else
+            # Never back to an older version: a draft published late would offer it to the Macs
+            # still below it. The same version may be put again, to rerun this workflow.
+            # A channel left without its feed by a failed run has no version to compare.
+            version="${TAG#macos-v}"
+            current=""
+            # The names read first: grep -q stopping early must not fail gh's side of a pipe.
+            assets="$(gh release view macos --repo "$REPO" --json assets --jq '.assets[].name')"
+            if grep -qxF appcast.xml <<<"$assets"; then
+              current="$(gh release download macos --repo "$REPO" -p appcast.xml -O - \
+                | sed -n 's:.*<sparkle\:shortVersionString>\([^<]*\)</sparkle\:shortVersionString>.*:\1:p' | head -n 1)"
+            fi
+            if [[ -n "$current" && "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+              echo "::error::The macos channel offers $current, newer than $version; it is left as it is."; exit 1
+            fi
+          fi
+          gh release upload macos AI-Usage-Radar-macOS.zip SHA256SUMS --repo "$REPO" --clobber
+          # The feed alone and last: replacing it removes the old one first.
+          gh release upload macos appcast.xml --repo "$REPO" --clobber
+          echo "The macos channel now offers $TAG."

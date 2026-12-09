@@ -1,0 +1,193 @@
+# Builds AI Usage Radar for macOS on a GitHub Apple Silicon runner and drafts its release
+# macos-v<version>: the archive, its signed update feed and SHA256SUMS. Run it by hand
+# (Actions > macOS release > Run workflow) once the version and its CHANGELOG.md section are
+# pushed; then review the draft and publish it. Publishing starts "macOS update channel", which
+# puts the archive and the feed on the `macos` pre-release, where installed apps look for updates.
+# The release is a pre-release, so GitHub never makes it the latest one, which the Windows app
+# reads. Actions are pinned to a commit: this job gets the key that signs every update, so a tag
+# moved in another repository must not be able to change what runs here. Update a pin on purpose.
+name: macOS release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+# bash -eo pipefail: a failed command in a pipe stops the step too.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    # From main only, against a run started from another branch by mistake; it shows as skipped.
+    # It does not keep the key from a branch's own copy of this file: an Environment limited to
+    # main would.
+    if: github.ref == 'refs/heads/main'
+    # macOS 27 and Xcode 27 on Apple Silicon: the app is stamped with the SDK it is built with.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No later step pushes with git: the release goes through the API with GITHUB_TOKEN.
+          persist-credentials: false
+
+      # The same toolchain as rust-toolchain.toml at the repository root.
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.96.0"
+          targets: aarch64-apple-darwin
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> target
+
+      - name: Version and release checks
+        run: |
+          version="$(tr -d '\n' < apps/macos/Config/version)"
+          tag="macos-v$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          # A published version is never rebuilt; a draft of it is replaced. Any other error than a
+          # missing release stops here, so it is not taken for one.
+          if draft="$(gh release view "$tag" --repo "$REPO" --json isDraft --jq .isDraft 2>&1)"; then
+            :
+          elif [[ "$draft" == "release not found" ]]; then
+            draft=""
+          else
+            echo "::error::$draft"; exit 1
+          fi
+          if [[ "$draft" == false ]]; then echo "::error::$tag is already published."; exit 1; fi
+          echo "DRAFT=$draft" >> "$GITHUB_ENV"
+          # GitHub keeps an existing tag where it is, whatever --target says.
+          tagged="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | cut -f1 | tail -n 1)"
+          if [[ -n "$tagged" && "$tagged" != "$GITHUB_SHA" ]]; then
+            echo "::error::$tag already points to $tagged."; exit 1
+          fi
+
+      # The notes of this version, from its CHANGELOG.md section: the whole section for the GitHub
+      # release, its English and French blocks for the feed, where Sparkle shows the app's language.
+      - name: Release notes from CHANGELOG.md
+        run: |
+          python3 -I - apps/macos/CHANGELOG.md "$VERSION" "$RUNNER_TEMP" <<'PY'
+          import pathlib, re, sys
+          changelog = pathlib.Path(sys.argv[1])
+          text = changelog.read_text().replace("\r\n", "\n")
+          version, work = sys.argv[2], pathlib.Path(sys.argv[3])
+          match = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if not match:
+              sys.exit(f"CHANGELOG.md has no section for {version}.")
+          section = match.group(1).strip()
+          blocks = re.split(r"^#### (English|Français)\n", section, flags=re.M)
+          notes = dict(zip(blocks[1::2], (block.strip() for block in blocks[2::2])))
+          if not notes.get("English") or not notes.get("Français"):
+              sys.exit(f"The {version} section needs an English and a Français block.")
+          if any("]]>" in note for note in notes.values()):
+              sys.exit("The notes cannot contain ]]>.")
+          (work / "notes.md").write_text(section + "\n")
+          (work / "en.md").write_text(notes["English"] + "\n")
+          (work / "fr.md").write_text(notes["Français"] + "\n")
+          PY
+
+      # The CLI embeds LiteLLM's prices for offline mode when it is built. By default build.rs
+      # takes the version locked in flake.lock, months old; this gives it today's instead. On any
+      # failure the variable stays unset and build.rs falls back to the locked version.
+      - name: Fetch today's LiteLLM prices for offline mode
+        run: |
+          prices="$RUNNER_TEMP/litellm-pricing.json"
+          if curl -fsSL --retry 3 --max-time 60 -o "$prices" \
+            https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json \
+            && models="$(python3 -I -c 'import json, sys
+          table = json.load(open(sys.argv[1]))
+          print(len(table) if isinstance(table, dict) else 0)' "$prices")" \
+            && ((models >= 1000)); then
+            echo "AI_USAGE_RADAR_PRICING_JSON_PATH=$prices" >> "$GITHUB_ENV"
+            echo "Embedding today's LiteLLM prices ($models models)."
+          else
+            echo "::warning::LiteLLM prices not fetched or not usable; the CLI keeps the locked version."
+          fi
+
+      - name: Tests
+        working-directory: apps/macos
+        run: swift test --disable-keychain --disable-xctest
+
+      - name: Build
+        working-directory: apps/macos
+        run: |
+          ./build.sh --release
+          ditto -c -k --sequesterRsrc --keepParent 'dist/AI Usage Radar.app' dist/AI-Usage-Radar-macOS.zip
+
+      # Signs the archive, and the feed, as the app requires a signed feed (SURequireSignedFeed).
+      # The key comes from the SPARKLE_PRIVATE_KEY secret (generate_keys -x), through standard
+      # input only, never as an argument or a file.
+      - name: Signed update feed
+        working-directory: apps/macos
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then echo "::error::The SPARKLE_PRIVATE_KEY secret is missing."; exit 1; fi
+          # No artifacts folder is the same missing tools, said below.
+          generator="$(find .build/artifacts -type f -name generate_appcast -print -quit 2>/dev/null || true)"
+          signer="$(find .build/artifacts -type f -name sign_update -not -path '*old_dsa*' -print -quit 2>/dev/null || true)"
+          if [[ ! -x "$generator" || ! -x "$signer" ]]; then
+            echo "::error::Sparkle's generate_appcast or sign_update is missing from .build/artifacts."; exit 1
+          fi
+          mkdir dist/feed
+          cp dist/AI-Usage-Radar-macOS.zip dist/feed/
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$generator" --ed-key-file - \
+            --download-url-prefix "https://github.com/$REPO/releases/download/$TAG/" \
+            --link "https://github.com/$REPO" dist/feed
+          # generate_appcast writes notes in one language only: the two blocks go in the item, then
+          # the feed is signed again so its signature covers them.
+          python3 -I - dist/feed/appcast.xml "$RUNNER_TEMP/en.md" "$RUNNER_TEMP/fr.md" "$VERSION" <<'PY'
+          import pathlib, sys
+          feed = pathlib.Path(sys.argv[1])
+          text = feed.read_text()
+          if text.count("</item>") != 1:
+              sys.exit("The feed should hold exactly one update.")
+          # generate_appcast only warns when the key is not the app's, and leaves the archive unsigned.
+          if "sparkle:edSignature=" not in text:
+              sys.exit("The archive is not signed: is the secret the key of Config/sparkle-public-key?")
+          if f"<sparkle:shortVersionString>{sys.argv[4]}</sparkle:shortVersionString>" not in text:
+              sys.exit(f"The feed is not for {sys.argv[4]}.")
+          notes = "".join(
+              f'<description xml:lang="{lang}" sparkle:format="markdown"><![CDATA[\n'
+              f"{pathlib.Path(path).read_text()}]]></description>\n"
+              for lang, path in (("en", sys.argv[2]), ("fr", sys.argv[3])))
+          feed.write_text(text.replace("</item>", notes + "</item>"))
+          PY
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --ed-key-file - dist/feed/appcast.xml
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --verify --ed-key-file - dist/feed/appcast.xml
+          cp dist/feed/appcast.xml dist/appcast.xml
+          (cd dist && shasum -a 256 AI-Usage-Radar-macOS.zip > SHA256SUMS)
+
+      # A draft pre-release: no installed app sees it, and GitHub never makes it the latest release.
+      - name: Draft the release
+        working-directory: apps/macos/dist
+        run: |
+          files=(AI-Usage-Radar-macOS.zip appcast.xml SHA256SUMS)
+          # Checked again: the draft may have been published while this run built, and its files
+          # must stay those its feed was signed for.
+          now="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>&1 || true)"
+          if [[ "$now" != "${DRAFT:-release not found}" ]]; then
+            echo "::error::$TAG changed during the build ($now); nothing was uploaded."; exit 1
+          fi
+          if [[ "$DRAFT" == true ]]; then
+            gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --target "$GITHUB_SHA" \
+              --notes-file "$RUNNER_TEMP/notes.md" --prerelease --latest=false
+          else
+            gh release create "$TAG" "${files[@]}" --repo "$REPO" --target "$GITHUB_SHA" \
+              --title "AI Usage Radar for macOS $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+              --draft --prerelease --latest=false
+          fi
+          echo "Drafted $TAG: review it, then publish it."
