@@ -306,7 +306,7 @@ func formatAge(_ seconds: TimeInterval) -> String {
 
 /// Same text as the Windows refresh button; ⇧⌘R stays in the Usage menu.
 var refreshHelp: String {
-  tr("Refresh (⌘R · quotas only: ⇧⌘R)", "Actualiser (⌘R · quotas seuls : ⇧⌘R)")
+  tr("Refresh: ⌘R · Quotas only: ⇧⌘R", "Actualiser : ⌘R · Quotas seuls : ⇧⌘R")
 }
 
 struct ReportNotice: View {
