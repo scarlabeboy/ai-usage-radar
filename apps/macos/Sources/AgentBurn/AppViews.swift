@@ -169,7 +169,8 @@ private struct PopoverPill: View {
 }
 
 /// Narrower than the Windows app's 272, as far as "Other devices" and its spend still fit.
-private let sidebarWidth: CGFloat = 264
+// 12 pt wider than before the devices' cards, as on Windows, so the framed lines are not cut.
+private let sidebarWidth: CGFloat = 276
 /// The narrowest page the dashboard lays out whole (the Overview's spend and harness cards side
 /// by side): a narrower window would have both its sides cut.
 private let pageMinWidth: CGFloat = 813

@@ -290,19 +290,40 @@ struct SidebarDevices: View {
   var body: some View {
     let choice = store.deviceChoice
     Section(tr("Devices", "Appareils")) {
-      row(
-        title: tr("All devices", "Tous les appareils"), glyph: "devices", spend: allSpend,
-        chosen: choice == .all
-      ) {
-        store.storedDeviceChoice = .all
+      // The cards as wide as the pill of a chosen page, their icons in the column of the pages'.
+      Group {
+        allCard(chosen: choice == .all)
+        othersCard(choice)
+        currentFrame(choice)
       }
-      othersCard(choice)
-      currentFrame(choice)
+      .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+      // A sidebar row keeps 16 pt on each side even without insets.
+      .padding(.horizontal, cardInset - 16)
     }
   }
 
+  /// The room between a card and the side of the list: the inset of a chosen page's pill
+  /// (`pagePill`).
+  private let cardInset: CGFloat = 10
+
   private var allSpend: Double {
     (store.ownSidebarSpend ?? 0) + store.devices.reduce(0) { $0 + store.deviceSpend($1.id) }
+  }
+
+  /// Every device together, the total, in a card of its own like the others (`.nav-card.total`
+  /// on Windows): a firmer outline, its name and icon in the accent.
+  private func allCard(chosen: Bool) -> some View {
+    row(
+      title: tr("All devices", "Tous les appareils"), glyph: "devices", spend: allSpend,
+      chosen: chosen, tint: BurnTheme.radar
+    ) {
+      store.storedDeviceChoice = .all
+    }
+    .padding(4)
+    .background(BurnTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(chosen ? BurnTheme.radar : Color.primary.opacity(0.18)))
   }
 
   private func othersCard(_ choice: DeviceChoice) -> some View {
@@ -334,7 +355,7 @@ struct SidebarDevices: View {
 
   /// "Other devices", how many there are under it, and the chevron that folds them.
   private func othersHeader(chosen: Bool) -> some View {
-    HStack(alignment: .top, spacing: 8) {
+    HStack(alignment: .top, spacing: 9) {
       Button {
         folded.toggle()
         // A device chosen in the list would be hidden: the other devices together are chosen.
@@ -343,11 +364,14 @@ struct SidebarDevices: View {
         Image(systemName: "chevron.down")
           .font(.system(size: 10, weight: .bold))
           .rotationEffect(.degrees(folded ? -90 : 0))
-          .frame(width: 22, height: 22)
+          // The size of the icons around it, in their column.
+          .frame(width: 18, height: 18)
           .foregroundStyle(chosen ? BurnTheme.onAccent : BurnTheme.radar)
           .background(
             chosen ? Color.black.opacity(0.22) : BurnTheme.radar.opacity(0.18),
-            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+          )
+          .frame(width: 20)
       }
       .buttonStyle(.plain)
       .help(foldText(folded))
@@ -379,7 +403,7 @@ struct SidebarDevices: View {
       .buttonStyle(.plain)
       .accessibilityAddTraits(chosen ? .isSelected : [])
     }
-    .padding(.vertical, 4).padding(.horizontal, 6)
+    .padding(.vertical, 4).padding(.horizontal, 2)
     .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
     .background(
       chosen ? BurnTheme.radar : Color.clear,
@@ -394,7 +418,7 @@ struct SidebarDevices: View {
     return VStack(alignment: .leading, spacing: 2) {
       row(
         title: device.name, glyph: device.kind.glyph, flag: issue(device.id),
-        spend: store.deviceSpend(device.id), chosen: here == .some(nil), indent: 16
+        spend: store.deviceSpend(device.id), chosen: here == .some(nil)
       ) { store.storedDeviceChoice = .device(device.id, part: nil) }
       // Its two parts only while it is chosen: the list stays short.
       if here != nil, let distro = wslName(device.id) {
@@ -413,7 +437,7 @@ struct SidebarDevices: View {
       Text(tr("Current device", "Appareil actuel")).textCase(.uppercase)
         .font(.system(size: 10, weight: .semibold)).tracking(0.6)
         .foregroundStyle(BurnTheme.frameTitle)
-        .padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 2)
+        .padding(.horizontal, 2).padding(.top, 4).padding(.bottom, 2)
       row(
         title: store.thisName, glyph: "monitor", bold: true, spend: store.ownSidebarSpend,
         chosen: choice == .this
@@ -485,14 +509,17 @@ struct SidebarDevices: View {
     .accessibilityAddTraits(chosen ? .isSelected : [])
   }
 
+  /// A line of the menu; every icon in the same column. `tint` colours the name and icon while
+  /// the line is not chosen.
   private func row(
     title: String, glyph: String, bold: Bool = false, flag: String? = nil, spend: Double?,
-    chosen: Bool, indent: CGFloat = 0, action: @escaping () -> Void
+    chosen: Bool, tint: Color? = nil, action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
-      HStack(spacing: 7) {
-        GlyphImage(name: glyph, size: 16).frame(width: 18, height: 18)
-          .foregroundStyle(chosen ? BurnTheme.onAccent : .secondary)
+      // The icon in a 20 pt column 9 pt from the name, as the pages' icons below.
+      HStack(spacing: 9) {
+        GlyphImage(name: glyph, size: 16).frame(width: 20, height: 18)
+          .foregroundStyle(chosen ? BurnTheme.onAccent : tint ?? .secondary)
         // No spacer before the spend: with the stack's two gaps around it, it left 20 pt and cut
         // names that fit. The name takes the room, its clock beside it.
         HStack(spacing: 7) {
@@ -503,8 +530,9 @@ struct SidebarDevices: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         spendText(spend, chosen: chosen)
       }
-      .padding(.vertical, 4).padding(.leading, 6 + indent).padding(.trailing, 6)
-      .foregroundStyle(chosen ? BurnTheme.onAccent : .primary)
+      // With the card's 4 pt, the icon and the spend where a page's stand in its pill.
+      .padding(.vertical, 4).padding(.horizontal, 2)
+      .foregroundStyle(chosen ? BurnTheme.onAccent : tint ?? .primary)
       .contentShape(Rectangle())
       .background(
         chosen ? BurnTheme.radar : Color.clear,
