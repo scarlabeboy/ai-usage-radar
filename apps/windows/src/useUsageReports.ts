@@ -85,10 +85,14 @@ export function useUsageReports({
         // Keep reference rates only in memory; the last Windows or WSL read wins, unless it was
         // started before an option changed: an offline scan ending late must not replace the
         // downloaded rates of a newer one.
-        if (nextPricing && optionsRef.current(id) === startedWith) setPricing((current) => ({ ...current, ...nextPricing }));
+        const upToDate = optionsRef.current(id) === startedWith;
+        if (nextPricing && upToDate) setPricing((current) => ({ ...current, ...nextPricing }));
         setFallbacks((current) => ({ ...current, [id]: pricingFallback === true }));
         const loadedAt = Date.now();
-        cacheReport(id, report, loadedAt, !settings.offline, nextPricing);
+        // Only downloaded rates are saved for the next launch: offline or built-in ones would come
+        // back in place of them.
+        const downloaded = upToDate && !settings.offline && pricingFallback !== true ? nextPricing : undefined;
+        cacheReport(id, report, loadedAt, !settings.offline, downloaded);
         setStates((current) => ({ ...current, [id]: { status: "ready", report, loadedAt } }));
       })
       .catch((error) =>

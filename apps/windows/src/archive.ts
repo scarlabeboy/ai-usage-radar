@@ -253,13 +253,25 @@ export async function loadArchive(): Promise<void> {
 
 export const cachedReports = (): Record<string, CachedReport> => reports.sources;
 
-/** The rates saved with the last reports, every source together; a damaged entry is skipped. */
+const REQUIRED_RATES = ["input", "output", "cacheWrite", "cacheRead"] as const;
+
+/** Rates the tooltip can show: the four base rates, and only numbers. */
+const validRates = (rates: unknown): rates is ModelPricing =>
+  isDict(rates) &&
+  REQUIRED_RATES.every((key) => finite(rates[key])) &&
+  Object.values(rates).every((rate) => rate === undefined || finite(rate));
+
+/**
+ * The rates saved with the last reports, every source together, the most recent scan winning a
+ * model two sources price; a damaged entry is skipped.
+ */
 export function cachedPricing(): Record<string, ModelPricing> {
   const pricing: Record<string, ModelPricing> = {};
-  for (const cached of Object.values(reports.sources)) {
+  const byAge = Object.values(reports.sources).sort((a, b) => a.loadedAt - b.loadedAt);
+  for (const cached of byAge) {
     if (!isDict(cached.pricing)) continue;
     for (const [model, rates] of Object.entries(cached.pricing)) {
-      if (isDict(rates)) pricing[model] = rates;
+      if (validRates(rates)) pricing[model] = rates;
     }
   }
   return pricing;
@@ -268,7 +280,8 @@ export function cachedPricing(): Record<string, ModelPricing> {
 /**
  * Keep the last report of a source. Its days go to the daily archive only when it was read
  * online: offline, models without a built-in price cost $0, and those days would replace the
- * real figures of days that may be purged before the next online scan.
+ * real figures of days that may be purged before the next online scan. Without new rates, the
+ * ones saved before stay.
  */
 export function cacheReport(
   sourceId: string,
@@ -277,7 +290,8 @@ export function cacheReport(
   online: boolean,
   pricing?: Record<string, ModelPricing>,
 ) {
-  reports.sources[sourceId] = pricing ? { report, loadedAt, pricing } : { report, loadedAt };
+  const kept = pricing ?? reports.sources[sourceId]?.pricing;
+  reports.sources[sourceId] = kept ? { report, loadedAt, pricing: kept } : { report, loadedAt };
   save("report-cache");
   if (online) recordDaily(sourceId, report);
 }

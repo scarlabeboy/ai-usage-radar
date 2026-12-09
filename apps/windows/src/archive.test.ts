@@ -72,9 +72,24 @@ test("the rates of each source's last scan are kept with its report", () => {
   assert.deepEqual(cachedPricing(), { "claude-opus-5-5": opus, "gpt-5.6-sol": sol });
   assert.equal("pricing" in cachedReports()["wsl:Other"], false);
 
+  // A scan without new rates (offline) keeps the ones saved before.
+  cacheReport("windows", dayReport(1), 2, false);
+  assert.deepEqual(cachedReports().windows.pricing, { "claude-opus-5-5": opus });
+
+  // Two sources pricing one model: the most recent scan wins, whatever the order in the file.
+  const newer = { ...sol, input: 2e-6 };
+  cacheReport("wsl:Other", dayReport(3), 0, true, { "gpt-5.6-sol": newer });
+  assert.equal(cachedPricing()["gpt-5.6-sol"], sol);
+  cacheReport("wsl:Other", dayReport(3), 5, true, { "gpt-5.6-sol": newer });
+  assert.equal(cachedPricing()["gpt-5.6-sol"], newer);
+
   // A damaged entry is skipped, the others still count.
-  cachedReports()["wsl:Other"].pricing = { broken: null } as never;
-  assert.deepEqual(Object.keys(cachedPricing()).sort(), ["claude-opus-5-5", "gpt-5.6-sol"]);
+  cachedReports()["wsl:Other"].pricing = {
+    broken: null,
+    "gpt-5.6-sol": { ...sol, input: { toString: 0 } },
+    partial: { input: 1 },
+  } as never;
+  assert.deepEqual(cachedPricing(), { "claude-opus-5-5": opus, "gpt-5.6-sol": sol });
 });
 
 test("past cycles of a window are listed newest first, one per cycle", () => {
