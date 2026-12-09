@@ -218,10 +218,30 @@ struct ClaudeAccountView: View {
         repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: min(2, count)),
       alignment: .leading, spacing: 14
     ) {
+      // As on Windows: the reading's age past five minutes, the reset counted from now, the bar
+      // coloured by what is left; past its reset, the percentage read before is no longer the
+      // account's.
       ForEach(account.scoped) { window in
+        let ended = scopedLimitEnded(window, now: now)
+        let age = scopedReadingAge(observedAtMs: account.observedAtMs, now: now)
         ClaudeMeterRow(
-          title: window.name + tr(" · weekly", " · hebdomadaire"), used: window.usedPercent,
-          tint: tint)
+          title: window.name + tr(" · weekly", " · hebdomadaire"),
+          used: ended ? nil : window.usedPercent,
+          tint: BurnTheme.scopedTint(max(0, 100 - (window.usedPercent ?? 0))),
+          value: ended
+            ? tr(
+              "Cycle ended · waiting for a new reading", "Cycle terminé · nouveau relevé attendu")
+            : nil,
+          detail: age.map {
+            tr("read \(quotaDurationLabel($0)) ago", "relevé il y a \(quotaDurationLabel($0))")
+          },
+          lead: ended
+            ? nil
+            : claudeDate(window.resetsAtMs).map {
+              tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now))
+                + " · "
+            },
+          valueColor: ended ? BurnTheme.warn : BurnTheme.ink)
       }
       if showsExtra(account) {
         ClaudeMeterRow(
@@ -677,6 +697,9 @@ struct ClaudeMeterRow: View {
   var tint: Color = BurnTheme.radar
   var value: String? = nil
   var detail: String? = nil
+  /// Said before the value, muted: the reset of a model-scoped limit.
+  var lead: String? = nil
+  var valueColor: Color = BurnTheme.ink
 
   private var remaining: Double? { used.map { max(0, min(100, 100 - $0)) } }
 
@@ -698,9 +721,10 @@ struct ClaudeMeterRow: View {
       .layoutPriority(-1)
       Group {
         if let value {
-          Text(value).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
+          Text(value).fontWeight(.semibold).foregroundStyle(valueColor)
         } else {
-          Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
+          Text(lead ?? "").foregroundStyle(BurnTheme.muted)
+            + Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
             .foregroundStyle(BurnTheme.ink)
             + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted)
         }
@@ -710,6 +734,18 @@ struct ClaudeMeterRow: View {
     }
     .accessibilityElement(children: .combine)
   }
+}
+
+/// A model-scoped limit past its reset: the percentage read before is no longer the account's.
+func scopedLimitEnded(_ window: ClaudeScopedLimit, now: Date) -> Bool {
+  claudeDate(window.resetsAtMs).map { $0 <= now } ?? false
+}
+
+/// The age of the account reading, said once it is over five minutes, as on Windows.
+func scopedReadingAge(observedAtMs: Double?, now: Date) -> TimeInterval? {
+  guard let read = claudeDate(observedAtMs) else { return nil }
+  let age = now.timeIntervalSince(read)
+  return age > 5 * 60 ? age : nil
 }
 
 func claudeDate(_ milliseconds: Double?) -> Date? {

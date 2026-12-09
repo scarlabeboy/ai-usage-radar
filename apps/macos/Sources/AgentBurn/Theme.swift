@@ -55,6 +55,12 @@ enum BurnTheme {
     light: NSColor(red: 0x7a / 255, green: 0x45 / 255, blue: 0, alpha: 1),
     dark: NSColor(red: 0xf4 / 255, green: 0xb7 / 255, blue: 0x40 / 255, alpha: 1))
 
+  /// A model-scoped limit's bar, as `trayTone` in the Windows app: 20% left or less red, 50% or
+  /// less orange, green above.
+  static func scopedTint(_ remaining: Double) -> Color {
+    remaining <= 20 ? behind : remaining <= 50 ? warn : ahead
+  }
+
   /// The quota pills of the Windows side bar (`--pill-*` in styles.css): text and tint per tone,
   /// and the solid colour they take on the selected row.
   static func pill(_ tone: QuotaPillTone) -> (text: Color, tint: Color, solid: Color) {

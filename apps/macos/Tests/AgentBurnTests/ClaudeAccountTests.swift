@@ -406,3 +406,19 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   // A reading dated in the future, the clock set back, does not end it.
   #expect(refused("signInExpired", readAt: 7_200))
 }
+
+/// A model-scoped limit (Fable) as on Windows: ended past its reset, its reading's age said past
+/// five minutes.
+@Test func aScopedLimitEndsAtItsResetAndSaysItsAge() {
+  let now = Date(timeIntervalSince1970: 1_796_000_000)
+  let ms = now.timeIntervalSince1970 * 1000
+  let running = ClaudeScopedLimit(name: "Fable", usedPercent: 40, resetsAtMs: ms + 3_600_000)
+  let ended = ClaudeScopedLimit(name: "Fable", usedPercent: 40, resetsAtMs: ms - 1)
+  let unknown = ClaudeScopedLimit(name: "Fable", usedPercent: 40, resetsAtMs: nil)
+  #expect(!scopedLimitEnded(running, now: now))
+  #expect(scopedLimitEnded(ended, now: now))
+  #expect(!scopedLimitEnded(unknown, now: now))
+  #expect(scopedReadingAge(observedAtMs: ms - 60_000, now: now) == nil)
+  #expect(scopedReadingAge(observedAtMs: ms - 600_000, now: now) == 600)
+  #expect(scopedReadingAge(observedAtMs: nil, now: now) == nil)
+}
