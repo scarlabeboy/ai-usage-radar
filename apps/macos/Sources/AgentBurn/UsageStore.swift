@@ -981,6 +981,19 @@ final class UsageStore {
       forecast: forecast, report: reports[agent], daily: archivedDaily(for: agent))
   }
 
+  /// The 5-hour session of Claude or Codex, as `reading.sessionWindow` on Windows: only while the
+  /// newest reading of the quota came with it. Codex Free has none: from its first reading, a
+  /// session read on Plus before is no longer shown, though its window has not reset.
+  func sessionForecast(for agent: String) -> Forecast? {
+    let key = sessionQuotaAgent(agent)
+    guard
+      sessionIsCurrent(
+        sessionRead: quotaHistory.latest(agent: key, source: quotaSourceKey)?.date,
+        quotaRead: quotaHistory.latest(agent: agent, source: quotaSourceKey)?.date)
+    else { return nil }
+    return forecast(for: key)
+  }
+
   /// This Mac's quota: the pages of another device alone show none, the menu bar always does.
   func forecast(for agent: String) -> Forecast? {
     // A disabled harness's quota is neither read nor shown, its session included; no quota is
@@ -1099,7 +1112,7 @@ final class UsageStore {
       return nil
     }
     return quotaPillsState(
-      weekly: weekly, session: forecast(for: sessionQuotaAgent(agent)), now: quotaCheckDate)
+      weekly: weekly, session: sessionForecast(for: agent), now: quotaCheckDate)
   }
 
   /// The spend beside a page in the side bar, as on Windows: the period's; under Reset to date,

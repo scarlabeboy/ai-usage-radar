@@ -151,7 +151,8 @@ private func quotaReading(
   #expect(store.menuBarFigure == nil)
 }
 
-/// A session is dimmed by its own reading, and leaves once its read has failed for five minutes.
+/// A session is dimmed by its own reading, and leaves once its read has failed for five minutes;
+/// a quota read since without it (Codex Free) ends it, as on Windows.
 @Test @MainActor func theMenuBarJudgesTheSessionByItsOwnReading() throws {
   let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: folder) }
@@ -159,10 +160,22 @@ private func quotaReading(
   defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
   let store = try quotaStore(
     [
-      quotaReading("claude", minutes: 10_080, used: 20),
+      quotaReading("claude", minutes: 10_080, used: 20, ago: 200),
       quotaReading("claude-session", minutes: 300, used: 70, ago: 200),
     ], folder: folder, suite: suite)
   #expect(store.menuBarFigure == MenuBarFigure(value: 30, stale: true))
+  let freeFolder = FileManager.default.temporaryDirectory.appendingPathComponent(
+    UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: freeFolder) }
+  let freeSuite = "AgentBurn.menubar.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: freeSuite)?.removePersistentDomain(forName: freeSuite) }
+  let free = try quotaStore(
+    [
+      quotaReading("codex-session", minutes: 300, used: 8, ago: 3_600),
+      quotaReading("codex", minutes: 43_200, used: 0),
+    ], folder: freeFolder, suite: freeSuite)
+  #expect(free.sessionForecast(for: "codex") == nil)
+  #expect(free.forecast(for: "codex") != nil)
   let failedFolder = FileManager.default.temporaryDirectory.appendingPathComponent(
     UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: failedFolder) }

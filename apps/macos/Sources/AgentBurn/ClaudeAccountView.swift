@@ -64,7 +64,7 @@ struct ClaudeAccountView: View {
   private var tint: Color { BurnTheme.color(for: agent) }
   private var weekly: Forecast? { store.forecast(for: agent) }
   /// The newest saved session reading, kept after its window resets for the reset time.
-  private var lastSession: Forecast? { store.forecast(for: sessionQuotaAgent(agent)) }
+  private var lastSession: Forecast? { store.sessionForecast(for: agent) }
   private var session: Forecast? { lastSession.flatMap { $0.reset > now ? $0 : nil } }
   /// The report's status is only as new as the report; a live reading collected
   /// since then proves Claude Code renewed its sign-in.

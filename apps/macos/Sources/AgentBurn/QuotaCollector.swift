@@ -53,6 +53,15 @@ func signInEndedFailure(_ agent: String) -> String {
 let claudeSessionQuotaAgent = "claude-session"
 func sessionQuotaAgent(_ agent: String) -> String { agent + "-session" }
 
+/// Whether a session reading belongs to the newest reading of its quota: both are recorded
+/// together, at the same time. A quota read without a session (Codex Free) ends it; with no
+/// quota reading at all, the session stands.
+func sessionIsCurrent(sessionRead: Date?, quotaRead: Date?) -> Bool {
+  guard let quotaRead else { return true }
+  guard let sessionRead else { return false }
+  return sessionRead >= quotaRead.addingTimeInterval(-1)
+}
+
 /// Whether the app's settings leave the quotas unread (offline mode, or the quota switch off).
 func quotasPausedInSettings(_ settings: UserDefaults) -> Bool {
   settings.bool(forKey: "offline") || (settings.object(forKey: "quotas") as? Bool) == false

@@ -129,7 +129,7 @@ extension UsageStore {
     // As the quota pills: no session beside a monthly quota, and the session's own reading says
     // whether it is old.
     let monthly = forecast.map { isMonthlyQuota($0.window.windowMinutes) } ?? false
-    let session = monthly ? nil : kept(self.forecast(for: sessionQuotaAgent(source.rawValue)))
+    let session = monthly ? nil : kept(self.sessionForecast(for: source.rawValue))
     return MenuBarReading(
       weekly: weekly, session: remainingNow(session, at: now), stale: stale,
       sessionStale: stale || session.map { !$0.isFresh(at: now) } ?? false)

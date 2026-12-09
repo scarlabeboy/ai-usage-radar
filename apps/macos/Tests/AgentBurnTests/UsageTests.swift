@@ -601,3 +601,15 @@ private func spendTestCalendar() -> Calendar {
   #expect(Lang.fr.locale.identifier == "fr_FR")
   #expect(Lang.en.locale.identifier == "en_US")
 }
+
+/// A session reading counts while the newest reading of its quota came with it, as Windows'
+/// `reading.sessionWindow`: once Codex moves to Free, its quota is read without a session, and the
+/// session read on Plus before is gone, though its window has not reset.
+@Test func aSessionGoesWithTheNewestQuotaReading() {
+  let read = Date(timeIntervalSince1970: 1_796_000_000)
+  #expect(sessionIsCurrent(sessionRead: read, quotaRead: read))
+  #expect(sessionIsCurrent(sessionRead: read, quotaRead: read.addingTimeInterval(0.5)))
+  #expect(!sessionIsCurrent(sessionRead: read, quotaRead: read.addingTimeInterval(60)))
+  #expect(!sessionIsCurrent(sessionRead: nil, quotaRead: read))
+  #expect(sessionIsCurrent(sessionRead: read, quotaRead: nil))
+}
