@@ -204,3 +204,30 @@ test("a reset is confirmed by a next reading a point above it", () => {
     [false, false, true, false],
   );
 });
+
+test("a reset while the app was closed long is measured against the level held before closing", () => {
+  const samples = series([
+    [HOUR, 50],
+    [2 * HOUR, 60],
+    [3 * HOUR, 70],
+    [4 * HOUR, 80],
+    [5 * HOUR, 85],
+    [6 * HOUR, 85],
+    [18 * HOUR, 35],
+    [19 * HOUR, 36],
+  ]);
+  const kept = consistentSamples(samples, WEEK);
+  assert.deepEqual(used(kept), [50, 60, 70, 80, 85, 85, 35, 36]);
+  assert.equal(kept[6].reset, true);
+});
+
+test("a low reading is no reset when the next one is far above it", () => {
+  const samples = series([
+    [0, 80],
+    [600, 79],
+    [1200, 42],
+    [1800, 60],
+    [2400, 61],
+  ]);
+  assert.ok(consistentSamples(samples, WEEK).every((sample) => !sample.reset));
+});

@@ -38,27 +38,36 @@ function recentSamples(samples: Sample[]): Sample[] {
 
 /** A reset inside a cycle (Claude's weekly limit can be reset before its fixed day) drops this far. */
 const RESET_DROP = 20;
-/** The readings a reset must fall below: those of the hours before the last reading. */
+/** The readings a reset must fall below: those of the hours before the last reading, or of its
+ * last half hour after the app was closed this long. */
 const RESET_LOOKBACK_MS = 6 * 60 * 60_000;
 
 /**
  * Where the usage was reset inside the cycle: the index of each part's first reading. A reset is a
  * reading at least `RESET_DROP` points below every reading of the hours up to the one before it
- * (and the last one before those), which the next reading confirms within a point. The hours are
- * counted back from the reading before, not from the drop: after the app was closed, an over-count
- * read just before closing still has the lower readings that preceded it to be measured against.
+ * (and the last one before those), which the next reading confirms, a point higher at most. The
+ * hours are counted back from the reading before, not from the drop. After the app was closed for
+ * longer, only its last half hour counts: a level held that long was real, as a jump is accepted
+ * after it (see `currentUsed`), while an over-count read just before closing is still measured
+ * against the lower readings that preceded it.
  */
 function resetStarts(samples: Sample[]): number[] {
   const starts = [0];
   for (let index = 1; index < samples.length; index++) {
     const from = starts[starts.length - 1];
+    const last = samples[index - 1].t;
+    const lookback = samples[index].t - last > RESET_LOOKBACK_MS ? RECENT_MS : RESET_LOOKBACK_MS;
     let lowest = Infinity;
     for (let before = index - 1; before >= from; before--) {
       lowest = Math.min(lowest, samples[before].used);
-      if (samples[index - 1].t - samples[before].t > RESET_LOOKBACK_MS) break;
+      if (last - samples[before].t > lookback) break;
     }
+    const drop = samples[index].used;
+    const threshold = lowest - RESET_DROP;
     const next = samples[index + 1];
-    if (samples[index].used <= lowest - RESET_DROP && (!next || next.used <= lowest - RESET_DROP + 1)) starts.push(index);
+    // The point of margin is for two sources a point apart, not for a reading far above the drop.
+    const confirmed = !next || next.used <= threshold || next.used <= Math.min(threshold, drop) + 1;
+    if (drop <= threshold && confirmed) starts.push(index);
   }
   return starts;
 }
