@@ -546,3 +546,43 @@ private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -
   let next = try store(output: scan(day: today, rates: [:]), folder: folder, suite: suite)
   #expect(next.summary?.pricing?.mapValues(\.input) == ["m": 6])
 }
+
+/// The tag follows the report the page shows, as Windows' `detailFallback`, besides the full scan.
+@Test @MainActor func theBuiltInPricesTagFollowsTheReportShown() async throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let suite = "AgentBurn.rates.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+  let today = UsagePeriod.today.dateBounds(now: .now).1
+  let app = try store(output: scan(day: today, rates: ["m": 3]), folder: folder, suite: suite)
+  // Today's read falls back to the built-in prices, the full scan does not.
+  try Data(scan(day: today, rates: ["m": 9], builtIn: true).utf8)
+    .write(to: folder.appendingPathComponent("today.json"))
+  try Data(
+    """
+    #!/bin/sh
+    cd "$(dirname "$0")" || exit 1
+    [ "$1" = summary ] || exit 2
+    if [ "$2" = today ]; then cat today.json; else cat output.json; fi
+    """.utf8
+  ).write(to: folder.appendingPathComponent("fixture"))
+  app.period = .today
+  await app.refresh()
+  #expect(app.usesBuiltInPrices)
+  app.period = .all
+  #expect(!app.usesBuiltInPrices)
+  app.period = .today
+  #expect(app.usesBuiltInPrices)
+  // A full scan that falls back shows it on every page; an offline round trip forgets it with the
+  // reports read before (the app reads again when the mode changes).
+  try Data(scan(day: today, rates: ["m": 9], builtIn: true).utf8)
+    .write(to: folder.appendingPathComponent("output.json"))
+  app.period = .all
+  await app.refresh()
+  #expect(app.usesBuiltInPrices)
+  app.offline = true
+  await app.refresh()
+  #expect(!app.usesBuiltInPrices)
+  app.offline = false
+  #expect(!app.usesBuiltInPrices)
+}

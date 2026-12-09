@@ -246,12 +246,12 @@ final class UsageStore {
   private var sessionRates: [String: ModelPricing] = [:]
   /// The reports last read online with the prices built into the CLI, the download having failed.
   private var builtInPriceReads: Set<String> = []
-  /// As Windows' "Built-in prices" tag: the full scan or the page shown was read with the CLI's
-  /// built-in prices. Never in offline mode, which uses them anyway.
+  /// As Windows' "Built-in prices" tag: the full scan or the report the page shows was read with
+  /// the CLI's built-in prices. Never in offline mode, which uses them anyway.
   var usesBuiltInPrices: Bool {
     !offline
       && (builtInPriceReads.contains(historyQuery.cacheKey)
-        || builtInPriceReads.contains(currentQuery.cacheKey))
+        || savedSummaryKey(for: currentQuery).map(builtInPriceReads.contains) == true)
   }
   private var storedClaudeAccount: ClaudeAccount?
   private var archive = MetricsArchive()
@@ -671,14 +671,17 @@ final class UsageStore {
   }
 
   private func savedSummary(for query: SummaryQuery) -> CachedReport<SummaryReport>? {
+    savedSummaryKey(for: query).flatMap { cache?.summaries[$0] }
+  }
+
+  /// The key of the saved report shown for `query`, the newest that can serve it.
+  private func savedSummaryKey(for query: SummaryQuery) -> String? {
     guard cache?.source == sourceKey else { return nil }
     // An all-harness report can satisfy a focused request, never the reverse; and one read with
     // every harness can stand for one read without some, filtered when shown, until it is read.
-    return [
-      cache?.summaries[query.cacheKey], cache?.summaries[query.periodKey],
-      cache?.summaries[query.fullPeriodKey],
-    ]
-    .compactMap { $0 }.max { $0.date < $1.date }
+    return [query.cacheKey, query.periodKey, query.fullPeriodKey]
+      .compactMap { key in cache?.summaries[key].map { (key: key, date: $0.date) } }
+      .max { $0.date < $1.date }?.key
   }
 
   private func isFresh(_ query: SummaryQuery, interval: TimeInterval? = nil) -> Bool {
@@ -736,6 +739,8 @@ final class UsageStore {
   private func queueSummary(force: Bool = false, includeHistory: Bool = false) {
     if cache?.source != sourceKey {
       cache = ReportCache(source: sourceKey, summaries: [:], harnesses: [:])
+      // The reports they flagged are gone with it.
+      builtInPriceReads = []
       reports = [:]
       updated = [:]
       summaryErrors = [:]
