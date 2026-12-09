@@ -457,9 +457,8 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
 /// A device's copy notice shows on the Overview and on the pages of the harnesses it has: a Hermes
 /// VM's late copy is not said on the Codex page; a copy never read is said everywhere.
 @Test func aDeviceNoticeShowsOnThePagesOfItsHarnesses() {
-  // A Hermes server never read, as any other device: everywhere.
-  #expect(deviceIssueShown(on: "codex", harnesses: deviceHarnesses(kind: .hermes, sources: nil)))
-  let hermes = deviceHarnesses(kind: .hermes, sources: [])
+  // A Hermes server, read or not: the Overview and the Hermes page, as on Windows.
+  let hermes = deviceHarnesses(kind: .hermes, sources: nil)
   #expect(deviceIssueShown(on: nil, harnesses: hermes))
   #expect(deviceIssueShown(on: "hermes", harnesses: hermes))
   #expect(!deviceIssueShown(on: "codex", harnesses: hermes))
@@ -473,6 +472,25 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     ])
   // A harness without any day is not one the device has.
   #expect(pc == ["claude"])
+  // Its reports count too, and every source of the device.
+  let report = SummaryReport(
+    totals: Totals(totalCost: 1, totalTokens: 1),
+    agents: [
+      AgentUsage(
+        agent: "codex", totalCost: 1, totalTokens: 1, models: nil, daily: [], tokenBreakdown: nil)
+    ],
+    models: [], daily: [], subscription: nil)
+  let both = deviceHarnesses(
+    kind: .windows,
+    sources: [
+      DeviceSource(
+        id: "device:abcdefgh:windows", own: "windows", report: nil, loadedAt: nil,
+        days: ["claude": ["2026-09-01": day]]),
+      DeviceSource(
+        id: "device:abcdefgh:wsl:Ubuntu", own: "wsl:Ubuntu", report: report, loadedAt: nil,
+        days: [:]),
+    ])
+  #expect(both == ["claude", "codex"])
   #expect(deviceIssueShown(on: "claude", harnesses: pc))
   #expect(!deviceIssueShown(on: "codex", harnesses: pc))
   // A copy read without any usage: its notice on the Overview only.

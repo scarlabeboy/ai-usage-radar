@@ -813,13 +813,13 @@ func mergeReports(_ reports: [SummaryReport]) -> SummaryReport {
     subscription: nil)
 }
 
-/// The harnesses a device has, as `deviceHarnesses` on Windows: nil while nothing could be read,
-/// a Hermes server included, so that its notice shows everywhere; then Hermes alone for a Hermes
-/// server, those of its last copy read for another AI Usage Radar (a harness with at least one
-/// day, or in its reports; none for a copy read without usage).
+/// The harnesses a device has, as `deviceHarnesses` on Windows: Hermes alone for a Hermes server,
+/// read or not, as Windows always gives it its source; for another AI Usage Radar, nil while
+/// nothing could be read, then those of its last copy read (a harness with at least one day, or
+/// in its reports; none for a copy read without usage).
 func deviceHarnesses(kind: DeviceKind, sources: [DeviceSource]?) -> Set<String>? {
-  guard let sources else { return nil }
   if kind == .hermes { return ["hermes"] }
+  guard let sources else { return nil }
   return Set(
     sources.flatMap { source in
       source.days.filter { !$0.value.isEmpty }.map(\.key)
