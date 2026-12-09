@@ -49,8 +49,11 @@ struct CompactHarnessView: View {
             color: BurnTheme.quotaColor(for: agent), compact: true,
             range: range, now: store.quotaCheckDate)
 
-          if let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
-            .shortWindow
+          // No 5-hour limit beside a monthly quota, as the quota pills and the menu bar: a period's
+          // report read before Codex moved to Free still has Plus's.
+          if !isMonthlyQuota(forecast.window.windowMinutes),
+            let short = store.ownSummary?.subscription?.agents.first(where: { $0.agent == agent })?
+              .shortWindow
           {
             detail(
               tr("\(short.label) limit", frenchLimitTitle(short.label)),

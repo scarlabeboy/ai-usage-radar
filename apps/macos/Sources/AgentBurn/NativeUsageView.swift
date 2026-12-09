@@ -177,8 +177,11 @@ struct NativeUsageView: View {
                       .foregroundStyle(.secondary)
                   }
                   Spacer(minLength: 8)
-                  Text((row.plan.price.map(currency) ?? "—") + tr("/mo", "/mois"))
-                    .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                  // As on Windows, a free plan says so by its name, without a price of 0.
+                  if let price = row.plan.price, price > 0 {
+                    Text(currency(price) + tr("/mo", "/mois"))
+                      .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                  }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity)

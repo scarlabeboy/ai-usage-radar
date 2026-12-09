@@ -373,11 +373,20 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   let moved = UsageStore(defaults: defaults, period: .today, storageDirectory: directory)
   #expect(moved.summary?.subscription?.agents.first?.plan == "Plus")
   #expect(moved.knownPlan(for: "codex")?.plan == "Free")
-  // The popover names it as the overview, without Free's price of 0.
-  let shown = popoverPlan(agent: "codex", known: moved.knownPlan(for: "codex"), report: nil)
-  #expect(shown.name == planProfile(agent: "codex", plan: "Free", price: 0)?.label ?? "Free")
+  // The popover takes it over the harness report kept, still Plus, without Free's price of 0.
+  let kept = HarnessReport(
+    agent: "codex", plan: "Plus", liveLimits: true, window: nil, apiEquivalentPerMonth: 0,
+    daily: [], topModels: [], pricePerMonth: 20, economics: nil, estimate: nil, spendMix: nil,
+    weeklyTrend: nil, imageGenerations: nil)
+  let shown = popoverPlan(agent: "codex", known: moved.knownPlan(for: "codex"), report: kept)
+  #expect(shown.name == "Free")
   #expect(shown.price == nil)
+  // Without a plan named, the report's; named as on the overview.
+  #expect(popoverPlan(agent: "codex", known: nil, report: kept).name == "Plus")
+  #expect(popoverPlan(agent: "codex", known: nil, report: kept).price == 20)
+  #expect(popoverPlan(agent: "claude", known: ultra, report: nil).name == "Ultra")
   #expect(popoverPlan(agent: "claude", known: ultra, report: nil).price == 200)
+  #expect(popoverPlan(agent: "claude", known: nil, report: nil).name == nil)
 }
 
 /// A refused Claude Code sign-in stays said until a reading collected after the report that saw
