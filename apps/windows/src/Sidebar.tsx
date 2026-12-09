@@ -132,6 +132,29 @@ export function Sidebar({
       ))}
     </select>
   );
+  // This computer in a frame tinted with the accent, titled, its line above Windows and WSL: under
+  // "Current device" among other devices, under "Environment" when it is the only one.
+  const thisFrame = (title: string) => (
+    <div className={`nav-frame current${choice.kind === "this" ? " has" : ""}`}>
+      <div className="nav-frame-title">{title}</div>
+      <button
+        className={`nav env device${tabs.length > 0 ? " nav-pick" : ""}${choice.kind === "this" && (tab === "computer" || tabs.length === 0) ? " on" : ""}`}
+        onClick={() => onSelect("computer")}
+      >
+        <span className="nav-icon">
+          <EnvIcon env="computer" />
+        </span>
+        <span className="nav-label" title={thisName}>
+          {thisName}
+        </span>
+        <span className="nav-value">{usd(thisCost)}</span>
+      </button>
+      {tabs.length > 0 && (
+        <div className="nav-row nav-pair">{tabs.slice(1).map((entry) => envButton(entry.id, entry.label))}</div>
+      )}
+      {distroSelect}
+    </div>
+  );
   return (
     <aside className="sidebar">
       <div className="brand-row">
@@ -142,15 +165,8 @@ export function Sidebar({
       <nav className="sidebar-nav">
 
         {devices.length === 0 ? (
-          tabs.length > 0 && (
-            <>
-              <div className="nav-group">{text.app.environment}</div>
-              {/* The computer on its own line, then its two parts, Windows and WSL, side by side. */}
-              <div className="nav-row">{envButton(tabs[0].id, tabs[0].label)}</div>
-              <div className="nav-row nav-pair">{tabs.slice(1).map((entry) => envButton(entry.id, entry.label))}</div>
-              {distroSelect}
-            </>
-          )
+          // Alone, with Windows and WSL: the same frame, titled with the environment.
+          tabs.length > 0 && thisFrame(text.app.environment)
         ) : (
           <>
             <div className="nav-group">{text.app.devices}</div>
@@ -240,27 +256,8 @@ export function Sidebar({
                 </div>
               )}
             </div>
-            {/* This computer last, just above the pages, in a frame tinted with the accent: the
-                device in use reads first. */}
-            <div className={`nav-frame current${choice.kind === "this" ? " has" : ""}`}>
-              <div className="nav-frame-title">{text.app.currentDevice}</div>
-              <button
-                className={`nav env device${tabs.length > 0 ? " nav-pick" : ""}${choice.kind === "this" && (tab === "computer" || tabs.length === 0) ? " on" : ""}`}
-                onClick={() => onSelect("computer")}
-              >
-                <span className="nav-icon">
-                  <EnvIcon env="computer" />
-                </span>
-                <span className="nav-label" title={thisName}>
-                  {thisName}
-                </span>
-                <span className="nav-value">{usd(thisCost)}</span>
-              </button>
-              {tabs.length > 0 && (
-                <div className="nav-row nav-pair">{tabs.slice(1).map((entry) => envButton(entry.id, entry.label))}</div>
-              )}
-              {distroSelect}
-            </div>
+            {/* This computer last, just above the pages: the device in use reads first. */}
+            {thisFrame(text.app.currentDevice)}
           </>
         )}
 
