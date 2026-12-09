@@ -11,7 +11,7 @@ private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
     from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
 }
 private func cycle(_ start: Date, _ samples: [(Date, Double)]) -> LimitCycle {
-  LimitCycle(start: start, samples: samples.map { (date: $0.0, used: $0.1) })
+  LimitCycle(start: start, samples: samples.map { (date: $0.0, used: $0.1, reset: false) })
 }
 
 @Test func eachDayCountsWhatWasUsedBetweenItsOwnReadings() {
@@ -43,6 +43,20 @@ private func cycle(_ start: Date, _ samples: [(Date, Double)]) -> LimitCycle {
   let day = limitDays([first, second], now: at(2, 13)).first
   #expect(day?.measured == 9)
   #expect(day?.approx == 0)
+}
+
+@Test func afterAResetInsideTheCycleTheDayCountsFromZeroAgain() {
+  var reset = cycle(
+    at(2, 8), [(at(3, 18), 80), (at(3, 21), 93), (at(3, 22), 0), (at(4, 9), 3), (at(4, 20), 9)])
+  var samples = reset.samples
+  samples[2].reset = true
+  reset = LimitCycle(start: reset.start, samples: samples)
+  let days = limitDays([reset], now: at(4, 21))
+  #expect(
+    Array(days.suffix(2)) == [
+      LimitDay(date: "2026-11-03", measured: 13, approx: 0, read: true),
+      LimitDay(date: "2026-11-04", measured: 6, approx: 3, read: true),
+    ])
 }
 
 @Test func theFirstReadingOfAllIsAStartingPointNotADaysUse() {

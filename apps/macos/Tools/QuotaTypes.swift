@@ -16,4 +16,14 @@ struct QuotaWindow: Codable, Sendable {
 struct QuotaSample: Codable, Sendable {
   let date: Date
   let remaining: Double
+  /// As in the app's `QuotaSample`: set when a series is read, never stored.
+  var reset = false
+
+  private enum CodingKeys: String, CodingKey { case date, remaining }
+
+  init(date: Date, remaining: Double, reset: Bool = false) {
+    self.date = date
+    self.remaining = remaining
+    self.reset = reset
+  }
 }

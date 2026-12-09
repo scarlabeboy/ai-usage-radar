@@ -18,10 +18,11 @@ struct LimitDay: Equatable, Identifiable {
   var total: Double { measured + approx }
 }
 
-/// One weekly cycle of readings: when its window started, and its readings, oldest first.
+/// One weekly cycle of readings: when its window started, and its readings, oldest first, the
+/// first one after a reset inside the cycle marked.
 struct LimitCycle {
   let start: Date
-  let samples: [(date: Date, used: Double)]
+  let samples: [(date: Date, used: Double, reset: Bool)]
 }
 
 /// The cycles of a harness's weekly readings: readings whose window starts within five minutes of
@@ -32,7 +33,7 @@ func limitCycles(_ readings: [QuotaReading]) -> [LimitCycle] {
   for reading in readings
   where reading.window.windowMinutes >= 2 * 24 * 60 && !isMonthlyQuota(reading.window.windowMinutes)
   {
-    let sample = (date: reading.date, used: reading.window.usedPercent)
+    let sample = (date: reading.date, used: reading.window.usedPercent, reset: reading.reset)
     if let last = cycles.last, abs(reading.windowStart.timeIntervalSince(last.start)) <= 300 {
       cycles[cycles.count - 1] = LimitCycle(start: last.start, samples: last.samples + [sample])
     } else {
@@ -46,7 +47,8 @@ func limitCycles(_ readings: [QuotaReading]) -> [LimitCycle] {
 func limitDays(_ cycles: [LimitCycle], now: Date, days: Int = 30) -> [LimitDay] {
   var byDay: [String: LimitDay] = [:]
   // `used` is the highest reading of the cycle so far: a reading may dip by a point (two sources
-  // a point apart), and climbing back to that peak is no new use.
+  // a point apart), and climbing back to that peak is no new use. After a reset inside the cycle,
+  // the use counts again from 0.
   var previous: (date: Date, used: Double, cycle: Int)?
   for (index, cycle) in cycles.enumerated() {
     for sample in cycle.samples {
@@ -54,7 +56,8 @@ func limitDays(_ cycles: [LimitCycle], now: Date, days: Int = 30) -> [LimitDay] 
       byDay[day, default: LimitDay(date: day)].read = true
       let sameCycle = previous?.cycle == index
       let from = sameCycle ? previous!.date : cycle.start
-      let used = max(0, sample.used - (sameCycle ? previous!.used : 0))
+      let since = sameCycle && !sample.reset ? previous!.used : 0
+      let used = max(0, sample.used - since)
       // The first reading of all says nothing about when its usage happened, unless the cycle
       // started that same day: it is the starting point, not a day's use.
       if previous != nil || quotaDayKey(from) == day {
@@ -64,7 +67,7 @@ func limitDays(_ cycles: [LimitCycle], now: Date, days: Int = 30) -> [LimitDay] 
           byDay[day]!.approx += used
         }
       }
-      previous = (sample.date, sameCycle ? max(previous!.used, sample.used) : sample.used, index)
+      previous = (sample.date, max(since, sample.used), index)
     }
   }
   guard let firstRead = byDay.keys.min() else { return [] }
@@ -102,13 +105,16 @@ struct ReadingLimitChart: View {
         Text(
           tr(
             "Not enough readings yet to count a day’s use.",
-            "Pas encore assez de relevés pour compter l'usage d'une journée."))
-          .font(.system(size: 12)).foregroundStyle(.secondary)
+            "Pas encore assez de relevés pour compter l'usage d'une journée.")
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary)
       } else {
         chart
         LegendFlow {
           LimitLegendItem(color: color, name: tr("Read during the day", "Relevé dans la journée"))
-          LimitLegendItem(color: color.opacity(0.4), name: tr("Approximate (app closed)", "Approximatif (application fermée)"))
+          LimitLegendItem(
+            color: color.opacity(0.4),
+            name: tr("Approximate (app closed)", "Approximatif (application fermée)"))
         }
       }
       Text(
@@ -154,7 +160,8 @@ struct ReadingLimitChart: View {
                   ($0.color, $0.name, $0.value)
                 })
             } else {
-              LimitBubble(title: label + tr(" · no reading", " · aucun relevé"), total: nil, rows: [])
+              LimitBubble(
+                title: label + tr(" · no reading", " · aucun relevé"), total: nil, rows: [])
             }
           }
       }
@@ -169,7 +176,10 @@ private func limitReadingParts(_ day: LimitDay, color: Color) -> [(
 )] {
   [
     (tr("Read during the day", "Relevé dans la journée"), day.measured, color),
-    (tr("Approximate (app closed)", "Approximatif (application fermée)"), day.approx, color.opacity(0.4)),
+    (
+      tr("Approximate (app closed)", "Approximatif (application fermée)"), day.approx,
+      color.opacity(0.4)
+    ),
   ].filter { $0.1 > 0 }
 }
 
@@ -275,7 +285,8 @@ struct LimitBubble: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
       if let total, rows.count > 1 {
-        Text(tr("Total: ", "Total : ") + limitPercentText(total)).font(.system(size: 12, weight: .semibold))
+        Text(tr("Total: ", "Total : ") + limitPercentText(total)).font(
+          .system(size: 12, weight: .semibold))
       }
       ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
         HStack(spacing: 6) {
@@ -310,7 +321,8 @@ extension View {
       .readingPlotWidth(
         plotWidth,
         axisLabels: spendAxisLabels(in: domain, granularity: .daily, calendar: spendCalendar())
-          .map { ($0.middle, $0.text(.daily)) })
+          .map { ($0.middle, $0.text(.daily)) }
+      )
       .chartYAxis {
         AxisMarks(position: .leading) { value in
           AxisGridLine()

@@ -544,6 +544,16 @@ struct Forecast {
 struct QuotaSample: Codable, Equatable, Sendable {
   let date: Date
   let remaining: Double
+  /// Set when a series is read, never stored: the first reading after a reset inside its cycle.
+  var reset = false
+
+  private enum CodingKeys: String, CodingKey { case date, remaining }
+
+  init(date: Date, remaining: Double, reset: Bool = false) {
+    self.date = date
+    self.remaining = remaining
+    self.reset = reset
+  }
 }
 
 enum QuotaChartRange: String, CaseIterable, Identifiable {
@@ -974,8 +984,9 @@ func cycleSamples(_ samples: [QuotaSample], since start: Date) -> [QuotaSample] 
   let sorted = samples.filter { $0.date >= start }.sorted { $0.date < $1.date }
   var result: [QuotaSample] = []
   for sample in sorted {
-    // A quota increase indicates a reset or a provider correction.
-    if let previous = result.last, sample.remaining > previous.remaining + 1 {
+    // A quota increase indicates a reset or a provider correction, except a reset inside the
+    // cycle that the archive marked: the readings before it belong to the cycle shown.
+    if let previous = result.last, sample.remaining > previous.remaining + 1, !sample.reset {
       result.removeAll()
     }
     result.append(sample)

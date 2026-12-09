@@ -4,7 +4,17 @@ struct QuotaReading: Codable, Sendable {
   let agent: String
   let observedAt: Double
   let window: QuotaWindow
+  /// Set when a series is read, never stored: the first reading after a reset inside its cycle.
+  var reset = false
   var date: Date { Date(timeIntervalSince1970: observedAt / 1000) }
+
+  private enum CodingKeys: String, CodingKey { case agent, observedAt, window }
+
+  init(agent: String, observedAt: Double, window: QuotaWindow) {
+    self.agent = agent
+    self.observedAt = observedAt
+    self.window = window
+  }
   /// Start of the limit window this reading belongs to, derived from the
   /// provider-reported elapsed percent. Readings from the same cycle share
   /// the same start; a provider hiccup can briefly replay a superseded
@@ -90,50 +100,103 @@ struct QuotaHistory: Codable {
   /// Readings with stale replays and over-counts removed. A new window start
   /// means a genuine reset and starts a new segment, but a reading whose window
   /// start matches an older, superseded segment is a provider replay of that old
-  /// cycle and is skipped so it cannot carve a dip into the chart. Usage never
-  /// falls within one window, so a later, lower reading of the same segment
-  /// proves the higher ones before it were provider over-counts (Codex served
-  /// 99% while enforcing 49%); those are skipped too, and a trailing jump of each
-  /// segment is held back the same way `current` holds it, as the Windows app
-  /// filters every cycle: a closed cycle must not end on an over-count.
+  /// cycle and is skipped so it cannot carve a dip into the chart. A segment is
+  /// cut again where its usage was reset inside the cycle (`resetStarts`), each
+  /// part's first reading marked `reset`. Usage never falls between two resets,
+  /// so a later, lower reading of the same part proves the higher ones before it
+  /// were provider over-counts (Codex served 99% while enforcing 49%); those are
+  /// skipped too, and a trailing jump of each part is held back the same way
+  /// `current` holds it, as the Windows app filters every cycle: a closed cycle
+  /// must not end on an over-count.
   func cycleConsistentReadings(agent: String, source: String) -> [QuotaReading] {
-    var kept: [(reading: QuotaReading, segment: Int)] = []
+    var segments: [[QuotaReading]] = []
     var segmentStarts: [Date] = []
     for reading in readings[source]?[agent] ?? [] {
       let start = reading.windowStart
       if let last = segmentStarts.last, abs(start.timeIntervalSince(last)) <= 300 {
-        kept.append((reading, segmentStarts.count - 1))
+        segments[segments.count - 1].append(reading)
       } else if segmentStarts.contains(where: { abs(start.timeIntervalSince($0)) <= 300 }) {
         continue
       } else {
         segmentStarts.append(start)
-        kept.append((reading, segmentStarts.count - 1))
+        segments.append([reading])
       }
     }
-    var lowestLater: [Int: Double] = [:]
-    var consistent: [[QuotaReading]] = Array(repeating: [], count: segmentStarts.count)
-    for (reading, segment) in kept.reversed() {
+    return segments.flatMap { segment in
+      let starts = Self.resetStarts(segment)
+      return starts.enumerated().flatMap { part, start in
+        let end = part + 1 < starts.count ? starts[part + 1] : segment.count
+        var kept = Self.consistentPart(Array(segment[start..<end]))
+        if part > 0, !kept.isEmpty { kept[0].reset = true }
+        return kept
+      }
+    }
+  }
+
+  /// A reset inside a cycle (Claude's weekly limit can be reset before its fixed day) drops this
+  /// far.
+  private static let resetDrop = 20.0
+  /// The readings a reset must fall below: those of the hours before the last reading, or of its
+  /// last half hour after the app was closed this long.
+  private static let resetLookback: TimeInterval = 6 * 3600
+
+  /// Where the usage was reset inside one cycle, as `resetStarts` in the Windows app: the index of
+  /// each part's first reading. A reset is a reading at least `resetDrop` points below every
+  /// reading of the hours up to the one before it (and the last one before those), which the next
+  /// reading confirms, a point higher at most. The hours are counted back from the reading
+  /// before, not from the drop. After the app was closed for longer, only its last half hour
+  /// counts: a level held that long was real, while an over-count read just before closing is
+  /// still measured against the lower readings that preceded it.
+  private static func resetStarts(_ readings: [QuotaReading]) -> [Int] {
+    var starts = [0]
+    for index in readings.indices.dropFirst() {
+      let drop = readings[index].window.usedPercent
+      // The reading before is always among those it must fall below: no need to look further
+      // back when it is not that far below this one.
+      guard drop <= readings[index - 1].window.usedPercent - resetDrop else { continue }
+      let from = starts[starts.count - 1]
+      let last = readings[index - 1].date
+      let lookback =
+        readings[index].date.timeIntervalSince(last) > resetLookback ? 1800 : resetLookback
+      var lowest = Double.infinity
+      for before in stride(from: index - 1, through: from, by: -1) {
+        lowest = min(lowest, readings[before].window.usedPercent)
+        if last.timeIntervalSince(readings[before].date) > lookback { break }
+      }
+      let threshold = lowest - resetDrop
+      // The point of margin is for two sources a point apart, not for a reading far above the
+      // drop.
+      let next = index + 1 < readings.count ? readings[index + 1].window.usedPercent : nil
+      let confirmed = next.map { $0 <= threshold || $0 <= min(threshold, drop) + 1 } ?? true
+      if drop <= threshold, confirmed { starts.append(index) }
+    }
+    return starts
+  }
+
+  /// One part of a cycle without the provider's over-counts, oldest first.
+  private static func consistentPart(_ readings: [QuotaReading]) -> [QuotaReading] {
+    var lowestLater = Double.infinity
+    var part: [QuotaReading] = []
+    for reading in readings.reversed() {
       let used = reading.window.usedPercent
-      if let floor = lowestLater[segment], used > floor + 1 { continue }
-      lowestLater[segment] = min(used, lowestLater[segment] ?? used)
-      consistent[segment].append(reading)
+      if used > lowestLater + 1 { continue }
+      lowestLater = min(lowestLater, used)
+      part.append(reading)
     }
-    return consistent.flatMap { newestFirst in
-      var segment = Array(newestFirst.reversed())
-      guard let newest = segment.last,
-        let floor = segment.reversed().prefix(while: { Self.isRecent($0, to: newest) })
-          .map(\.window.usedPercent).min()
-      else { return segment }
-      while let last = segment.last, Self.isOverCount(last, floor: floor) {
-        segment.removeLast()
-      }
-      return segment
+    part.reverse()
+    guard let newest = part.last,
+      let floor = part.reversed().prefix(while: { isRecent($0, to: newest) })
+        .map(\.window.usedPercent).min()
+    else { return part }
+    while let last = part.last, isOverCount(last, floor: floor) {
+      part.removeLast()
     }
+    return part
   }
 
   func samples(agent: String, source: String) -> [QuotaSample] {
     cycleConsistentReadings(agent: agent, source: source).map {
-      QuotaSample(date: $0.date, remaining: 100 - $0.window.usedPercent)
+      QuotaSample(date: $0.date, remaining: 100 - $0.window.usedPercent, reset: $0.reset)
     }
   }
 
