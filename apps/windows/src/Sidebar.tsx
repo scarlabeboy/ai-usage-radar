@@ -154,13 +154,16 @@ export function Sidebar({
         ) : (
           <>
             <div className="nav-group">{text.app.devices}</div>
-            <button className={`nav env device${choice.kind === "all" ? " on" : ""}`} onClick={() => onSelect("all")}>
-              <span className="nav-icon">
-                <Glyph kind="devices" size={16} />
-              </span>
-              <span className="nav-label">{text.app.allDevices}</span>
-              <span className="nav-value">{usd(allCost)}</span>
-            </button>
+            {/* Every device together, the total, in a card of its own like the others. */}
+            <div className={`nav-card total${choice.kind === "all" ? " has" : ""}`}>
+              <button className={`nav env device${choice.kind === "all" ? " on" : ""}`} onClick={() => onSelect("all")}>
+                <span className="nav-icon">
+                  <Glyph kind="devices" size={16} />
+                </span>
+                <span className="nav-label">{text.app.allDevices}</span>
+                <span className="nav-value">{usd(allCost)}</span>
+              </button>
+            </div>
             {/* The other devices in a card of their own, outlined in the accent while it holds the
                 choice. The line chooses them together; its chevron, a button laid over the place
                 of its icon, only folds or unfolds their list. */}
@@ -190,7 +193,7 @@ export function Sidebar({
                   title={folded ? text.app.showDevices : text.app.hideDevices}
                   onClick={toggleFold}
                 >
-                  <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
@@ -242,7 +245,7 @@ export function Sidebar({
             <div className={`nav-frame current${choice.kind === "this" ? " has" : ""}`}>
               <div className="nav-frame-title">{text.app.currentDevice}</div>
               <button
-                className={`nav env device${choice.kind === "this" && (tab === "computer" || tabs.length === 0) ? " on" : ""}`}
+                className={`nav env device${tabs.length > 0 ? " nav-pick" : ""}${choice.kind === "this" && (tab === "computer" || tabs.length === 0) ? " on" : ""}`}
                 onClick={() => onSelect("computer")}
               >
                 <span className="nav-icon">

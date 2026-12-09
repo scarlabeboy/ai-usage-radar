@@ -239,7 +239,7 @@ button { cursor: pointer; }
 
 /* Sidebar */
 .sidebar {
-  width: 272px; flex: none; display: flex; flex-direction: column;
+  width: 284px; flex: none; display: flex; flex-direction: column;
   background: var(--sidebar); border-right: 1px solid var(--line);
 }
 /* The name stays on top and only the menu below it scrolls; its rule continues the top bar's. */
@@ -304,11 +304,11 @@ button { cursor: pointer; }
 /* Beside a device's name, outside it: a long name is cut, never its clock. */
 .nav.env.device > .nav-flag { margin-left: -4px; }
 /* The chevron of "Other devices", over the empty place of the line's icon (10 px in, centred on
-   its first line). */
+   its first line), the size of the icons around it. */
 .nav-fold-row { position: relative; }
 .nav-fold {
-  position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; padding: 0; border: 0;
-  border-radius: 7px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
+  position: absolute; left: 10px; top: 10px; width: 18px; height: 18px; padding: 0; border: 0;
+  border-radius: 5px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .nav-fold:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
@@ -337,14 +337,23 @@ button { cursor: pointer; }
 /* Windows and WSL as two buttons side by side, each on its own ground. */
 .nav-card .nav-pair .nav:not(.on), .nav-frame .nav-pair .nav:not(.on) { background: var(--panel-2); }
 .nav-card .nav-pair, .nav-frame .nav-pair { padding-bottom: 2px; }
-/* In the card, the pair of a device spans its whole width, as this computer's does. */
+/* In the card, the pair of a device spans its whole width, as this computer's does, and each
+   device's icon stands in the same column as every other icon of the menu. */
 .nav-card .nav-row.nav-sub { padding-left: 0; }
+.nav-card .nav.nav-sub { padding-left: 10px; }
 /* This computer, the device in use: tinted with the accent, titled in it, its name bolder. */
 .nav-frame.current {
   background: color-mix(in srgb, var(--accent) 8%, var(--sidebar));
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
 }
 .nav-frame.current.has { border-color: var(--accent); }
+/* All devices, the total: a firmer outline than the other devices' card. */
+.nav-card.total { border-color: color-mix(in srgb, var(--text) 18%, var(--line)); }
+.nav-card.total.has { border-color: var(--accent); }
+/* Its name and icon in the accent: the line over every device. */
+.nav-card.total .nav:not(.on) { color: var(--accent); }
+/* Above Windows and WSL, this computer on the same ground as them, so it reads as a button too. */
+.nav-frame .nav.device.nav-pick:not(.on) { background: var(--panel-2); }
 .nav-frame.current > .nav.device .nav-label { font-weight: 600; }
 .nav-frame-title {
   color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
