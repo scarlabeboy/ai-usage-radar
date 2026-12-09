@@ -418,7 +418,11 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(!scopedLimitEnded(running, now: now))
   #expect(scopedLimitEnded(ended, now: now))
   #expect(!scopedLimitEnded(unknown, now: now))
+  #expect(scopedLimitEnded(ClaudeScopedLimit(name: "Fable", usedPercent: 40, resetsAtMs: ms), now: now))
   #expect(scopedReadingAge(observedAtMs: ms - 60_000, now: now) == nil)
+  #expect(scopedReadingAge(observedAtMs: ms - 300_000, now: now) == nil)
+  // Said as Windows' formatAge: an hour and five minutes is "1 h".
+  #expect(formatAge(3_900) == "1 h")
   #expect(scopedReadingAge(observedAtMs: ms - 600_000, now: now) == 600)
   #expect(scopedReadingAge(observedAtMs: nil, now: now) == nil)
 }

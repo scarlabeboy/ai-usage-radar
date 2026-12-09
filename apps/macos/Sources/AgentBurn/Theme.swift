@@ -58,8 +58,10 @@ enum BurnTheme {
   /// A model-scoped limit's bar, as `trayTone` in the Windows app: 20% left or less red, 50% or
   /// less orange, green above.
   static func scopedTint(_ remaining: Double) -> Color {
-    remaining <= 20 ? behind : remaining <= 50 ? warn : ahead
+    remaining <= 20 ? behind : remaining <= 50 ? warnBar : ahead
   }
+  /// Windows' `--warn`: an orange bar or a late notice, where `warn` is a text colour.
+  static let warnBar = adaptiveQuotaColor(light: rgb(0xb7791f), dark: rgb(0xe3a23c))
 
   /// The quota pills of the Windows side bar (`--pill-*` in styles.css): text and tint per tone,
   /// and the solid colour they take on the selected row.

@@ -211,37 +211,11 @@ struct ClaudeAccountView: View {
     )
   }
 
+  /// As on Windows, the model-scoped limits one per line across the card, then extra usage.
   private func secondaryMeters(_ account: ClaudeAccount) -> some View {
-    let count = account.scoped.count + (showsExtra(account) ? 1 : 0)
-    return LazyVGrid(
-      columns: Array(
-        repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: min(2, count)),
-      alignment: .leading, spacing: 14
-    ) {
-      // As on Windows: the reading's age past five minutes, the reset counted from now, the bar
-      // coloured by what is left; past its reset, the percentage read before is no longer the
-      // account's.
+    VStack(alignment: .leading, spacing: 14) {
       ForEach(account.scoped) { window in
-        let ended = scopedLimitEnded(window, now: now)
-        let age = scopedReadingAge(observedAtMs: account.observedAtMs, now: now)
-        ClaudeMeterRow(
-          title: window.name + tr(" · weekly", " · hebdomadaire"),
-          used: ended ? nil : window.usedPercent,
-          tint: BurnTheme.scopedTint(max(0, 100 - (window.usedPercent ?? 0))),
-          value: ended
-            ? tr(
-              "Cycle ended · waiting for a new reading", "Cycle terminé · nouveau relevé attendu")
-            : nil,
-          detail: age.map {
-            tr("read \(quotaDurationLabel($0)) ago", "relevé il y a \(quotaDurationLabel($0))")
-          },
-          lead: ended
-            ? nil
-            : claudeDate(window.resetsAtMs).map {
-              tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now))
-                + " · "
-            },
-          valueColor: ended ? BurnTheme.warn : BurnTheme.ink)
+        ScopedLimitRow(window: window, observedAtMs: account.observedAtMs, now: now)
       }
       if showsExtra(account) {
         ClaudeMeterRow(
@@ -253,6 +227,53 @@ struct ClaudeAccountView: View {
           })
       }
     }
+  }
+}
+
+/// A model-scoped limit (Fable) as on Windows: its name and the reading's age past five minutes,
+/// the reset counted from now and what is left, then a bar coloured by what is left. Past its
+/// reset, the percentage read before is no longer the account's.
+struct ScopedLimitRow: View {
+  let window: ClaudeScopedLimit
+  let observedAtMs: Double?
+  let now: Date
+
+  var body: some View {
+    let ended = scopedLimitEnded(window, now: now)
+    let left = max(0, 100 - (window.usedPercent ?? 0))
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 12) {
+        (Text(window.name + tr(" · weekly", " · hebdomadaire")).fontWeight(.semibold)
+          + Text(
+            scopedReadingAge(observedAtMs: observedAtMs, now: now).map {
+              tr(" · read \(formatAge($0)) ago", " · relevé il y a \(formatAge($0))")
+            } ?? ""
+          ).foregroundStyle(BurnTheme.muted))
+          .lineLimit(1)
+        Spacer(minLength: 8)
+        if ended {
+          Text(
+            tr("Cycle ended · waiting for a new reading", "Cycle terminé · nouveau relevé attendu")
+          )
+          .foregroundStyle(BurnTheme.warnBar).fixedSize()
+        } else {
+          (Text(
+            claudeDate(window.resetsAtMs).map {
+              tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now))
+                + " · "
+            } ?? ""
+          ).foregroundStyle(BurnTheme.muted)
+            + Text(quotaPercentText(left)).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
+            + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted))
+            .monospacedDigit().fixedSize()
+        }
+      }
+      .font(.system(size: 13)).lineLimit(1)
+      if !ended {
+        ShareBar(value: left / 100, tint: BurnTheme.scopedTint(left), height: 6)
+      }
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -697,9 +718,6 @@ struct ClaudeMeterRow: View {
   var tint: Color = BurnTheme.radar
   var value: String? = nil
   var detail: String? = nil
-  /// Said before the value, muted: the reset of a model-scoped limit.
-  var lead: String? = nil
-  var valueColor: Color = BurnTheme.ink
 
   private var remaining: Double? { used.map { max(0, min(100, 100 - $0)) } }
 
@@ -721,10 +739,9 @@ struct ClaudeMeterRow: View {
       .layoutPriority(-1)
       Group {
         if let value {
-          Text(value).fontWeight(.semibold).foregroundStyle(valueColor)
+          Text(value).fontWeight(.semibold).foregroundStyle(BurnTheme.ink)
         } else {
-          Text(lead ?? "").foregroundStyle(BurnTheme.muted)
-            + Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
+          Text(remaining.map(quotaPercentText) ?? "—").fontWeight(.semibold)
             .foregroundStyle(BurnTheme.ink)
             + Text(tr(" left", " restants")).foregroundStyle(BurnTheme.muted)
         }
