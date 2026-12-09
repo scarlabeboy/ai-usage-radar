@@ -141,7 +141,9 @@ To publish a version:
    feed and the checksums in `dist` without publishing, then
    `apps/macos/release.sh`.
 
-`release.sh` builds exactly the pushed commit. It needs `gh` signed in to GitHub
+`release.sh` builds exactly the pushed commit, with today's LiteLLM prices
+embedded in the CLI for offline mode, as the Windows release does (the version
+locked in `flake.lock` if they cannot be downloaded). It needs `gh` signed in to GitHub
 and the Sparkle private key in the login keychain (account
 `dev.scarlabeboy.aiusageradar`, whose public key is `Config/sparkle-public-key`);
 macOS asks for the keychain password when Sparkle's tools read it, unless

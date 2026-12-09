@@ -66,6 +66,19 @@ if any("]]>" in note for note in notes.values()):
 (work / "en.md").write_text(notes["English"] + "\n")
 (work / "fr.md").write_text(notes["Français"] + "\n")
 PY
+# The CLI embeds LiteLLM's prices, used offline and when their download fails, when it is built.
+# By default build.rs takes the version locked in flake.lock, months old: as the Windows release,
+# give it today's. On any failure it keeps the locked version.
+prices="$work/litellm-pricing.json"
+if curl -fsSL --retry 3 --max-time 60 -o "$prices" \
+  https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json \
+  && models="$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$prices")" \
+  && ((models >= 1000)); then
+  export AI_USAGE_RADAR_PRICING_JSON_PATH="$prices"
+  echo "Embedding today's LiteLLM prices ($models models)."
+else
+  echo "Warning: LiteLLM prices not fetched; the CLI keeps the locked version." >&2
+fi
 cd "$work/apps/macos"
 ./build.sh --release
 archive="$PWD/dist/$archive_name"
