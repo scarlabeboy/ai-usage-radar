@@ -51,15 +51,11 @@ struct UpdateSettings: View {
   @AppStorage("offline") private var offline = false
   var body: some View {
     // The Updates card of the Windows app: the switch, then the installed version and the check.
-    Section(tr("Updates", "Mises à jour")) {
-      Toggle(
+    SettingsCard(
+      id: "updates", title: tr("Updates", "Mises à jour"), icon: .symbol("arrow.down.circle")
+    ) {
+      SettingRow(
         tr("Check for updates automatically", "Rechercher les mises à jour automatiquement"),
-        isOn: Binding(
-          get: { !offline && updater.automaticallyChecks },
-          set: { updater.automaticallyChecks = $0 })
-      )
-      .disabled(offline)
-      Text(
         offline
           ? tr(
             "Off in offline mode: no check on GitHub.",
@@ -68,23 +64,27 @@ struct UpdateSettings: View {
             "Signed updates are delivered from the open-source GitHub releases.",
             "Les mises à jour signées viennent des versions publiées sur le dépôt GitHub open source."
           )
-      )
-      .font(.caption).foregroundStyle(.secondary)
-      LabeledContent(
+      ) {
+        SettingSwitch(
+          tr("Check for updates automatically", "Rechercher les mises à jour automatiquement"),
+          isOn: Binding(
+            get: { !offline && updater.automaticallyChecks },
+            set: { updater.automaticallyChecks = $0 })
+        )
+        .disabled(offline)
+      }
+      SettingRow(
         tr(
           "Installed version: \(bundleVersionText())",
-          "Version installée : \(bundleVersionText())")
-      ) {
-        Button(tr("Check now", "Rechercher maintenant")) { updater.check() }.disabled(
-          offline || !updater.canCheck)
-      }
-      Text(
+          "Version installée : \(bundleVersionText())"),
         updater.lastCheck.map {
           let date = $0.formatted(.app(date: .abbreviated, time: .shortened))
           return tr("Last checked \(date).", "Dernière vérification : \(date).")
         } ?? tr("Not checked yet.", "Pas encore vérifié.")
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      ) {
+        Button(tr("Check now", "Rechercher maintenant")) { updater.check() }.disabled(
+          offline || !updater.canCheck)
+      }
     }
   }
 }

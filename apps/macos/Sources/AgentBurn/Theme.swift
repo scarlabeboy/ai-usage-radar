@@ -227,8 +227,8 @@ struct RefreshFooter: View {
           .overlay(Capsule().strokeBorder(BurnTheme.line))
           .burnTip(
             tr(
-              "No network call: quotas and updates paused (Settings › Data)",
-              "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Données)"))
+              "No network call: quotas and updates paused (Settings › Sources)",
+              "Aucun appel réseau : quotas et mises à jour suspendus (Réglages › Sources)"))
         }
         Text(bundleVersionText())
           .monospacedDigit().fixedSize()

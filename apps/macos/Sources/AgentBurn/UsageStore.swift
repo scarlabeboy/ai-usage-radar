@@ -35,7 +35,7 @@ final class UsageStore {
   private(set) var claudeStatusDate: Date?
   /// This Mac's harness reports, behind its quotas: the pages of another device alone show none.
   var reports: [String: HarnessReport] = [:]
-  /// Other devices (Settings › Other devices), read from the folders where their copies go.
+  /// Other devices (Settings › Devices), read from the folders where their copies go.
   var devices: [Device] {
     didSet {
       guard oldValue != devices else { return }
@@ -138,7 +138,7 @@ final class UsageStore {
   }
   var customPath: String { didSet { defaults.set(customPath, forKey: "cliPath") } }
   var codexHomes: String { didSet { defaults.set(codexHomes, forKey: "codexHomes") } }
-  /// More Claude Code and Codex folders, read besides the usual ones (Settings › Data folders).
+  /// More Claude Code and Codex folders, read besides the usual ones (Settings › Devices › Data folders).
   var extraFolders: [String: [String]] {
     didSet {
       guard oldValue != extraFolders else { return }
@@ -171,8 +171,8 @@ final class UsageStore {
   var quotaOffReason: String? {
     offline
       ? tr(
-        "Quota not read: offline mode is on (Settings › Data).",
-        "Quota non lu : mode hors ligne activé (Réglages › Données).")
+        "Quota not read: offline mode is on (Settings › Sources).",
+        "Quota non lu : mode hors ligne activé (Réglages › Sources).")
       : quotas
         ? nil
         : tr(

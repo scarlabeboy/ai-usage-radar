@@ -14,7 +14,7 @@ enum AppMessage: String, CaseIterable {
     "Quota history could not be read. The last available readings are preserved."
   case quotaHistorySave = "Quota history could not be saved. Existing readings are preserved."
   case backgroundStart =
-    "Background collection could not start. Enable it in Settings → Background quota history."
+    "Background collection could not start. Enable it in Settings › General."
   case backgroundSettings = "Background quota settings could not be saved."
   case backgroundApproval =
     "Allow AI Usage Radar background activity in System Settings. Quotas are collected while this app is open."
@@ -44,7 +44,7 @@ enum AppMessage: String, CaseIterable {
     case .quotaHistorySave:
       "L'historique des quotas n'a pas pu être enregistré. Les relevés existants sont gardés."
     case .backgroundStart:
-      "Le relevé en arrière-plan n'a pas pu démarrer. Activez-le dans Réglages › Arrière-plan."
+      "Le relevé en arrière-plan n'a pas pu démarrer. Activez-le dans Réglages › Général."
     case .backgroundSettings:
       "Les réglages du relevé des quotas en arrière-plan n'ont pas pu être enregistrés."
     case .backgroundApproval:

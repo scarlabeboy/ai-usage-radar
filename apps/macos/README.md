@@ -18,13 +18,13 @@ click **Done** in its dialog, open **System Settings › Privacy & Security**, c
 Anyway** and confirm, then open the app again (step by step in the
 [main README](../../README.md#macos-1)). Later versions install themselves through
 the app's updates. You can also build the app from source (below) and move
-`dist/AI Usage Radar.app` to Applications; no Node.js installation is needed. Enable **Settings → Background → Launch at login** to start automatically
+`dist/AI Usage Radar.app` to Applications; no Node.js installation is needed. Enable **Settings → General → Launch at login** to start automatically
 when you sign in. Registration uses macOS Login Items; any required approval is
 shown in Settings. Disable the option to remove the login item. Menu-bar-only mode
 is respected at startup.
 
 Use Settings to configure sources. The menu-bar percentage can show Codex, Claude, or Cursor remaining
-quota; change it from the percentage menu or **Settings → Background → Menu bar icon**. Enable **Settings → Background → Menu bar only** to hide the app from
+quota; change it from the percentage menu or **Settings → General → Menu bar icon**. Enable **Settings → General → Menu bar only** to hide the app from
 the Dock and Command-Tab. The preference survives restarts; the dashboard and
 Settings remain accessible from the menu-bar icon. Disable it to restore Dock
 visibility.
@@ -76,7 +76,7 @@ sign-in has expired, run `claude` and `/login`. **Settings → Accounts → Rene
 Claude Code sign-in** lets the app and its background agent renew it, which keeps
 the Claude quota readable if you only use the Claude apps.
 
-Turned on in **Settings → Background → Collect quotas every minute** (off by
+Turned on in **Settings → General → Collect quotas every minute** (off by
 default), a macOS background agent collects Codex, Claude, and Cursor
 promotional-credit quotas every minute, even after the app quits; allow
 background activity in macOS Settings if requested. Turn it off to remove it. The agent

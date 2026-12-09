@@ -160,27 +160,31 @@ struct MenuBarLabel: View {
   }
 }
 
-/// The menu bar settings, as the notification-area icon on Windows.
+/// The menu bar settings, as the notification-area icon on Windows, in the Startup card.
 struct MenuBarSettings: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     @Bindable var store = store
-    Section(tr("Menu bar", "Barre des menus")) {
-      Picker(tr("Menu bar icon", "Icône de la barre des menus"), selection: $store.menuBarIcon) {
-        ForEach(MenuBarIcon.allCases) { Text($0.label).tag($0) }
-      }
-      Text(
+    VStack(spacing: 0) {
+      SettingRow(
+        tr("Menu bar icon", "Icône de la barre des menus"),
         tr(
           "Shows what is left of a harness quota, or the lowest of all of them. The logo shows alone when all of it is left, and the figure turns gray when the reading is old.",
           "Affiche le reste du quota d'un harness, ou le plus bas de tous. Le logo s'affiche seul quand tout le quota reste, et le chiffre passe en gris quand la lecture est ancienne."
         )
-      )
-      .font(.caption).foregroundStyle(.secondary)
-      if store.menuBarIcon != .logo {
-        Picker(tr("Quota shown", "Quota affiché"), selection: $store.menuBarWindow) {
-          ForEach(MenuBarWindow.allCases) { Text($0.label).tag($0) }
+      ) {
+        Picker(tr("Menu bar icon", "Icône de la barre des menus"), selection: $store.menuBarIcon) {
+          ForEach(MenuBarIcon.allCases) { Text($0.label).tag($0) }
         }
-        Text(store.menuBarWindow.hint).font(.caption).foregroundStyle(.secondary)
+        .labelsHidden().fixedSize()
+      }
+      if store.menuBarIcon != .logo {
+        SettingRow(tr("Quota shown", "Quota affiché"), store.menuBarWindow.hint) {
+          Picker(tr("Quota shown", "Quota affiché"), selection: $store.menuBarWindow) {
+            ForEach(MenuBarWindow.allCases) { Text($0.label).tag($0) }
+          }
+          .labelsHidden().fixedSize()
+        }
       }
     }
   }

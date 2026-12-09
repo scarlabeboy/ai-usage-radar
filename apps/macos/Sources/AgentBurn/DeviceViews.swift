@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A Windows glyph drawn in the text colour.
-private struct GlyphImage: View {
+struct GlyphImage: View {
   let name: String
   var size: CGFloat = 16
   var body: some View {
@@ -20,7 +20,7 @@ private struct DeviceDraft: Equatable {
   var folder: String
 }
 
-/// Other devices (Settings › Data › Other devices), as `DeviceSettings.tsx` on Windows: this
+/// Other devices (Settings › Devices), as `DeviceSettings.tsx` on Windows: this
 /// Mac's name, then the other computers, each with its kind, name and the folder where the user
 /// puts its copies. A folder that is not one of that kind is refused with a message.
 struct DeviceSettings: View {
@@ -28,7 +28,6 @@ struct DeviceSettings: View {
   @State private var ownName = ""
   // Messages are kept as what writes them, so they follow a change of language.
   @State private var ownProblem: (() -> String)?
-  @FocusState private var ownNameFocused: Bool
   @State private var draft: DeviceDraft?
   @State private var problem: (() -> String)?
   /// The folder check under way, numbered: Cancel drops it, and one that ends late is not used.
@@ -36,37 +35,37 @@ struct DeviceSettings: View {
   @State private var checks = 0
 
   var body: some View {
-    Section(tr("Other devices", "Autres appareils")) {
-      LabeledContent {
+    SettingsCard(
+      id: "devices", title: tr("Other devices", "Autres appareils"), icon: .glyph("monitor")
+    ) {
+      SettingRow(
+        tr("Name of this Mac", "Nom de ce Mac"),
+        tr(
+          "Shown in the side bar. Left empty, it keeps the default name.",
+          "Affiché dans la barre latérale. Laissé vide, il garde le nom par défaut.")
+      ) {
+        // A framed field, as on Windows: the default name shows in it until another is typed.
+        // Saved as it is typed: a Settings window gives no reliable end of editing to wait for.
         TextField(
           tr("Name of this Mac", "Nom de ce Mac"), text: $ownName, prompt: Text(defaultDeviceName)
         )
-        .labelsHidden().frame(width: 180)
-        .focused($ownNameFocused)
-        .onSubmit(saveOwnName)
-        .onChange(of: ownNameFocused) { _, focused in if !focused { saveOwnName() } }
-      } label: {
-        Text(tr("Name of this Mac", "Nom de ce Mac"))
-        Text(
-          tr(
-            "Shown in the side bar. Left empty, it keeps the default name.",
-            "Affiché dans la barre latérale. Laissé vide, il garde le nom par défaut."))
+        .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 180)
+        .onChange(of: ownName) { saveOwnName() }
       }
-      if let ownProblem { Text(ownProblem()).font(.caption).foregroundStyle(.red) }
-      LabeledContent {
+      if let ownProblem { SettingMessage(text: ownProblem(), error: true) }
+      SettingRow(
+        tr("Devices", "Appareils"),
+        tr(
+          "Other computers whose usage you copy into a folder, with the tool of your choice.",
+          "D'autres ordinateurs dont vous copiez l'usage dans un dossier, avec l'outil de votre choix."
+        )
+      ) {
         if store.devices.count < maxDevices {
           Button(tr("Add a device…", "Ajouter un appareil…")) {
             start(DeviceDraft(kind: .windows, name: "", folder: ""))
           }
           .disabled(draft != nil)
         }
-      } label: {
-        Text(tr("Devices", "Appareils"))
-        Text(
-          tr(
-            "Other computers whose usage you copy into a folder, with the tool of your choice.",
-            "D'autres ordinateurs dont vous copiez l'usage dans un dossier, avec l'outil de votre choix."
-          ))
       }
       ForEach(store.devices) { device in
         HStack(spacing: 8) {
@@ -93,15 +92,14 @@ struct DeviceSettings: View {
           .buttonStyle(.borderless).disabled(draft != nil)
           .accessibilityLabel(remove(device)).help(remove(device))
         }
+        .padding(.bottom, 8)
       }
       if let current = draft { form(current) }
-      Text(
+      SettingNote(
         tr(
           "Only the usage and costs of these devices are read, never their quotas. The copies are read again at each refresh, in offline mode too; the date of the latest shows on the device.",
           "Seuls l'usage et les coûts de ces appareils sont lus, jamais leurs quotas. Les copies sont relues à chaque actualisation, aussi en mode hors ligne ; la date de la dernière s'affiche sur l'appareil."
-        )
-      )
-      .font(.caption).foregroundStyle(.secondary)
+        ))
     }
     .onAppear { ownName = store.thisDeviceName ?? "" }
   }
@@ -114,40 +112,47 @@ struct DeviceSettings: View {
     tr("Remove \(device.name)", "Retirer \(device.name)")
   }
 
+  /// The device form, in rows as `.device-form` on Windows.
   @ViewBuilder private func form(_ current: DeviceDraft) -> some View {
-    Picker(
-      "Type",
-      selection: Binding(
-        get: { current.kind },
-        set: { kind in
-          start(DeviceDraft(id: current.id, kind: kind, name: current.name, folder: current.folder))
-        })
-    ) {
-      ForEach(DeviceKind.allCases) { Text($0.label).tag($0) }
+    SettingRow("Type") {
+      Picker(
+        "Type",
+        selection: Binding(
+          get: { current.kind },
+          set: { kind in
+            start(
+              DeviceDraft(id: current.id, kind: kind, name: current.name, folder: current.folder))
+          })
+      ) {
+        ForEach(DeviceKind.allCases) { Text($0.label).tag($0) }
+      }
+      .labelsHidden().fixedSize()
+      .disabled(current.id != nil)
     }
-    .disabled(current.id != nil)
-    TextField(
-      tr("Name", "Nom"),
-      text: Binding(
-        get: { draft?.name ?? "" },
-        set: { name in
-          draft?.name = name
-          problem = nil
-          // The check under way was of what was filled in before.
-          checking = nil
-        }),
-      prompt: Text(current.kind.placeholder))
-    LabeledContent {
+    SettingRow(tr("Name", "Nom")) {
+      TextField(
+        tr("Name", "Nom"),
+        text: Binding(
+          get: { draft?.name ?? "" },
+          set: { name in
+            draft?.name = name
+            problem = nil
+            // The check under way was of what was filled in before.
+            checking = nil
+          }),
+        prompt: Text(current.kind.placeholder)
+      )
+      .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 180)
+    }
+    SettingRow(tr("Folder", "Dossier"), current.kind.help) {
       Button(tr("Browse…", "Parcourir…"), action: browse)
-    } label: {
-      Text(tr("Folder", "Dossier"))
-      Text(current.kind.help)
     }
     if !current.folder.isEmpty {
       Text(current.folder).font(.system(.caption, design: .monospaced)).lineLimit(1)
         .truncationMode(.middle).help(current.folder)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
     }
-    if let problem { Text(problem()).font(.caption).foregroundStyle(.red) }
+    if let problem { SettingMessage(text: problem(), error: true) }
     HStack {
       Spacer()
       Button(tr("Cancel", "Annuler")) {
@@ -160,6 +165,7 @@ struct DeviceSettings: View {
       )
       .buttonStyle(.borderedProminent).disabled(checking != nil)
     }
+    .padding(.bottom, 10)
   }
 
   /// Empty gives the default name back; a name another device has is refused.

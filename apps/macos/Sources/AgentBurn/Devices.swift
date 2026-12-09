@@ -1,6 +1,6 @@
 import Foundation
 
-/// Other devices (Settings › Other devices), as `devices.ts` on Windows: a folder where the user
+/// Other devices (Settings › Devices), as `devices.ts` on Windows: a folder where the user
 /// puts copies made on another computer, by the means of their choice. `windows`: the data files
 /// of another AI Usage Radar, on Windows or on a Mac (the same files and format). `hermes`: a
 /// copy of the `state.db` of a Hermes server or VM, which the CLI reads.

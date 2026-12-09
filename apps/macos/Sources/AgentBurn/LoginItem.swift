@@ -57,34 +57,33 @@ struct LoginItemSettings: View {
   @State private var loginItem = LoginItem()
 
   var body: some View {
-    Group {
-      Toggle(
+    VStack(spacing: 0) {
+      SettingRow(
         tr("Launch at login", "Ouvrir à la connexion"),
-        isOn: Binding(
-          get: { loginItem.isEnabled },
-          set: { enabled in Task { await loginItem.setEnabled(enabled) } })
-      )
-      .disabled(loginItem.isUpdating)
-      Text(
         tr(
           "Start AI Usage Radar automatically when you sign in to your Mac. Your menu-bar-only preference is respected.",
           "Démarre AI Usage Radar quand vous ouvrez une session sur votre Mac. Le choix « Barre des menus seulement » est respecté."
         )
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      ) {
+        SettingSwitch(
+          tr("Launch at login", "Ouvrir à la connexion"),
+          isOn: Binding(
+            get: { loginItem.isEnabled },
+            set: { enabled in Task { await loginItem.setEnabled(enabled) } })
+        )
+        .disabled(loginItem.isUpdating)
+      }
       if loginItem.requiresApproval {
-        Text(
+        SettingRow(
           tr(
             "Allow AI Usage Radar in System Settings to finish enabling launch at login.",
             "Autorisez AI Usage Radar dans les Réglages Système pour finir d'activer l'ouverture à la connexion."
           )
-        )
-        .font(.caption).foregroundStyle(.secondary)
-        Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
+        ) {
+          Button(loginItemsButton) { SMAppService.openSystemSettingsLoginItems() }
+        }
       }
-      if let error = loginItem.errorMessage {
-        Text(error).font(.caption).foregroundStyle(.red)
-      }
+      if let error = loginItem.errorMessage { SettingMessage(text: error, error: true) }
     }
     .onAppear { loginItem.refresh() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))

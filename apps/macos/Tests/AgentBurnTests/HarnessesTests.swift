@@ -231,7 +231,7 @@ private func quotaReading(
   // Offline mode stops them too, and says so.
   store.offline = true
   #expect(!store.quotasOn && store.forecast(for: "claude") == nil)
-  #expect(store.quotaOffReason == "Quota not read: offline mode is on (Settings › Data).")
+  #expect(store.quotaOffReason == "Quota not read: offline mode is on (Settings › Sources).")
   // Without quotas, the summary leaves out its online block and keeps its key.
   let query = SummaryQuery(period: .today, agent: nil, value: false)
   #expect(!query.arguments.contains("--value"))

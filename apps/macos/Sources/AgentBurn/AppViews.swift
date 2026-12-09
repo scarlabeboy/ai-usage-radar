@@ -526,37 +526,41 @@ struct QuotaPill: View {
   }
 }
 
-/// The settings, in the tabs of the Windows app; Accounts holds what the Windows tab does on a
-/// Mac.
+/// The settings, in the six tabs of the Windows app (`SettingsPage.tsx`), with the cards a Mac
+/// has: Accounts holds Quotas only, Sources has no WSL.
 struct SettingsView: View {
   var body: some View {
     TabView {
-      Form { ThemeSettings() }
-        .formStyle(.grouped)
-        .tabItem { SettingsTab(tr("General", "Général"), "gearshape") }
-      Form {
-        Section(tr("Background", "Arrière-plan")) {
+      SettingsPage {
+        ThemeSettings()
+        // Windows' "Startup and taskbar".
+        SettingsCard(
+          id: "background", title: tr("Startup and menu bar", "Démarrage et barre des menus"),
+          icon: .glyph("monitor")
+        ) {
           LoginItemSettings()
           AppearanceSettings()
+          MenuBarSettings()
         }
-        MenuBarSettings()
         QuotaCollectionSettings()
       }
-      .formStyle(.grouped)
-      // The app's own screen, empty as in Current device: the filled one is too much colour.
-      .tabItem { SettingsTab(tr("Background", "Arrière-plan"), glyph: "monitor") }
-      DataSettings()
-        .tabItem { SettingsTab(tr("Data", "Données"), "externaldrive") }
-      Form { AccountSettings() }
-        .formStyle(.grouped)
+      .tabItem { SettingsTab(tr("General", "Général"), "gearshape") }
+      SettingsPage { SourceSettings() }
+        .tabItem { SettingsTab(tr("Sources", "Sources"), "externaldrive") }
+      SettingsPage { AccountSettings() }
         .tabItem { SettingsTab(tr("Accounts", "Comptes"), "creditcard") }
-      Form { UpdateSettings() }
-        .formStyle(.grouped)
+      SettingsPage {
+        DeviceSettings()
+        DataFolderSettings()
+      }
+      // The app's own screen, empty as in Current device: the filled one is too much colour.
+      .tabItem { SettingsTab(tr("Devices", "Appareils"), glyph: "monitor") }
+      SettingsPage { UpdateSettings() }
         .tabItem { SettingsTab(tr("Updates", "Mises à jour"), "arrow.down.circle") }
-      AboutSettings()
+      SettingsPage { AboutSettings() }
         .tabItem { SettingsTab(tr("About", "À propos"), "info.circle") }
     }
-    .frame(width: 560, height: 520)
+    .frame(width: 600, height: 600)
     .tint(BurnTheme.radar)
   }
 }
@@ -623,14 +627,9 @@ private struct AccountSettings: View {
   @AppStorage("claudeRenew") private var claudeRenew = false
   var body: some View {
     @Bindable var store = store
-    Section("Quotas") {
-      // Shown off in offline mode, and kept for when it ends.
-      Toggle(
+    SettingsCard(id: "quotas", title: "Quotas", icon: .symbol("creditcard")) {
+      SettingRow(
         tr("Quota reading", "Lecture des quotas"),
-        isOn: Binding(get: { store.quotasOn }, set: { store.quotas = $0 })
-      )
-      .disabled(store.offline)
-      Text(
         store.offline
           ? tr(
             "Off in offline mode: quotas come from the Claude and Codex servers.",
@@ -643,15 +642,16 @@ private struct AccountSettings: View {
               "Quotas are no longer read or shown; their history is kept for when they come back.",
               "Les quotas ne sont plus relus ni affichés ; leur historique est gardé pour la reprise."
             )
-      )
-      .font(.caption).foregroundStyle(.secondary)
-      // Renewal only happens on an online quota reading: without one the switch has no effect.
-      Toggle(
+      ) {
+        // Shown off in offline mode, and kept for when it ends.
+        SettingSwitch(
+          tr("Quota reading", "Lecture des quotas"),
+          isOn: Binding(get: { store.quotasOn }, set: { store.quotas = $0 })
+        )
+        .disabled(store.offline)
+      }
+      SettingRow(
         tr("Renew the Claude Code sign-in", "Renouveler la connexion Claude Code"),
-        isOn: $claudeRenew
-      )
-      .disabled(!store.quotasOn)
-      Text(
         store.quotasOn
           ? tr(
             "Keeps the Claude quota readable if you only use the Claude apps, not the claude command. It can sign out that command if it is open at the same time.",
@@ -660,8 +660,14 @@ private struct AccountSettings: View {
           : tr(
             "No effect while quotas are not read online.",
             "Sans effet tant que les quotas ne sont pas lus en ligne.")
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      ) {
+        // Renewal only happens on an online quota reading: without one the switch has no effect.
+        SettingSwitch(
+          tr("Renew the Claude Code sign-in", "Renouveler la connexion Claude Code"),
+          isOn: $claudeRenew
+        )
+        .disabled(!store.quotasOn)
+      }
     }
   }
 }
@@ -677,7 +683,22 @@ private struct HarnessSettings: View {
   var body: some View {
     let groups = store.harnessGroups
     let lastActive = groups.active.count <= 1
-    Section(tr("Harnesses", "Harness")) {
+    SettingsCard(id: "harnesses", title: tr("Harnesses", "Harness"), icon: .glyph("bot")) {
+      SettingBlock {
+        groupList(groups: groups, lastActive: lastActive)
+      }
+      SettingNote(
+        tr(
+          "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas.",
+          "Un harness désactivé n'est plus lu (le scan est plus rapide) et disparaît des totaux et des quotas."
+        ))
+    }
+  }
+
+  @ViewBuilder private func groupList(
+    groups: HarnessGroups, lastActive: Bool
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
       group(tr("Active", "Actifs"), groups.active, open: $activeOpen) { id in
         Toggle(read(id), isOn: Binding(get: { true }, set: { _ in disable(id) }))
           .disabled(lastActive)
@@ -690,13 +711,6 @@ private struct HarnessSettings: View {
         Toggle(read(id), isOn: Binding(get: { false }, set: { _ in enable(id) }))
       }
       group(tr("Not detected", "Non détectés"), groups.undetected, open: $undetectedOpen)
-      Text(
-        tr(
-          "A disabled harness is no longer read (the scan is faster) and leaves the totals and quotas.",
-          "Un harness désactivé n'est plus lu (le scan est plus rapide) et disparaît des totaux et des quotas."
-        )
-      )
-      .font(.caption).foregroundStyle(.secondary)
     }
   }
 
@@ -714,7 +728,7 @@ private struct HarnessSettings: View {
           Text(harnessName(id))
           Spacer()
           if let control {
-            control(id).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            control(id).labelsHidden().toggleStyle(.switch)
           }
         }
         .opacity(control == nil ? 0.6 : 1)
@@ -740,11 +754,11 @@ private struct HarnessSettings: View {
   }
 }
 
-/// The About tab of the Windows app.
+/// The About tab of the Windows app, in a card as `.set-card.about`.
 private struct AboutSettings: View {
   private let repository = URL(string: "https://github.com/scarlabeboy/ai-usage-radar")!
   var body: some View {
-    ScrollView {
+    VStack(spacing: 0) {
       VStack(spacing: 14) {
         Image(nsImage: AppLogo.window()).resizable().interpolation(.high)
           .frame(width: 96, height: 96)
@@ -767,55 +781,67 @@ private struct AboutSettings: View {
           Text(tr("GitHub repository ↗", "Dépôt GitHub ↗")).foregroundStyle(BurnTheme.onAccent)
         }
         .buttonStyle(.borderedProminent).tint(BurnTheme.radar).controlSize(.regular)
-        // Where the app comes from, and whose logos it shows: below, smaller, apart from it.
-        VStack(spacing: 8) {
-          Text(tr("Origins", "Origines")).font(.system(size: 12, weight: .semibold))
-          Text(
-            tr(
-              "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas.",
-              "Basée sur Agent Burn de Melvynx (licence MIT) : les coûts viennent de son CLI, adapté ici. Le fork Windows d'Agent Burn de David a inspiré certaines idées."
-            )
-          )
-          .foregroundStyle(.secondary)
-          HStack(spacing: 4) {
-            // Links in the accent, as `.link` on Windows.
-            Link("Agent Burn ↗", destination: URL(string: "https://github.com/Melvynx/agent-burn")!)
-              .foregroundStyle(BurnTheme.radar)
-            Text("·").foregroundStyle(.secondary)
-            Link("DavidSZD ↗", destination: URL(string: "https://github.com/DavidSZD/agent-burn")!)
-              .foregroundStyle(BurnTheme.radar)
-          }
-          Text("Logos").font(.system(size: 12, weight: .semibold)).padding(.top, 6)
-          Text(
-            tr(
-              "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers.",
-              "Agents : les logos de Claude Code, Codex et des autres restent les marques de leurs propriétaires ; ils servent seulement à identifier les agents lus et n'impliquent aucun soutien. AI Usage Radar n'est lié à aucun de leurs éditeurs."
-            )
-          )
-          .foregroundStyle(.secondary)
-          Link(
-            tr("Credits and licenses ↗", "Crédits et licences ↗"),
-            destination: URL(string: repository.absoluteString + "#readme")!
-          )
-          .foregroundStyle(BurnTheme.radar)
-        }
-        .font(.system(size: 11)).multilineTextAlignment(.center).frame(maxWidth: 420)
-        .padding(.top, 12)
       }
-      .padding(24)
-      .frame(maxWidth: .infinity)
+      // Where the app comes from, and whose logos it shows: below a line, smaller, apart from it.
+      SettingLine().padding(.vertical, 18)
+      VStack(spacing: 8) {
+        Text(tr("Origins", "Origines")).font(.system(size: 12, weight: .semibold))
+        Text(
+          tr(
+            "Based on Agent Burn by Melvynx (MIT license): costs come from its CLI, adapted here. David's Windows fork of Agent Burn inspired some ideas.",
+            "Basée sur Agent Burn de Melvynx (licence MIT) : les coûts viennent de son CLI, adapté ici. Le fork Windows d'Agent Burn de David a inspiré certaines idées."
+          )
+        )
+        .foregroundStyle(.secondary)
+        HStack(spacing: 4) {
+          // Links in the accent, as `.link` on Windows.
+          Link("Agent Burn ↗", destination: URL(string: "https://github.com/Melvynx/agent-burn")!)
+            .foregroundStyle(BurnTheme.radar)
+          Text("·").foregroundStyle(.secondary)
+          Link("DavidSZD ↗", destination: URL(string: "https://github.com/DavidSZD/agent-burn")!)
+            .foregroundStyle(BurnTheme.radar)
+        }
+        Text("Logos").font(.system(size: 12, weight: .semibold)).padding(.top, 6)
+        Text(
+          tr(
+            "Agents: the logos of Claude Code, Codex and the others remain the marks of their owners; they only identify the agents read and imply no endorsement. AI Usage Radar is not affiliated with their publishers.",
+            "Agents : les logos de Claude Code, Codex et des autres restent les marques de leurs propriétaires ; ils servent seulement à identifier les agents lus et n'impliquent aucun soutien. AI Usage Radar n'est lié à aucun de leurs éditeurs."
+          )
+        )
+        .foregroundStyle(.secondary)
+        Link(
+          tr("Credits and licenses ↗", "Crédits et licences ↗"),
+          destination: URL(string: repository.absoluteString + "#readme")!
+        )
+        .foregroundStyle(BurnTheme.radar)
+      }
+      .font(.system(size: 11)).multilineTextAlignment(.center).frame(maxWidth: 420)
     }
+    .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 18)
+    .frame(maxWidth: .infinity)
+    .background(BurnTheme.card, in: RoundedRectangle(cornerRadius: 12))
+    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BurnTheme.cardStroke))
   }
 }
 
-/// The Data tab of the Windows app.
-private struct DataSettings: View {
+/// The Sources tab of the Windows app, without WSL.
+private struct SourceSettings: View {
   @Environment(UsageStore.self) private var store
   var body: some View {
     @Bindable var store = store
-    Form {
-      // The refresh comes first: under the offline switch it would look governed by it.
-      Section(tr("Data", "Données")) {
+    // The refresh comes first: under the offline switch it would look governed by it.
+    SettingsCard(id: "data", title: tr("Reading", "Lecture"), icon: .symbol("externaldrive")) {
+      SettingRow(
+        tr("Refresh usage automatically", "Actualiser l'usage automatiquement"),
+        store.refreshMinutes > 0
+          ? tr(
+            "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server.",
+            "Relit les journaux des harness toutes les \(store.refreshMinutes) minutes : continue aussi en mode hors ligne, sauf pour Cursor, lu sur son serveur."
+          )
+          : tr(
+            "No regular reading: only at startup or with ⟳.",
+            "Pas de relecture régulière : seulement au démarrage ou avec ⟳.")
+      ) {
         Picker(
           tr("Refresh usage automatically", "Actualiser l'usage automatiquement"),
           selection: $store.refreshMinutes
@@ -828,36 +854,24 @@ private struct DataSettings: View {
             ).tag(minutes)
           }
         }
-        Text(
-          store.refreshMinutes > 0
-            ? tr(
-              "Reads the harness logs again every \(store.refreshMinutes) minutes: keeps going in offline mode too, except for Cursor, read from its server.",
-              "Relit les journaux des harness toutes les \(store.refreshMinutes) minutes : continue aussi en mode hors ligne, sauf pour Cursor, lu sur son serveur."
-            )
-            : tr(
-              "No regular reading: only at startup or with ⟳.",
-              "Pas de relecture régulière : seulement au démarrage ou avec ⟳.")
-        )
-        .font(.caption).foregroundStyle(.secondary)
-        Toggle(tr("Offline mode", "Mode hors ligne"), isOn: $store.offline)
-        Text(
-          store.offline
-            ? tr(
-              "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not.",
-              "Activé : quotas et mises à jour suspendus, coûts calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $). Les journaux des harness restent lus ; Cursor, lu sur son serveur, ne l'est plus."
-            )
-            : tr(
-              "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0).",
-              "Désactivé : quotas, tarifs du jour et mises à jour sont lus en ligne. Activé, plus aucun appel réseau, et les coûts sont calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $)."
-            )
-        )
-        .font(.caption).foregroundStyle(.secondary)
+        .labelsHidden().fixedSize()
       }
-      HarnessSettings()
-      DataFolderSettings()
-      DeviceSettings()
+      SettingRow(
+        tr("Offline mode", "Mode hors ligne"),
+        store.offline
+          ? tr(
+            "On: quotas and updates paused, costs computed with the built-in prices (recent models may show $0). Harness logs are still read; Cursor, read from its server, is not.",
+            "Activé : quotas et mises à jour suspendus, coûts calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $). Les journaux des harness restent lus ; Cursor, lu sur son serveur, ne l'est plus."
+          )
+          : tr(
+            "Off: quotas, current prices and updates are read online. On, the app makes no network call and computes costs with the built-in prices (recent models may show $0).",
+            "Désactivé : quotas, tarifs du jour et mises à jour sont lus en ligne. Activé, plus aucun appel réseau, et les coûts sont calculés avec les tarifs intégrés (les modèles récents peuvent afficher 0 $)."
+          )
+      ) {
+        SettingSwitch(tr("Offline mode", "Mode hors ligne"), isOn: $store.offline)
+      }
     }
-    .formStyle(.grouped)
+    HarnessSettings()
   }
 }
 
@@ -869,19 +883,21 @@ private struct DataFolderSettings: View {
   @State private var refused: (() -> String)?
 
   var body: some View {
-    Section(tr("Data folders", "Dossiers de données")) {
+    SettingsCard(
+      id: "folders", title: tr("Data folders", "Dossiers de données"),
+      icon: .symbol("externaldrive")
+    ) {
       ForEach(extraFolderKinds, id: \.harness) { kind in
         let name = harnessName(kind.harness)
-        LabeledContent {
+        SettingRow(
+          tr("More \(name) folders", "Autres dossiers \(name)"),
+          tr(
+            "Read besides the usual one; each must hold a \(kind.marks[0]) folder",
+            "Lus en plus du dossier habituel ; chacun doit contenir un dossier \(kind.marks[0])")
+        ) {
           Button(tr("Add a folder…", "Ajouter un dossier…")) {
             add(kind.harness, marks: kind.marks)
           }
-        } label: {
-          Text(tr("More \(name) folders", "Autres dossiers \(name)"))
-          Text(
-            tr(
-              "Read besides the usual one; each must hold a \(kind.marks[0]) folder",
-              "Lus en plus du dossier habituel ; chacun doit contenir un dossier \(kind.marks[0])"))
         }
         ForEach(store.extraFolders[kind.harness] ?? [], id: \.self) { path in
           HStack {
@@ -895,18 +911,15 @@ private struct DataFolderSettings: View {
             }
             .buttonStyle(.borderless).accessibilityLabel(tr("Remove \(path)", "Retirer \(path)"))
           }
+          .padding(.bottom, 8)
         }
       }
-      if let refused {
-        Text(refused()).font(.caption).foregroundStyle(.red)
-      }
-      Text(
+      if let refused { SettingMessage(text: refused(), error: true) }
+      SettingNote(
         tr(
           "Only usage and costs are read from these folders. Quotas and the plan stay those of the usual sign-in, so another account's quota is never mixed in. Removing a folder does not remove the days already kept in the history.",
           "Seuls l'usage et les coûts sont lus dans ces dossiers. Les quotas et le forfait restent ceux de la connexion habituelle, pour ne jamais mélanger le quota d'un autre compte. Retirer un dossier ne retire pas les jours déjà gardés dans l'historique."
-        )
-      )
-      .font(.caption).foregroundStyle(.secondary)
+        ))
     }
   }
 
