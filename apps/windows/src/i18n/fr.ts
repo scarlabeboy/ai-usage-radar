@@ -30,7 +30,7 @@ export const fr = {
     bothQuotas: "5 h · Quota · 7 j",
     wslDistro: "Distribution WSL",
     periodShown: "Période affichée",
-    refresh: "Actualiser (Ctrl+R · quotas seuls : Ctrl+Maj+R)",
+    refresh: "Actualiser : Ctrl+R · Quotas seuls : Ctrl+Maj+R",
     subComputer: "Windows + WSL additionnés",
     subWindows: "Windows natif",
     subAll: "Tous les appareils additionnés",

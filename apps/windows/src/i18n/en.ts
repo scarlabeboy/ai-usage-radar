@@ -28,7 +28,7 @@ export const en: Strings = {
     bothQuotas: "5h · Quota · 7d",
     wslDistro: "WSL distribution",
     periodShown: "Period shown",
-    refresh: "Refresh (Ctrl+R · quotas only: Ctrl+Shift+R)",
+    refresh: "Refresh: Ctrl+R · Quotas only: Ctrl+Shift+R",
     subComputer: "Windows + WSL combined",
     subWindows: "Native Windows",
     subAll: "All devices added up",
