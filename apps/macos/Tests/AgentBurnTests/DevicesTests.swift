@@ -47,7 +47,7 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
      {"id":"bcdefghi","kind":"windows","name":"office pc","folder":"/c"},
      {"id":"cdefghij","kind":"windows","name":"Laptop","folder":"/A/"},
      {"id":"BAD","kind":"windows","name":"Bad","folder":"/d"},
-     {"id":"defghijk","kind":"mac","name":"Kind","folder":"/e"},
+     {"id":"defghijk","kind":"linux","name":"Kind","folder":"/e"},
      {"id":"efghijkl","kind":"windows","name":"Home","folder":"/f"}]
     """
   let devices = readDevices(Data(stored.utf8))
@@ -125,21 +125,24 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   defer { try? FileManager.default.removeItem(at: folder) }
   let files = try readDeviceFiles(folder: folder.path)
   #expect(files.modifiedAt != nil)
-  let sources = try readDeviceSources(deviceId: "bcdefghi", files: files)
+  let sources = try readDeviceSources(deviceId: "bcdefghi", kind: .windows, files: files)
   #expect(sources.map(\.id) == ["device:bcdefghi:windows", "device:bcdefghi:wsl:Ubuntu"])
   #expect(sources[0].report?.totals.totalCost == 3)
   #expect(sources[0].report?.subscription == nil)
   #expect(sources[0].loadedAt == Date(timeIntervalSince1970: 1_788_000_000))
   #expect(sources[1].report == nil)
   #expect(sources[1].days["claude"]?["2026-09-02"]?.cost == 4)
-  // A Mac's files are read the same way.
-  let mac = try readDeviceSources(
-    deviceId: "bcdefghi",
-    files: DeviceFiles(
-      daily: try JSONSerialization.jsonObject(
-        with: Data(#"{"version":1,"sources":{"mac":{"codex":{}}}}"#.utf8)),
-      reports: nil, modifiedAt: nil))
+  // A Mac's files are read the same way, as a Mac.
+  let macFiles = DeviceFiles(
+    daily: try JSONSerialization.jsonObject(
+      with: Data(#"{"version":1,"sources":{"mac":{"codex":{}}}}"#.utf8)),
+    reports: nil, modifiedAt: nil)
+  let mac = try readDeviceSources(deviceId: "bcdefghi", kind: .mac, files: macFiles)
   #expect(mac.map(\.own) == ["mac"])
+  #expect(mac.map(\.id) == ["device:bcdefghi:mac"])
+  // Each kind keeps its own sources only: a copy added under the wrong kind shows nothing.
+  #expect(try readDeviceSources(deviceId: "bcdefghi", kind: .windows, files: macFiles).isEmpty)
+  #expect(try readDeviceSources(deviceId: "bcdefghi", kind: .mac, files: files).isEmpty)
 }
 
 /// A copy that is missing, too large, not JSON, or of an unknown format is refused, never read
@@ -156,7 +159,7 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
     if let reports { try? Data(reports.utf8).write(to: cache) }
     do {
       _ = try readDeviceSources(
-        deviceId: "bcdefghi", files: try readDeviceFiles(folder: folder.path))
+        deviceId: "bcdefghi", kind: .windows, files: try readDeviceFiles(folder: folder.path))
       return nil
     } catch { return error }
   }
@@ -207,7 +210,7 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   try FileManager.default.createSymbolicLink(
     at: folder.appendingPathComponent("daily-metrics.json"),
     withDestinationURL: linked.appendingPathComponent("daily-metrics.json"))
-  #expect(try readDeviceSources(deviceId: "bcdefghi", files: readDeviceFiles(folder: folder.path)).count == 2)
+  #expect(try readDeviceSources(deviceId: "bcdefghi", kind: .windows, files: readDeviceFiles(folder: folder.path)).count == 2)
   let large = try FileHandle(forWritingTo: folder.appendingPathComponent("daily-metrics.json"))
   try large.truncate(atOffset: UInt64(maxDeviceFileBytes) + 1)
   try large.close()
@@ -225,7 +228,7 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   let folder = try pcFolder()
   defer { try? FileManager.default.removeItem(at: folder) }
   let sources = try readDeviceSources(
-    deviceId: "bcdefghi", files: try readDeviceFiles(folder: folder.path))
+    deviceId: "bcdefghi", kind: .windows, files: try readDeviceFiles(folder: folder.path))
   let now = try Date("2026-09-03T12:00:00Z", strategy: .iso8601)
   let all = try #require(deviceReport(sources[0], period: .all, disabled: [], now: now))
   #expect(all.totals.totalCost == 3)
@@ -256,7 +259,7 @@ private func pcFolder(days: String = pcDays, reports: String? = pcReports) throw
   let folder = try pcFolder(days: days, reports: reports)
   defer { try? FileManager.default.removeItem(at: folder) }
   let source = try #require(
-    readDeviceSources(deviceId: "bcdefghi", files: readDeviceFiles(folder: folder.path)).first)
+    readDeviceSources(deviceId: "bcdefghi", kind: .windows, files: readDeviceFiles(folder: folder.path)).first)
   let now = try Date("2026-09-03T12:00:00Z", strategy: .iso8601)
   let all = try #require(deviceReport(source, period: .all, disabled: [], now: now))
   #expect(all.totals.totalCost == 14)

@@ -138,7 +138,8 @@ extension UsageStore {
     let name = devices.first { $0.id == device }?.name ?? String(device)
     switch source.own {
     case "windows": return name + " · Windows"
-    case macMetricsSource, "hermes": return name
+    case macMetricsSource: return name + " · macOS"
+    case "hermes": return name
     default: return name + " · WSL · " + source.own.dropFirst(4)
     }
   }
@@ -147,7 +148,8 @@ extension UsageStore {
   var shownParts: [ShownPart] {
     let own =
       deviceChoice.deviceOnly
-      ? [] : [ownSummary.map { ShownPart(id: "this", label: thisName, report: $0) }].compactMap { $0 }
+      ? []
+      : [ownSummary.map { ShownPart(id: "this", label: thisName, report: $0) }].compactMap { $0 }
     return own
       + shownDeviceSources.compactMap { source in
         deviceReport(
@@ -189,7 +191,8 @@ extension UsageStore {
       let hermes = "device:" + device.id
       if device.kind == .hermes, deviceSources[device.id] == nil, !hermesDays(hermes).isEmpty {
         deviceSources[device.id] = [
-          DeviceSource(id: hermes, own: "hermes", report: nil, loadedAt: nil, days: hermesDays(hermes))
+          DeviceSource(
+            id: hermes, own: "hermes", report: nil, loadedAt: nil, days: hermesDays(hermes))
         ]
         seeded = true
       }
@@ -217,7 +220,8 @@ extension UsageStore {
               return .success(([source], scan.copiedAt))
             }
             let files = try readDeviceFiles(folder: folder, own: own)
-            return .success((try readDeviceSources(deviceId: id, files: files), files.modifiedAt))
+            return .success(
+              (try readDeviceSources(deviceId: id, kind: kind, files: files), files.modifiedAt))
           } catch {
             return .failure(error as? DeviceError ?? .unreadable)
           }

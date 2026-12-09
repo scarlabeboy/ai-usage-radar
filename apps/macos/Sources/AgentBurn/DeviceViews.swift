@@ -439,7 +439,8 @@ struct SidebarDevices: View {
         .foregroundStyle(BurnTheme.frameTitle)
         .padding(.horizontal, 2).padding(.top, 4).padding(.bottom, 2)
       row(
-        title: store.thisName, glyph: "monitor", bold: true, spend: store.ownSidebarSpend,
+        // A Mac's icon, as the Mac devices of the Windows app.
+        title: store.thisName, glyph: "laptop", bold: true, spend: store.ownSidebarSpend,
         chosen: choice == .this
       ) { store.storedDeviceChoice = .this }
     }

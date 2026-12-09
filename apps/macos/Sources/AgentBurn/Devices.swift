@@ -5,23 +5,41 @@ import Foundation
 /// of another AI Usage Radar, on Windows or on a Mac (the same files and format). `hermes`: a
 /// copy of the `state.db` of a Hermes server or VM, which the CLI reads.
 enum DeviceKind: String, Codable, CaseIterable, Identifiable {
-  case windows, hermes
+  case windows, mac, hermes
   var id: String { rawValue }
+  /// As `devicesKinds` on Windows.
   var label: String {
-    self == .windows
-      ? tr("AI Usage Radar (Windows or Mac)", "AI Usage Radar (Windows ou Mac)")
-      : tr("Hermes (server or VM)", "Hermes (serveur ou VM)")
+    switch self {
+    case .windows: "Windows (AI Usage Radar)"
+    case .mac: "Mac (AI Usage Radar)"
+    case .hermes: tr("Hermes (server or VM)", "Hermes (serveur ou VM)")
+    }
   }
-  var short: String { self == .windows ? "AI Usage Radar" : "Hermes" }
+  var short: String {
+    switch self {
+    case .windows: "Windows"
+    case .mac: "Mac"
+    case .hermes: "Hermes"
+    }
+  }
   var placeholder: String {
-    self == .windows ? tr("Office PC", "PC bureau") : tr("Hermes VM", "VM Hermes")
+    switch self {
+    case .windows: tr("Office PC", "PC bureau")
+    case .mac: "MacBook"
+    case .hermes: tr("Hermes VM", "VM Hermes")
+    }
   }
   var help: String {
     switch self {
     case .windows:
       tr(
-        "Copy daily-metrics.json and report-cache.json into it: on a PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, on a Mac in ~/Library/Application Support/AI Usage Radar.",
-        "Copiez-y daily-metrics.json et report-cache.json : sur un PC, ils sont dans %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive, sur un Mac dans ~/Library/Application Support/AI Usage Radar."
+        "Copy daily-metrics.json and report-cache.json into it; on the other PC they are in %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive.",
+        "Copiez-y daily-metrics.json et report-cache.json, qui sont sur l'autre PC dans %LOCALAPPDATA%\\dev.scarlabeboy.aiusageradar\\archive."
+      )
+    case .mac:
+      tr(
+        "Copy daily-metrics.json and report-cache.json into it; on the Mac they are in ~/Library/Application Support/AI Usage Radar.",
+        "Copiez-y daily-metrics.json et report-cache.json, qui sont sur le Mac dans ~/Library/Application Support/AI Usage Radar."
       )
     case .hermes:
       tr(
@@ -30,11 +48,17 @@ enum DeviceKind: String, Codable, CaseIterable, Identifiable {
       )
     }
   }
-  /// Its icon, as `deviceIcon` on Windows.
-  var glyph: String { self == .windows ? "monitor" : "server" }
+  /// Its icon, as `deviceIcon` on Windows: a screen for a PC, a laptop for a Mac.
+  var glyph: String {
+    switch self {
+    case .windows: "monitor"
+    case .mac: "laptop"
+    case .hermes: "server"
+    }
+  }
   /// The file its folder must hold, then the others it may.
   fileprivate var files: [String] {
-    self == .windows ? [deviceDailyFile, deviceReportFile] : hermesFiles
+    self == .hermes ? hermesFiles : [deviceDailyFile, deviceReportFile]
   }
 }
 
@@ -238,7 +262,8 @@ func hermesCopiedAt(folder: String, own: URL) throws(DeviceError) -> Date? {
   let url = URL(fileURLWithPath: folder).appendingPathComponent(hermesFiles[0])
     .resolvingSymlinksInPath()
   if isInside(url.path, own: own) { throw .ownData }
-  guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
+  guard
+    let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
     values.isRegularFile == true
   else { throw .notFound }
   guard isSQLiteDatabase(url) else { throw .unreadable }
@@ -258,8 +283,9 @@ private func hermesCopiesFolder() -> URL {
   let manager = FileManager.default
   let folder = manager.temporaryDirectory.appendingPathComponent("ai-usage-radar-hermes")
   let old = Date.now.addingTimeInterval(-86_400)
-  for copy in (try? manager.contentsOfDirectory(
-    at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+  for copy
+    in (try? manager.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
   where ((try? copy.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .now) < old {
     try? manager.removeItem(at: copy)
   }
@@ -378,11 +404,13 @@ struct DeviceSource: Equatable, Sendable {
   }
 }
 
-/// The sources another AI Usage Radar reads on its own computer, as `isOwnSource` on Windows, a
-/// Mac's included. Its other devices are left out: two computers that add each other would
-/// otherwise count each other's days twice, in a loop.
-func isOwnDeviceSource(_ key: String) -> Bool {
-  key == "windows" || key == macMetricsSource || (key.hasPrefix("wsl:") && key.count > 4)
+/// The sources another AI Usage Radar reads on its own computer, as `isOwnSource` on Windows:
+/// Windows and WSL on a PC, `mac` on a Mac, so a copy added under the wrong kind shows nothing.
+/// Its other devices are left out: two computers that add each other would otherwise count each
+/// other's days twice, in a loop.
+func isOwnDeviceSource(_ key: String, kind: DeviceKind) -> Bool {
+  kind == .mac
+    ? key == macMetricsSource : key == "windows" || (key.hasPrefix("wsl:") && key.count > 4)
 }
 
 /// A number that is not a boolean: JSON `true` also reads as 1.
@@ -426,7 +454,9 @@ private func reportTokens(_ value: Any, limit: Double, counts: Bool = false) -> 
   }
   var sum: Double = 0
   for child in children {
-    let isCount = child.key.map { $0 == "tokens" || $0.hasSuffix("Tokens") || $0 == "tokenBreakdown" }
+    let isCount = child.key.map {
+      $0 == "tokens" || $0.hasSuffix("Tokens") || $0 == "tokenBreakdown"
+    }
     guard let part = reportTokens(child.value, limit: limit, counts: isCount ?? false)
     else { return nil }
     sum += part
@@ -495,15 +525,18 @@ private func validDeviceReport(_ cached: Any) -> Bool {
 
 /// The figures of another AI Usage Radar from its files, checked as Windows checks them
 /// (`deviceData`), one source per source of that computer. Throws `unknownFormat` for a version
-/// or a content it cannot read.
-func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError) -> [DeviceSource] {
+/// or a content it cannot read. Only the sources of `kind` are kept: a Mac's copy added as a PC
+/// shows nothing, and the reverse.
+func readDeviceSources(
+  deviceId: String, kind: DeviceKind, files: DeviceFiles
+) throws(DeviceError) -> [DeviceSource] {
   guard let daily = files.daily as? [String: Any], versionOne(daily["version"]),
     let dailySources = daily["sources"] as? [String: Any]
   else { throw .unknownFormat }
   var days: [String: [String: [String: DailyUsage]]] = [:]
   // One sum for the whole file: a copy with thousands of sources must not overflow either.
   var sum: Double = 0
-  for (key, value) in dailySources where isOwnDeviceSource(key) {
+  for (key, value) in dailySources where isOwnDeviceSource(key, kind: kind) {
     guard let harnesses = value as? [String: Any] else { throw .unknownFormat }
     var kept: [String: [String: DailyUsage]] = [:]
     for (harness, value) in harnesses {
@@ -529,14 +562,15 @@ func readDeviceSources(deviceId: String, files: DeviceFiles) throws(DeviceError)
     else { throw .unknownFormat }
     // Every token count of the file added up stays a token count, as its days do.
     var counted: Double = 0
-    for (key, value) in sources where isOwnDeviceSource(key) {
+    for (key, value) in sources where isOwnDeviceSource(key, kind: kind) {
       guard validDeviceReport(value), let cached = value as? [String: Any],
         var object = cached["report"] as? [String: Any],
         let loadedAt = (cached["loadedAt"] as? NSNumber)?.doubleValue
       else { throw .unknownFormat }
       // Another computer's subscriptions, accounts and rates are never shown here.
-      for key in ["subscription", "cursorAccount", "claudeAccount", "claudeAccountStatus", "pricing"]
-      {
+      for key in [
+        "subscription", "cursorAccount", "claudeAccount", "claudeAccountStatus", "pricing",
+      ] {
         object[key] = nil
       }
       guard let tokens = reportTokens(object, limit: maxDeviceTokens - counted) else {
