@@ -38,14 +38,15 @@ function recentSamples(samples: Sample[]): Sample[] {
 
 /** A reset inside a cycle (Claude's weekly limit can be reset before its fixed day) drops this far. */
 const RESET_DROP = 20;
-/** The readings a reset must fall below: those of the hours before it. */
+/** The readings a reset must fall below: those of the hours before the last reading. */
 const RESET_LOOKBACK_MS = 6 * 60 * 60_000;
 
 /**
  * Where the usage was reset inside the cycle: the index of each part's first reading. A reset is a
- * reading at least `RESET_DROP` points below every reading of the hours before it (and the last one
- * before those, should the app have been closed), which the next reading confirms. An over-count
- * that falls back is not one: the readings before the spike are as low as the fall.
+ * reading at least `RESET_DROP` points below every reading of the hours up to the one before it
+ * (and the last one before those), which the next reading confirms within a point. The hours are
+ * counted back from the reading before, not from the drop: after the app was closed, an over-count
+ * read just before closing still has the lower readings that preceded it to be measured against.
  */
 function resetStarts(samples: Sample[]): number[] {
   const starts = [0];
@@ -54,11 +55,10 @@ function resetStarts(samples: Sample[]): number[] {
     let lowest = Infinity;
     for (let before = index - 1; before >= from; before--) {
       lowest = Math.min(lowest, samples[before].used);
-      if (samples[index].t - samples[before].t > RESET_LOOKBACK_MS) break;
+      if (samples[index - 1].t - samples[before].t > RESET_LOOKBACK_MS) break;
     }
     const next = samples[index + 1];
-    const low = (sample: Sample) => sample.used <= lowest - RESET_DROP;
-    if (low(samples[index]) && (!next || low(next))) starts.push(index);
+    if (samples[index].used <= lowest - RESET_DROP && (!next || next.used <= lowest - RESET_DROP + 1)) starts.push(index);
   }
   return starts;
 }

@@ -176,3 +176,31 @@ test("one low reading the next one contradicts is no reset", () => {
   ]);
   assert.ok(consistentSamples(samples, WEEK).every((sample) => !sample.reset));
 });
+
+test("an over-count read just before the app was closed is no reset when usage resumes lower", () => {
+  // The lower readings came over six hours before the fall, but within six hours of the spike.
+  const samples = series([
+    [0, 45],
+    [HOUR, 47],
+    [8 * HOUR, 99],
+    [8 * HOUR + 600, 99],
+    [16 * HOUR, 49],
+    [16 * HOUR + 600, 50],
+  ]);
+  const kept = consistentSamples(samples, WEEK);
+  assert.deepEqual(used(kept), [45, 47, 49, 50]);
+  assert.ok(kept.every((sample) => !sample.reset));
+});
+
+test("a reset is confirmed by a next reading a point above it", () => {
+  const samples = series([
+    [0, 80],
+    [600, 79],
+    [1200, 59],
+    [1800, 60],
+  ]);
+  assert.deepEqual(
+    consistentSamples(samples, WEEK).map((sample) => sample.reset === true),
+    [false, false, true, false],
+  );
+});
