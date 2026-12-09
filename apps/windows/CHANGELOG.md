@@ -6,6 +6,32 @@ app shows before installing an update (`scripts/prepare-release.ps1`). Only `###
 Improvements, Fixes, Removed) and an `#### Français` block (Nouveautés, Améliorations,
 Corrections, Retiré); the app shows the block of its language. Older sections are French only.
 
+## 0.10.2
+
+#### English
+
+### Improvements
+- The menu sets "All devices" in a card of its own, its name and icon in the theme's colour. This computer's line sits on the same ground as Windows and WSL, so it reads as a button too, and every icon of the menu, the other devices' included, is in one column.
+- Without other devices, the Environment block of the menu takes the same frame as "Current device": this computer's line above Windows and WSL.
+- The settings are regrouped in six tabs: General (appearance, startup and taskbar), Sources (reading, WSL, harnesses), Accounts (quotas, multiple accounts), Devices (other devices, data folders), Updates and About.
+- The refresh button's tooltip reads "Refresh: Ctrl+R · Quotas only: Ctrl+Shift+R".
+
+### Fixes
+- When Claude's weekly limit is reset before its usual day, the weekly chart keeps the usage before the reset and climbs back to 100%, and the daily use counts again from zero after it. The week before the reset was lost.
+- While a source cannot be read, for instance WSL after a restart, its models keep their prices from the last scan. They could show as "unknown price".
+
+#### Français
+
+### Améliorations
+- Le menu place « Tous les appareils » dans sa propre carte, avec son nom et son icône dans la couleur du thème. La ligne de cet ordinateur a le même fond que Windows et WSL, pour qu'elle se lise aussi comme un bouton, et toutes les icônes du menu, celles des autres appareils comprises, sont alignées.
+- Sans autre appareil, le bloc Environnement du menu prend le même cadre que « Appareil actuel » : la ligne de cet ordinateur au-dessus de Windows et WSL.
+- Les Réglages sont regroupés en six onglets : Général (apparence, démarrage et barre des tâches), Sources (lecture, WSL, harness), Comptes (quotas, comptes multiples), Appareils (autres appareils, dossiers de données), Mises à jour et À propos.
+- L'infobulle du bouton d'actualisation indique « Actualiser : Ctrl+R · Quotas seuls : Ctrl+Maj+R ».
+
+### Corrections
+- Quand la limite hebdomadaire de Claude est remise à zéro avant son jour habituel, le graphique hebdomadaire garde l'utilisation d'avant le reset et remonte à 100 %, et l'utilisation quotidienne repart de zéro après. La semaine d'avant le reset était perdue.
+- Tant qu'une source ne peut pas être lue, par exemple WSL après un redémarrage, ses modèles gardent les tarifs de la dernière analyse. Ils pouvaient s'afficher en « prix inconnu ».
+
 ## 0.10.1
 
 #### English
