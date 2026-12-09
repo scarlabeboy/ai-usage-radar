@@ -13,8 +13,10 @@ top models. Saved readings and update failures remain visible beside the quota.
 Download `AI-Usage-Radar-macOS.zip` from the
 [macOS release](https://github.com/scarlabeboy/ai-usage-radar/releases/tag/macos)
 (each version also has its own `macos-v…` release), unzip it and move
-`AI Usage Radar.app` to Applications. As it is not notarized, macOS blocks its first launch: open **System Settings › Privacy &
-Security** and click **Open Anyway**. Later versions install themselves through
+`AI Usage Radar.app` to Applications. As it is not notarized, macOS blocks its first launch:
+click **Done** in its dialog, open **System Settings › Privacy & Security**, click **Open
+Anyway** and confirm, then open the app again (step by step in the
+[main README](../../README.md#macos-1)). Later versions install themselves through
 the app's updates. You can also build the app from source (below) and move
 `dist/AI Usage Radar.app` to Applications; no Node.js installation is needed. Enable **Settings → Background → Launch at login** to start automatically
 when you sign in. Registration uses macOS Login Items; any required approval is

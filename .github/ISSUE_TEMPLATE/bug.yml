@@ -37,15 +37,15 @@ body:
     id: version
     attributes:
       label: App version
-      description: Shown at the bottom right of the window, e.g. 0.5.4
+      description: Bottom right of the window, or Settings › About, e.g. 0.10.2
     validations:
       required: true
 
   - type: input
     id: windows
     attributes:
-      label: Windows version
-      description: e.g. Windows 11 24H2
+      label: Windows or macOS version
+      description: e.g. Windows 11 24H2, macOS 15.5
     validations:
       required: false
 
@@ -56,7 +56,8 @@ body:
       options:
         - Windows only
         - WSL
-        - Both
+        - Windows and WSL
+        - macOS
     validations:
       required: true
 

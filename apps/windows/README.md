@@ -25,7 +25,7 @@ OpenAI announced for it.
 |---|---|
 | ![Settings](docs/settings.jpg) | ![Quota icon and tooltip in the notification area](docs/tray.jpg) |
 
-All devices, with another PC read from copies of its files (Settings › Other devices):
+All devices, with another PC read from copies of its files (Settings › Devices › Other devices):
 
 ![All devices: this computer and another PC added up](docs/devices.jpg)
 
@@ -143,7 +143,9 @@ app is not 1.0 yet.
   rewrites that file in place, so it keeps the owner-only rights Claude Code gave it: a new
   file created from Windows would be readable by every account of the distribution.
 - Quota history is kept in the archive while the app runs; Codex history is also rebuilt
-  from its session logs.
+  from its session logs. A limit reset before its usual day (Claude sometimes resets the weekly
+  limit) splits the cycle there: the readings before it stay, the chart climbs back to 100 %,
+  and the daily use counts again from zero.
 - Harnesses can be switched off in the settings: they are no longer scanned (`--agents`) and
   disappear from the totals, quotas and tray tooltip, cached reports included.
 - Other settings: **Offline mode** (no network call: quotas and updates paused, costs from the
@@ -151,7 +153,9 @@ app is not 1.0 yet.
   (French or English; Windows' language until one is chosen) and **Restart after an
   unexpected stop** (Windows reopens the app in the notification area, with `--background`,
   after a crash, an update or an installer that closed it).
-- Each settings section folds from its title; the folded ones are remembered in the
+- The settings have six tabs: General (appearance, startup and taskbar), Sources (reading,
+  WSL, harnesses), Accounts (quotas, multiple accounts), Devices (other devices, data folders),
+  Updates and About. Each settings section folds from its title; the folded ones are remembered in the
   WebView's storage (`abf.foldedSettings`), like the open tab and period.
 - Brand icons come from the Agent Burn macOS app (MIT).
 - Some ideas come from [David's Windows fork](https://github.com/DavidSZD/agent-burn) of
@@ -161,14 +165,16 @@ app is not 1.0 yet.
 
 Keep this list up to date when a change adds or removes one.
 
-- Other devices (Settings › Other devices) are read from copies the user makes; the app never
-  fetches them, so their figures are only as recent as the last copy. Another PC's
-  `daily-metrics.json` and `report-cache.json` hold its daily totals and last full report: a
-  period has no per-model detail there, and its quotas are not shown. A Hermes copy is scanned
+- Other devices (Settings › Devices › Other devices) are read from copies the user makes; the
+  app never fetches them, so their figures are only as recent as the last copy. Another PC's or
+  Mac's `daily-metrics.json` and `report-cache.json` hold its daily totals and last full report:
+  a period has no per-model detail there, and its quotas are not shown. A Hermes copy is scanned
   with the CLI (`HERMES_HOME` set to a copy in the temp folder), so its per-period detail exists.
 - Costs are API-equivalent values from the CLI's price table, not a bill. When the current
   prices cannot be downloaded, the status bar says **Built-in prices**: the costs then use the
-  prices built into the version, where recent models may cost $0.
+  prices built into the version, where recent models may cost $0. A source that cannot be read
+  (WSL after a restart, for instance) shows its last report with the rates of its last online
+  scan.
 - Codex Auto-review (`codex-auto-review`, the model that checks Codex's actions before allowing
   them) has no rate of its own: it is priced as the model OpenAI announced for it, GPT-5.6 Luna
   since 30 July 2026 (GPT-5.4 before). The logs do not say which model really runs it.

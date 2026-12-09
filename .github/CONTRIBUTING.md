@@ -8,8 +8,9 @@ the most useful.
 Open a [bug report](https://github.com/scarlabeboy/ai-usage-radar/issues/new/choose)
 and give:
 
-- the app version (bottom right of the window) and your Windows version;
-- whether it happens on Windows, in WSL, or both, and which harnesses are involved;
+- the app version (bottom right of the window, or Settings › About) and your Windows or macOS
+  version;
+- whether it happens on Windows, in WSL, both, or on a Mac, and which harnesses are involved;
 - what you did, what you expected, and what happened, with a screenshot if you can.
 
 **Never paste tokens or credential files** (`.credentials.json`, `auth.json`): no report needs
@@ -26,6 +27,7 @@ Open an issue first, so we can agree on the change before you spend time on it.
 
 - The Windows app lives in [`apps/windows/`](../apps/windows/README.md); its rules for code
   and tests are in [`apps/windows/AGENTS.md`](../apps/windows/AGENTS.md).
+- The macOS app lives in [`apps/macos/`](../apps/macos/README.md).
 - The CLI in `rust/` comes from [Melvynx's Agent Burn](https://github.com/Melvynx/agent-burn)
   and is changed in this fork (see the [README](../README.md)). Open an issue here before
   changing it too.
