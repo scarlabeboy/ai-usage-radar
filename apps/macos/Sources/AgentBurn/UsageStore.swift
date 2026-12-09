@@ -244,6 +244,15 @@ final class UsageStore {
   /// The rates of offline scans, or built into the CLI when the download failed: shown over the
   /// saved ones until a scan downloads those models' again, never saved, as on Windows.
   private var sessionRates: [String: ModelPricing] = [:]
+  /// The reports last read online with the prices built into the CLI, the download having failed.
+  private var builtInPriceReads: Set<String> = []
+  /// As Windows' "Built-in prices" tag: the full scan or the page shown was read with the CLI's
+  /// built-in prices. Never in offline mode, which uses them anyway.
+  var usesBuiltInPrices: Bool {
+    !offline
+      && (builtInPriceReads.contains(historyQuery.cacheKey)
+        || builtInPriceReads.contains(currentQuery.cacheKey))
+  }
   private var storedClaudeAccount: ClaudeAccount?
   private var archive = MetricsArchive()
   private var archiveWritable = true
@@ -813,6 +822,13 @@ final class UsageStore {
           savedRates.merge(rates) { _, new in new }
           sessionRates = sessionRates.filter { rates[$0.key] == nil }
           saveRates()
+        }
+      }
+      if !offline {
+        if report.pricingFallback == true {
+          builtInPriceReads.insert(query.cacheKey)
+        } else {
+          builtInPriceReads.remove(query.cacheKey)
         }
       }
       report.pricing = nil

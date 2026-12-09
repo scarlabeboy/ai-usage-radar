@@ -475,6 +475,7 @@ private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -
     output: scan(day: today, rates: ["m": 3, "n": 1]), folder: folder, suite: suite)
   await app.refresh()
   #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
+  #expect(!app.usesBuiltInPrices)
   #expect(savedRates() == ["m": 3, "n": 1])
   // The period reports keep no rates.
   let periods = try String(
@@ -485,6 +486,7 @@ private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -
   try Data(scan(day: today, rates: ["m": 9], builtIn: true).utf8).write(to: output)
   await app.refresh()
   #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 9, "n": 1])
+  #expect(app.usesBuiltInPrices)
   #expect(savedRates() == ["m": 3, "n": 1])
   #expect(try launch().summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
 
@@ -494,6 +496,7 @@ private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -
   app.offline = true
   await app.refresh()
   #expect(app.summary?.pricing?["m"]?.input == 7)
+  #expect(!app.usesBuiltInPrices)
   #expect(savedRates() == ["m": 3, "n": 1])
   #expect(try launch().summary?.pricing?.mapValues(\.input) == ["m": 3, "n": 1])
   app.offline = false
@@ -502,6 +505,7 @@ private func scan(day: String, rates: [String: Double], builtIn: Bool = false) -
   try Data(scan(day: today, rates: ["m": 5]).utf8).write(to: output)
   await app.refresh()
   #expect(app.summary?.pricing?.mapValues(\.input) == ["m": 5, "n": 1])
+  #expect(!app.usesBuiltInPrices)
   #expect(savedRates() == ["m": 5, "n": 1])
 }
 

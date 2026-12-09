@@ -196,7 +196,8 @@ struct RefreshFooter: View {
           .frame(width: 7, height: 7)
         if !store.isLoading, let error {
           let text = tr(
-            "This Mac: could not be read (\(error))", "Ce Mac : lecture impossible (\(errorText(error)))")
+            "This Mac: could not be read (\(error))",
+            "Ce Mac : lecture impossible (\(errorText(error)))")
           Text(text).foregroundStyle(BurnTheme.behind).lineLimit(1).truncationMode(.tail)
             .burnTip(text)
         } else {
@@ -207,6 +208,17 @@ struct RefreshFooter: View {
           Text(text).lineLimit(1).truncationMode(.tail).burnTip(text)
         }
         Spacer(minLength: 8)
+        if store.usesBuiltInPrices {
+          Text(tr("Built-in prices", "Tarifs intégrés")).fixedSize().fontWeight(.semibold)
+            .foregroundStyle(BurnTheme.ink)
+            .padding(.horizontal, 8)
+            .overlay(Capsule().strokeBorder(BurnTheme.line))
+            .burnTip(
+              tr(
+                "The current prices could not be downloaded: costs use the prices built into this version (recent models may show $0). The app tries again at the next read.",
+                "Les tarifs du jour n'ont pas pu être téléchargés : les coûts utilisent les tarifs intégrés à cette version (les modèles récents peuvent afficher 0 $). Nouvel essai à la prochaine lecture."
+              ))
+        }
         if store.offline {
           Text(tr("Offline", "Hors ligne")).fixedSize().fontWeight(.semibold).foregroundStyle(
             BurnTheme.ink
