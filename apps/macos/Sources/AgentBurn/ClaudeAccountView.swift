@@ -760,7 +760,9 @@ struct ScopedLimitTexts: Equatable {
     reset = claudeDate(window.resetsAtMs).map {
       tr("Resets in ", "Reset dans ") + quotaDurationLabel($0.timeIntervalSince(now)) + " · "
     }
-    percent = percentText(String(Int(max(0, 100 - (window.usedPercent ?? 0)).rounded())))
+    // Bounded before it is made whole: a value far out of 0 to 100 would not fit an Int.
+    percent = percentText(
+      String(Int(min(1_000, max(0, 100 - (window.usedPercent ?? 0))).rounded())))
     left = tr(" left", " restants")
     ended =
       scopedLimitEnded(window, now: now)

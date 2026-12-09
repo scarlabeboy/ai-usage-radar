@@ -435,6 +435,16 @@ private func claudeForecast(minutes: Double, elapsed: Double, used: Double, at n
   #expect(over.age == nil)
   #expect(over.ended == "Cycle ended · waiting for a new reading")
   #expect(ScopedLimitTexts(unknown, observedAtMs: nil, now: now).reset == nil)
+  // A half rounds up, as toFixed(0); over 100% used is none left; an absurd value does not crash.
+  func percent(_ used: Double) -> String {
+    ScopedLimitTexts(
+      ClaudeScopedLimit(name: "Fable", usedPercent: used, resetsAtMs: nil), observedAtMs: nil,
+      now: now
+    ).percent
+  }
+  #expect(percent(40.5) == "60%")
+  #expect(percent(120) == "0%")
+  #expect(percent(-1e300) == "1000%")
   // The bar's colour, as Windows' trayTone.
   #expect(scopedLimitTone(20) == .bad)
   #expect(scopedLimitTone(20.1) == .mid)
