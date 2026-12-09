@@ -122,3 +122,57 @@ test("the stored samples are not modified", () => {
   currentUsed(samples, WEEK);
   assert.equal(JSON.stringify(samples), before);
 });
+
+const HOUR = 3600;
+
+test("a reset inside the cycle keeps the readings before it, the first one after it marked", () => {
+  // Claude's weekly limit reset on a Tuesday: its reset day stays Sunday, so the cycle goes on.
+  const samples = series([
+    [0, 1],
+    [20 * HOUR, 41],
+    [48 * HOUR, 93],
+    [49 * HOUR, 0],
+    [50 * HOUR, 2],
+    [60 * HOUR, 7],
+  ]);
+  const kept = consistentSamples(samples, WEEK);
+  assert.deepEqual(used(kept), [1, 41, 93, 0, 2, 7]);
+  assert.deepEqual(
+    kept.map((sample) => sample.reset === true),
+    [false, false, false, true, false, false],
+  );
+  assert.equal(currentUsed(samples, WEEK), 7);
+});
+
+test("a reset while the app was closed is found against the last reading before it", () => {
+  const samples = series([
+    [0, 60],
+    [2 * HOUR, 70],
+    [14 * HOUR, 5],
+    [15 * HOUR, 6],
+  ]);
+  assert.deepEqual(used(consistentSamples(samples, WEEK)), [60, 70, 5, 6]);
+});
+
+test("an over-count that falls back is no reset, even after the app was closed", () => {
+  const samples = series([
+    [0, 45],
+    [11 * HOUR, 99],
+    [11 * HOUR + 600, 99],
+    [11 * HOUR + 2400, 49],
+    [12 * HOUR, 50],
+  ]);
+  const kept = consistentSamples(samples, WEEK);
+  assert.deepEqual(used(kept), [45, 49, 50]);
+  assert.ok(kept.every((sample) => !sample.reset));
+});
+
+test("one low reading the next one contradicts is no reset", () => {
+  const samples = series([
+    [0, 90],
+    [600, 92],
+    [1200, 0],
+    [1800, 93],
+  ]);
+  assert.ok(consistentSamples(samples, WEEK).every((sample) => !sample.reset));
+});

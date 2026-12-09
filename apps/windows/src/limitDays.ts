@@ -32,7 +32,8 @@ export function limitDays(cycles: Cycle[], nowMs: number, days = 30): LimitDay[]
     return day;
   };
   // `used` is the highest reading of the cycle so far: the filter lets a reading dip by a point
-  // (two sources a point apart), and climbing back to that peak is no new use.
+  // (two sources a point apart), and climbing back to that peak is no new use. After a reset
+  // inside the cycle, the use counts again from 0.
   let previous: { t: number; used: number; cycle: number } | null = null;
   cycles.forEach((cycle, index) => {
     for (const sample of cycle.samples) {
@@ -40,14 +41,15 @@ export function limitDays(cycles: Cycle[], nowMs: number, days = 30): LimitDay[]
       day.read = true;
       const sameCycle = previous !== null && previous.cycle === index;
       const from = sameCycle && previous ? previous.t : cycle.startMs;
-      const used = Math.max(0, sample.used - (sameCycle && previous ? previous.used : 0));
+      const since = sameCycle && previous && !sample.reset ? previous.used : 0;
+      const used = Math.max(0, sample.used - since);
       // The first reading of all says nothing about when its usage happened, unless the cycle
       // started that same day: it is the starting point, not a day's use.
       if (previous !== null || dayOf(from) === day.date) {
         if (dayOf(from) === day.date) day.measured += used;
         else day.approx += used;
       }
-      previous = { t: sample.t, used: sameCycle && previous ? Math.max(previous.used, sample.used) : sample.used, cycle: index };
+      previous = { t: sample.t, used: Math.max(since, sample.used), cycle: index };
     }
   });
   const readDays = [...byDay.keys()].sort();

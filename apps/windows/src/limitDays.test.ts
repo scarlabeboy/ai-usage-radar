@@ -40,6 +40,16 @@ test("a reset starts again from zero", () => {
   assert.equal(day.approx, 0);
 });
 
+test("after a reset inside the cycle, the day counts from zero again", () => {
+  const reset = cycle(at(2, 8), [[at(3, 18), 80], [at(3, 21), 93], [at(3, 22), 0], [at(4, 9), 3], [at(4, 20), 9]]);
+  reset.samples[2] = { ...reset.samples[2], reset: true } as (typeof reset.samples)[number];
+  const days = limitDays([reset], at(4, 21));
+  assert.deepEqual(days.slice(-2), [
+    { date: "2026-11-03", measured: 13, approx: 0, read: true },
+    { date: "2026-11-04", measured: 6, approx: 3, read: true },
+  ]);
+});
+
 test("the first reading of all is a starting point, not a day's use", () => {
   // History begins days into the cycle: its 40 % may come from any day before.
   const [day] = limitDays([cycle(at(1, 8), [[at(4, 9), 40], [at(4, 12), 43]])], at(4, 13));

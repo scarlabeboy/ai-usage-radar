@@ -8,6 +8,8 @@
 export interface Sample {
   t: number;
   used: number;
+  /** Set when a series is read, never stored: the first reading after a reset inside its cycle. */
+  reset?: true;
 }
 
 /** Readings this close to the newest one confirm or contradict it. */
@@ -34,14 +36,53 @@ function recentSamples(samples: Sample[]): Sample[] {
   return recent;
 }
 
+/** A reset inside a cycle (Claude's weekly limit can be reset before its fixed day) drops this far. */
+const RESET_DROP = 20;
+/** The readings a reset must fall below: those of the hours before it. */
+const RESET_LOOKBACK_MS = 6 * 60 * 60_000;
+
 /**
- * The samples of one cycle without the provider's over-counts, oldest first.
+ * Where the usage was reset inside the cycle: the index of each part's first reading. A reset is a
+ * reading at least `RESET_DROP` points below every reading of the hours before it (and the last one
+ * before those, should the app have been closed), which the next reading confirms. An over-count
+ * that falls back is not one: the readings before the spike are as low as the fall.
+ */
+function resetStarts(samples: Sample[]): number[] {
+  const starts = [0];
+  for (let index = 1; index < samples.length; index++) {
+    const from = starts[starts.length - 1];
+    let lowest = Infinity;
+    for (let before = index - 1; before >= from; before--) {
+      lowest = Math.min(lowest, samples[before].used);
+      if (samples[index].t - samples[before].t > RESET_LOOKBACK_MS) break;
+    }
+    const next = samples[index + 1];
+    const low = (sample: Sample) => sample.used <= lowest - RESET_DROP;
+    if (low(samples[index]) && (!next || low(next))) starts.push(index);
+  }
+  return starts;
+}
+
+/**
+ * The samples of one cycle without the provider's over-counts, oldest first, each part after a
+ * reset inside the cycle filtered on its own, its first reading marked `reset`.
+ */
+export function consistentSamples(samples: Sample[], windowMinutes: number): Sample[] {
+  const starts = resetStarts(samples);
+  return starts.flatMap((start, part) => {
+    const kept = consistentPart(samples.slice(start, starts[part + 1] ?? samples.length), windowMinutes);
+    return part > 0 && kept.length > 0 ? [{ ...kept[0], reset: true as const }, ...kept.slice(1)] : kept;
+  });
+}
+
+/**
+ * The samples of one part of a cycle without the provider's over-counts, oldest first.
  *
- * Usage never falls inside one cycle, so a sample above a later, lower one was an over-count.
+ * Usage never falls between two resets, so a sample above a later, lower one was an over-count.
  * A jump at the very end that no later reading confirms yet is held back the same way, until
  * half an hour passes without a lower reading.
  */
-export function consistentSamples(samples: Sample[], windowMinutes: number): Sample[] {
+function consistentPart(samples: Sample[], windowMinutes: number): Sample[] {
   const kept: Sample[] = [];
   let lowestLater = Infinity;
   for (let index = samples.length - 1; index >= 0; index--) {
