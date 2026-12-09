@@ -237,6 +237,7 @@ struct RefreshFooter: View {
             updater.check()
           }
           .buttonStyle(.plain).fixedSize().fontWeight(.semibold).foregroundStyle(BurnTheme.radar)
+          .disabled(!updater.canCheck)
           .burnTip(tr("See what's new before installing", "Voir les nouveautés avant d'installer"))
         }
         Text(bundleVersionText())

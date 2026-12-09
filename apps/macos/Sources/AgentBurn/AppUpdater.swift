@@ -48,6 +48,9 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
     }
   }
   private var timer: Timer?
+  /// An automatic check fell due while Sparkle was busy, its window open on a version or an
+  /// error: it runs once Sparkle can check again.
+  private var overdue = false
   private var offline = UserDefaults.standard.bool(forKey: "offline")
   private var observations: [AnyCancellable] = []
 
@@ -68,7 +71,11 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
     observations.append(
       controller.updater.publisher(for: \.canCheckForUpdates)
         .receive(on: RunLoop.main)
-        .sink { [weak self] in self?.canCheck = $0 })
+        .sink { [weak self] ready in
+          guard let self else { return }
+          self.canCheck = ready
+          if ready && self.overdue { self.runCheck() }
+        })
     // Offline mode pauses the automatic checks, and going back online plans one again.
     observations.append(
       NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -78,6 +85,8 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
           let offline = UserDefaults.standard.bool(forKey: "offline")
           guard offline != self.offline else { return }
           self.offline = offline
+          // An earlier failure is forgotten offline, as on Windows.
+          if offline { self.checkError = nil }
           self.schedule()
         })
     schedule()
@@ -91,6 +100,7 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
     timer?.invalidate()
     timer = nil
     nextCheck = nil
+    overdue = false
     guard configured, automaticallyChecks, !offline else { return }
     plan(after: firstCheckDelay)
   }
@@ -98,19 +108,23 @@ func automaticChecksOn(saved: Any?, sparkle: Any?) -> Bool {
   private func plan(after delay: TimeInterval) {
     nextCheck = Date.now.addingTimeInterval(delay)
     timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-      MainActor.assumeIsolated {
-        self?.probe()
-        self?.plan(after: checkEvery)
-      }
+      MainActor.assumeIsolated { self?.runCheck() }
     }
   }
 
-  /// An automatic check: it opens no window. Skipped while Sparkle's window is open on one.
-  private func probe() {
-    guard !controller.updater.sessionInProgress else { return }
+  /// An automatic check: it opens no window, and the next one is due 6 hours after it. While
+  /// Sparkle is not ready, it waits for it (`overdue`), with no retry in between.
+  private func runCheck() {
+    guard controller.updater.canCheckForUpdates else {
+      overdue = true
+      nextCheck = nil
+      return
+    }
+    overdue = false
     checking = true
     checkError = nil
     controller.updater.checkForUpdateInformation()
+    plan(after: checkEvery)
   }
 
   fileprivate func found(_ version: String) {
@@ -279,7 +293,7 @@ struct UpdateSettings: View {
               "See what's new before installing it.", "Voir ses nouveautés avant de l'installer.")
         ) {
           Button(tr("See \(version)", "Voir la \(version)")) { updater.check() }
-            .buttonStyle(.borderedProminent).disabled(offline)
+            .buttonStyle(.borderedProminent).disabled(offline || !updater.canCheck)
         }
       }
     }
