@@ -1046,15 +1046,11 @@ enum QuotaSource: String, CaseIterable, Identifiable {
 }
 
 func remainingQuota(
-  for source: QuotaSource, forecast: Forecast?, cursorAccount: CursorAccount?,
-  claudeAccount: ClaudeAccount? = nil
+  for source: QuotaSource, forecast: Forecast?, cursorAccount: CursorAccount?
 ) -> Double? {
   switch source {
-  case .codex:
+  case .codex, .claude:
     return forecast?.remaining
-  case .claude:
-    return forecast?.remaining
-      ?? claudeAccount?.weeklyUsedPercent.map { max(0, min(100, 100 - $0)) }
   case .cursor:
     if let forecast { return forecast.remaining }
     return (cursorAccount?.activePercentUsed ?? cursorAccount?.includedPercentUsed)

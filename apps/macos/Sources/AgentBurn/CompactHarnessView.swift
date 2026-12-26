@@ -10,6 +10,11 @@ struct CompactHarnessView: View {
       || (agent == "claude" && store.claudeSignInExpired)
   }
 
+  private var plan: (name: String?, price: Double?) {
+    guard agent != "claude" || store.forecast(for: agent) != nil else { return (nil, nil) }
+    return popoverPlan(agent: agent, known: store.knownPlan(for: agent), report: store.reports[agent])
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       // As on the dashboard page: the sign-in to renew first. The popover is always this Mac's.
@@ -106,9 +111,7 @@ struct CompactHarnessView: View {
             detail(
               tr("API-equivalent · 30 days", "Équivalent API · 30\u{00A0}j"),
               currency(report.apiEquivalentPerMonth))
-            if let price = popoverPlan(
-              agent: agent, known: store.knownPlan(for: agent), report: report
-            ).price {
+            if let price = plan.price {
               detail(tr("Monthly plan", "Forfait mensuel"), currency(price))
             }
             if let forecast = store.forecast(for: agent) {
@@ -142,8 +145,7 @@ struct CompactHarnessView: View {
       Text(harnessName(agent)).font(.system(size: 13, weight: .semibold))
       Spacer()
       Text(
-        popoverPlan(agent: agent, known: store.knownPlan(for: agent), report: store.reports[agent])
-          .name ?? tr("Subscription", "Abonnement")
+        plan.name ?? tr("Subscription", "Abonnement")
       )
       .font(.system(size: 11, weight: .medium)).foregroundStyle(BurnTheme.quotaMuted)
       .lineLimit(1)

@@ -88,8 +88,7 @@ struct OverviewView: View {
     let quotas = QuotaSource.allCases.compactMap { source -> (QuotaSource, Double)? in
       remainingQuota(
         for: source, forecast: store.forecast(for: source.rawValue),
-        cursorAccount: store.ownSummary?.cursorAccount,
-        claudeAccount: store.ownSummary?.claudeAccount
+        cursorAccount: store.ownSummary?.cursorAccount
       ).map { (source, $0) }
     }
     if !quotas.isEmpty {

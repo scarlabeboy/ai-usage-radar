@@ -941,7 +941,7 @@ final class UsageStore {
     guard let shownQuotaSource else { return nil }
     return remainingQuota(
       for: shownQuotaSource, forecast: forecast(for: shownQuotaSource.rawValue),
-      cursorAccount: ownSummary?.cursorAccount, claudeAccount: ownSummary?.claudeAccount)
+      cursorAccount: ownSummary?.cursorAccount)
   }
 
   /// This app's data folder, which no other device may point at.
@@ -991,6 +991,7 @@ final class UsageStore {
   func sessionForecast(for agent: String) -> Forecast? {
     let key = sessionQuotaAgent(agent)
     guard
+      agent != "claude" || forecast(for: agent) != nil,
       sessionIsCurrent(
         sessionRead: quotaHistory.latest(agent: key, source: quotaSourceKey)?.date,
         quotaRead: quotaHistory.latest(agent: agent, source: quotaSourceKey)?.date)
@@ -1009,12 +1010,24 @@ final class UsageStore {
     }
     if agent == "cursor" { return cursorForecast() }
     if let reading = quotaHistory.current(agent: agent, source: quotaSourceKey) {
-      return Forecast(window: reading.window, observedAt: reading.date, isLive: true)
+      return visibleQuota(
+        Forecast(window: reading.window, observedAt: reading.date, isLive: true), for: agent)
     }
     guard let window = reports[agent]?.window, window.isValid, let date = updated[agent] else {
       return nil
     }
-    return Forecast(window: window, observedAt: date)
+    return visibleQuota(Forecast(window: window, observedAt: date), for: agent)
+  }
+
+  /// As on Windows, a failed Claude read can keep the last reading on screen for five minutes.
+  /// The archive still feeds the historical chart after the current quota becomes unavailable.
+  private func visibleQuota(_ reading: Forecast, for agent: String) -> Forecast? {
+    if agent == "claude", quotaCheckDate.timeIntervalSince(reading.observedAt) >= 300,
+      quotaError(for: agent) != nil || claudeSignInExpired
+    {
+      return nil
+    }
+    return reading
   }
 
   private func cursorForecast() -> Forecast? {

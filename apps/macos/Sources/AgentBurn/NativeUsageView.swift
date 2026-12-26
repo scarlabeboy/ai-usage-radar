@@ -43,6 +43,7 @@ struct NativeUsageView: View {
     (store.summary?.subscription?.agents ?? []).compactMap { entry in
       guard agent == nil ? ["codex", "claude"].contains(entry.agent) : entry.agent == agent
       else { return nil }
+      if entry.agent == "claude", store.forecast(for: "claude") == nil { return nil }
       if let plan = planProfile(agent: entry.agent, plan: entry.plan, price: entry.pricePerMonth) {
         return (entry.agent, plan)
       }
@@ -380,7 +381,11 @@ struct NativeUsageView: View {
         account: store.summary?.cursorAccount,
         plan: store.summary?.subscription?.agents.first { $0.agent == "cursor" })
     } else if agent == "claude" {
-      ClaudeAccountView(account: store.summary?.claudeAccount)
+      if store.forecast(for: "claude") != nil {
+        ClaudeAccountView(account: store.summary?.claudeAccount)
+      } else {
+        claudeQuotaMissing
+      }
       SubscriptionCard(agent: "claude")
       if let days = store.readingLimitDays(for: "claude") {
         ReadingLimitChart(days: days, color: BurnTheme.color(for: "claude")).burnCard()
@@ -399,6 +404,27 @@ struct NativeUsageView: View {
         !(store.forecast(for: "codex").map { isMonthlyQuota($0.window.windowMinutes) } ?? false)
       {
         CodexLimitUsageChart(days: days).burnCard()
+      }
+    }
+  }
+
+  @ViewBuilder private var claudeQuotaMissing: some View {
+    if let reason = store.quotaOffReason {
+      PageNotice(tone: BurnTheme.muted, glyph: "alert", text: reason)
+    } else if store.shownSignInAlert(for: "claude")?.state != .ended {
+      if store.claudeSignInExpired {
+        let verdict = claudeSignInExpiredVerdict()
+        PageNotice(
+          tone: BurnTheme.behind, glyph: "alert", title: verdict.headline, text: verdict.detail)
+      } else {
+        PageNotice(
+          tone: BurnTheme.muted, glyph: "alert",
+          title: tr("Claude Code quota not read on this Mac.", "Quota Claude Code non lu sur ce Mac."),
+          text: tr(
+            "No readable sign-in, or the service is not responding. Sign in with the claude command; an API key has no quota. "
+              + "If your Claude subscription is no longer active, the quota may also be unavailable.",
+            "Pas de connexion lisible, ou le service ne répond pas. Connectez-vous avec la commande claude ; une clé API n'a pas de quota. "
+              + "Si votre abonnement Claude n’est plus actif, le quota peut aussi être indisponible."))
       }
     }
   }

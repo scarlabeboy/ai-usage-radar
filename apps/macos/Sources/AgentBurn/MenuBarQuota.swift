@@ -118,8 +118,7 @@ extension UsageStore {
     guard
       let weekly = forecast.map({ remainingNow($0, at: now) })
         ?? remainingQuota(
-          for: source, forecast: nil, cursorAccount: ownSummary?.cursorAccount,
-          claudeAccount: ownSummary?.claudeAccount)
+          for: source, forecast: nil, cursorAccount: ownSummary?.cursorAccount)
     else { return nil }
     let stale = quotaIsStale(source, at: now)
     // Cursor has no session: its own quota stands for both.

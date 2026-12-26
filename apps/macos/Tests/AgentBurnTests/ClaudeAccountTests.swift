@@ -17,12 +17,8 @@ import Testing
   #expect(projected.claudeAccount?.extraUsedUSD == 25)
 }
 
-@Test func claudeRemainingUsesWeeklyMeterWhenForecastIsMissing() throws {
-  let account = try JSONDecoder().decode(
-    ClaudeAccount.self,
-    from: Data(#"{"weeklyUsedPercent":12,"scoped":[]}"#.utf8))
-  #expect(
-    remainingQuota(for: .claude, forecast: nil, cursorAccount: nil, claudeAccount: account) == 88)
+@Test func claudeRemainingNeedsAVisibleQuota() {
+  #expect(remainingQuota(for: .claude, forecast: nil, cursorAccount: nil) == nil)
 }
 
 @Test func extraUsagePercentFallsBackToUsedOverLimit() {
