@@ -7,6 +7,20 @@ when the version has no section). A section starts with `## X.Y.Z`, the version 
 (Nouveautés, Améliorations, Corrections, Retiré), written in Markdown, with no `## ` line and no
 `]]>` inside; the app shows the block of its language. The history before the first version is in `CHANGELOG-PRERELEASE.md`.
 
+## 0.10.1
+
+#### English
+
+### Fixes
+- If a Claude Code quota refresh fails, the last successful reading stays visible for up to five minutes after it was taken. After that, the app hides the old quota, projections and subscription price. The Subscription card shows “plan not read”, and usage history and spend remain visible.
+- The “Claude Code quota not read” message now explains that an inactive Claude subscription can also make the quota unavailable.
+
+#### Français
+
+### Corrections
+- Si la lecture du quota Claude Code échoue, le dernier relevé reste visible jusqu’à cinq minutes après sa collecte. Passé ce délai, l’app masque l’ancien quota, les projections et le prix de l’abonnement. La carte Abonnement affiche « forfait non lu », et l’historique d’utilisation et les dépenses restent visibles.
+- Le message « Quota Claude Code non lu » précise désormais que le quota peut aussi être indisponible si l’abonnement Claude n’est plus actif.
+
 ## 0.10.0
 
 #### English
