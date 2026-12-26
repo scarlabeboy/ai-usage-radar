@@ -31,8 +31,8 @@ final class UsageStore {
   var summary: SummaryReport?
   /// This Mac's own report, which its quotas and the menu bar read whatever device is shown.
   private(set) var ownSummary: SummaryReport?
-  /// When the report that gave Claude Code's account status was read.
-  private(set) var claudeStatusDate: Date?
+  /// The latest Claude account status, independent of the period on screen.
+  private var claudeStatus: (value: String?, date: Date)?
   /// This Mac's harness reports, behind its quotas: the pages of another device alone show none.
   var reports: [String: HarnessReport] = [:]
   /// Other devices (Settings › Devices), read from the folders where their copies go.
@@ -232,7 +232,9 @@ final class UsageStore {
   private var quotaCollectionDate: Date?
   private var isCollectingQuotas = false
   private var pendingForcedCollection = false
-  var quotaCheckDate = Date.now
+  var quotaCheckDate = Date.now {
+    didSet { republishIfResetMoved() }
+  }
   /// The background collector is registered, so readings go on after the app is quit.
   var collectsInBackground = false
   private let defaults: UserDefaults
@@ -615,9 +617,10 @@ final class UsageStore {
 
   /// Claude Code's sign-in refused by Anthropic, as the last report says.
   var claudeSignInExpired: Bool {
+    guard quotasOn, !disabledHarnesses.contains("claude") else { return false }
     // The newest reading collected, before the over-count filter that may hold it back.
-    claudeSignInRefused(
-      status: ownSummary?.claudeAccountStatus, statusDate: claudeStatusDate,
+    return claudeSignInRefused(
+      status: claudeStatus?.value, statusDate: claudeStatus?.date,
       readAt: quotaHistory.latest(agent: "claude", source: quotaSourceKey)?.date,
       now: quotaCheckDate)
   }
@@ -696,24 +699,26 @@ final class UsageStore {
   }
 
   private func publishSummary() {
-    publishedResetStart = resetStartDate
+    // Apply the account status before choosing a period: an expired sign-in can hide its quota.
+    let claudeEntries =
+      cache?.summaries.values.sorted { $0.date > $1.date }
+      .filter { $0.report.claudeAccount != nil || $0.report.claudeAccountStatus != nil } ?? []
+    claudeStatus = claudeEntries.first.map { ($0.report.claudeAccountStatus, $0.date) }
+    let resetStart = resetStartDate
+    let resetMoved = resetStart != publishedResetStart
+    publishedResetStart = resetStart
     let saved = savedSummary(for: currentQuery)
     var summary =
       archive.agents.isEmpty
       ? saved?.report
-      : archive.report(period: effectivePeriod, live: saved?.report, resetStart: resetStartDate)
+      : archive.report(period: effectivePeriod, live: saved?.report, resetStart: resetStart)
     // Account allowance is independent of the selected historical date range.
     summary?.cursorAccount =
       cache?.summaries.values.sorted { $0.date > $1.date }
       .compactMap { $0.report.cursorAccount }.first
-    let claudeEntries =
-      cache?.summaries.values.sorted { $0.date > $1.date }
-      .filter { $0.report.claudeAccount != nil || $0.report.claudeAccountStatus != nil } ?? []
-    let claudeReports = claudeEntries.map(\.report)
-    claudeStatusDate = claudeEntries.first?.date
     summary?.claudeAccount = latestClaudeAccount(
-      claudeReports.compactMap(\.claudeAccount) + [storedClaudeAccount].compactMap { $0 })
-    summary?.claudeAccountStatus = claudeReports.first?.claudeAccountStatus
+      claudeEntries.compactMap { $0.report.claudeAccount } + [storedClaudeAccount].compactMap { $0 })
+    summary?.claudeAccountStatus = claudeStatus?.value
     // Rates do not depend on the period, and a report rebuilt from the archive has none: the
     // saved ones, and this session's offline or built-in ones over them.
     let rates = savedRates.merging(sessionRates) { _, session in session }
@@ -729,6 +734,7 @@ final class UsageStore {
     self.summary = shownSummary(own: summary)
     updated["summary"] = saved?.date
     errors["summary"] = summaryErrors[currentQuery.cacheKey]
+    if started, period == .rtd, resetMoved { queueSummary() }
   }
 
   /// The full scan of every harness read that each refresh also runs, whatever the page.
@@ -895,14 +901,11 @@ final class UsageStore {
     } catch { errors[agent] = error.localizedDescription }
   }
 
-  /// A first quota reading, a harness report or a new reset moves the Reset to date window:
-  /// totals follow it.
+  /// Keep the displayed totals on the same period as the label, even when a failed quota
+  /// disappears as the clock advances without a new reading.
   private func republishIfResetMoved() {
     guard period == .rtd, resetStartDate != publishedResetStart else { return }
     publishSummary()
-    // A new reset day, or the first one, needs its own report; before the store starts, its
-    // first refresh reads it.
-    if started { queueSummary() }
   }
 
   func changePeriod() {
@@ -1119,7 +1122,9 @@ final class UsageStore {
   func resetStart(for agent: String) -> Date? {
     // Without quotas read there is no cycle to start from, the archived resets included.
     guard agent != "cursor", quotasOn else { return nil }
-    return forecast(for: agent)?.start ?? resets(for: agent).last?.date
+    if let start = forecast(for: agent)?.start { return start }
+    // A past Claude reset cannot define the current period after the quota disappears.
+    return agent == "claude" ? nil : resets(for: agent).last?.date
   }
 
   /// The quota pills of Claude and Codex, the harnesses whose quota is read, as Windows'
